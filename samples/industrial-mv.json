@@ -1,0 +1,851 @@
+{
+  "schema": "open-line-3d/1",
+  "id": "industrial-mv",
+  "name": "Process plant, 13.8 kV with two utility lines",
+  "description": "Two utility lines on one medium-voltage lineup with a tie, two substation transformers, and a 480 V lineup with its own tie.",
+  "drawing": {
+    "number": "E-101",
+    "revision": "0",
+    "by": "Sample drawing",
+    "notes": [
+      "Invented plant for demonstration. Not a drawing of any site.",
+      "52-M1, 52-M2 and 52-T are interlocked: two of three may be closed.",
+      "LM1, LM2 and LT are interlocked: two of three may be closed."
+    ]
+  },
+  "origin": {
+    "kind": "sample"
+  },
+  "assemblies": [
+    {
+      "id": "MVS",
+      "kind": "mv-switchgear",
+      "name": "Medium-voltage switchgear",
+      "rating": {
+        "v": 13800,
+        "a": 1200,
+        "ka": 25
+      }
+    },
+    {
+      "id": "USS",
+      "kind": "lv-switchgear",
+      "name": "Unit substation switchgear",
+      "rating": {
+        "v": 480,
+        "a": 2000,
+        "ka": 65
+      }
+    },
+    {
+      "id": "MCC-1",
+      "kind": "mcc",
+      "side": "1",
+      "name": "Motor control center 1",
+      "rating": {
+        "v": 480,
+        "a": 800,
+        "ka": 65
+      }
+    },
+    {
+      "id": "MCC-2",
+      "kind": "mcc",
+      "side": "2",
+      "name": "Motor control center 2",
+      "rating": {
+        "v": 480,
+        "a": 800,
+        "ka": 65
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "UTIL-1",
+      "type": "utility",
+      "side": "1",
+      "name": "Utility line 1",
+      "rating": {
+        "v": 13800,
+        "ka": 20,
+        "phases": 3,
+        "wires": 3
+      }
+    },
+    {
+      "id": "52-M1",
+      "type": "breaker",
+      "in": "MVS",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "main",
+      "side": "1"
+    },
+    {
+      "id": "MVS-BUS1",
+      "type": "bus",
+      "in": "MVS",
+      "tag": "MVS bus 1",
+      "side": "1",
+      "rating": {
+        "v": 13800,
+        "a": 1200,
+        "ka": 25,
+        "phases": 3,
+        "wires": 3
+      }
+    },
+    {
+      "id": "52-F11",
+      "type": "breaker",
+      "in": "MVS",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "side": "1",
+      "name": "To TX-1"
+    },
+    {
+      "id": "52-F12",
+      "type": "breaker",
+      "in": "MVS",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "side": "1",
+      "normal": "open",
+      "name": "Spare"
+    },
+    {
+      "id": "TX-1",
+      "type": "transformer",
+      "side": "1",
+      "name": "Substation transformer, cast coil",
+      "rating": {
+        "v": 13800,
+        "vSecondary": 480,
+        "kva": 1500,
+        "zPct": 5.75,
+        "phases": 3,
+        "wires": 4
+      },
+      "params": {
+        "indoor": true
+      }
+    },
+    {
+      "id": "UTIL-2",
+      "type": "utility",
+      "side": "2",
+      "name": "Utility line 2",
+      "rating": {
+        "v": 13800,
+        "ka": 20,
+        "phases": 3,
+        "wires": 3
+      }
+    },
+    {
+      "id": "52-M2",
+      "type": "breaker",
+      "in": "MVS",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "main",
+      "side": "2"
+    },
+    {
+      "id": "MVS-BUS2",
+      "type": "bus",
+      "in": "MVS",
+      "tag": "MVS bus 2",
+      "side": "2",
+      "rating": {
+        "v": 13800,
+        "a": 1200,
+        "ka": 25,
+        "phases": 3,
+        "wires": 3
+      }
+    },
+    {
+      "id": "52-F21",
+      "type": "breaker",
+      "in": "MVS",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "side": "2",
+      "name": "To TX-2"
+    },
+    {
+      "id": "52-F22",
+      "type": "breaker",
+      "in": "MVS",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "side": "2",
+      "normal": "open",
+      "name": "Spare"
+    },
+    {
+      "id": "TX-2",
+      "type": "transformer",
+      "side": "2",
+      "name": "Substation transformer, cast coil",
+      "rating": {
+        "v": 13800,
+        "vSecondary": 480,
+        "kva": 1500,
+        "zPct": 5.75,
+        "phases": 3,
+        "wires": 4
+      },
+      "params": {
+        "indoor": true
+      }
+    },
+    {
+      "id": "52-T",
+      "type": "breaker",
+      "in": "MVS",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "tie",
+      "normal": "open"
+    },
+    {
+      "id": "LM1",
+      "type": "breaker",
+      "in": "USS",
+      "rating": {
+        "a": 2000,
+        "poles": 3
+      },
+      "role": "main",
+      "side": "1"
+    },
+    {
+      "id": "USS-BUS1",
+      "type": "bus",
+      "in": "USS",
+      "tag": "USS bus 1",
+      "side": "1",
+      "rating": {
+        "v": 480,
+        "a": 2000,
+        "ka": 65,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "LF11",
+      "type": "breaker",
+      "in": "USS",
+      "rating": {
+        "a": 800,
+        "poles": 3
+      },
+      "role": "feeder",
+      "side": "1",
+      "name": "To MCC-1"
+    },
+    {
+      "id": "LF12",
+      "type": "breaker",
+      "in": "USS",
+      "rating": {
+        "a": 800,
+        "poles": 3
+      },
+      "role": "feeder",
+      "side": "1",
+      "name": "To chiller"
+    },
+    {
+      "id": "MCC-1-BUS",
+      "type": "bus",
+      "in": "MCC-1",
+      "tag": "MCC-1",
+      "rating": {
+        "v": 480,
+        "a": 800,
+        "ka": 65,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "MC11",
+      "type": "breaker",
+      "in": "MCC-1",
+      "rating": {
+        "a": 200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "Starter for P-101",
+      "params": {
+        "starter": true
+      }
+    },
+    {
+      "id": "P-101",
+      "type": "load",
+      "side": "1",
+      "load": "pump",
+      "name": "Process water pump",
+      "rating": {
+        "v": 480,
+        "kw": 75
+      }
+    },
+    {
+      "id": "MC12",
+      "type": "breaker",
+      "in": "MCC-1",
+      "rating": {
+        "a": 200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "Starter for P-102",
+      "params": {
+        "starter": true
+      }
+    },
+    {
+      "id": "P-102",
+      "type": "load",
+      "side": "1",
+      "load": "pump",
+      "name": "Process water pump",
+      "rating": {
+        "v": 480,
+        "kw": 75
+      }
+    },
+    {
+      "id": "MC13",
+      "type": "breaker",
+      "in": "MCC-1",
+      "rating": {
+        "a": 300,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "Starter for CMP-1",
+      "params": {
+        "starter": true
+      }
+    },
+    {
+      "id": "CMP-1",
+      "type": "load",
+      "side": "1",
+      "load": "motor",
+      "name": "Air compressor",
+      "rating": {
+        "v": 480,
+        "kw": 110
+      }
+    },
+    {
+      "id": "LM2",
+      "type": "breaker",
+      "in": "USS",
+      "rating": {
+        "a": 2000,
+        "poles": 3
+      },
+      "role": "main",
+      "side": "2"
+    },
+    {
+      "id": "USS-BUS2",
+      "type": "bus",
+      "in": "USS",
+      "tag": "USS bus 2",
+      "side": "2",
+      "rating": {
+        "v": 480,
+        "a": 2000,
+        "ka": 65,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "LF21",
+      "type": "breaker",
+      "in": "USS",
+      "rating": {
+        "a": 800,
+        "poles": 3
+      },
+      "role": "feeder",
+      "side": "2",
+      "name": "To MCC-2"
+    },
+    {
+      "id": "LF22",
+      "type": "breaker",
+      "in": "USS",
+      "rating": {
+        "a": 800,
+        "poles": 3
+      },
+      "role": "feeder",
+      "side": "2",
+      "name": "To load bank",
+      "normal": "open"
+    },
+    {
+      "id": "MCC-2-BUS",
+      "type": "bus",
+      "in": "MCC-2",
+      "tag": "MCC-2",
+      "rating": {
+        "v": 480,
+        "a": 800,
+        "ka": 65,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "MC21",
+      "type": "breaker",
+      "in": "MCC-2",
+      "rating": {
+        "a": 200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "Starter for P-201",
+      "params": {
+        "starter": true
+      }
+    },
+    {
+      "id": "P-201",
+      "type": "load",
+      "side": "2",
+      "load": "pump",
+      "name": "Cooling water pump",
+      "rating": {
+        "v": 480,
+        "kw": 75
+      }
+    },
+    {
+      "id": "MC22",
+      "type": "breaker",
+      "in": "MCC-2",
+      "rating": {
+        "a": 200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "Starter for P-202",
+      "params": {
+        "starter": true
+      }
+    },
+    {
+      "id": "P-202",
+      "type": "load",
+      "side": "2",
+      "load": "pump",
+      "name": "Cooling water pump",
+      "rating": {
+        "v": 480,
+        "kw": 75
+      }
+    },
+    {
+      "id": "MC23",
+      "type": "breaker",
+      "in": "MCC-2",
+      "rating": {
+        "a": 150,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "Starter for FAN-1",
+      "params": {
+        "starter": true
+      }
+    },
+    {
+      "id": "FAN-1",
+      "type": "load",
+      "side": "2",
+      "load": "motor",
+      "name": "Exhaust fan",
+      "rating": {
+        "v": 480,
+        "kw": 55
+      }
+    },
+    {
+      "id": "LT",
+      "type": "breaker",
+      "in": "USS",
+      "rating": {
+        "a": 2000,
+        "poles": 3
+      },
+      "role": "tie",
+      "normal": "open"
+    },
+    {
+      "id": "CH-1",
+      "type": "load",
+      "side": "1",
+      "load": "chiller",
+      "name": "Process chiller",
+      "rating": {
+        "v": 480,
+        "kw": 260
+      }
+    },
+    {
+      "id": "LB-1",
+      "type": "load",
+      "side": "2",
+      "load": "load-bank",
+      "name": "Load bank",
+      "rating": {
+        "v": 480,
+        "kw": 400
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "UTIL-1>52-M1",
+      "from": "UTIL-1",
+      "to": "52-M1"
+    },
+    {
+      "id": "52-M1>MVS-BUS1",
+      "from": "52-M1",
+      "to": "MVS-BUS1"
+    },
+    {
+      "id": "MVS-BUS1>52-F11",
+      "from": "MVS-BUS1",
+      "to": "52-F11"
+    },
+    {
+      "id": "52-F11>TX-1",
+      "from": "52-F11",
+      "to": "TX-1"
+    },
+    {
+      "id": "MVS-BUS1>52-F12",
+      "from": "MVS-BUS1",
+      "to": "52-F12"
+    },
+    {
+      "id": "UTIL-2>52-M2",
+      "from": "UTIL-2",
+      "to": "52-M2"
+    },
+    {
+      "id": "52-M2>MVS-BUS2",
+      "from": "52-M2",
+      "to": "MVS-BUS2"
+    },
+    {
+      "id": "MVS-BUS2>52-F21",
+      "from": "MVS-BUS2",
+      "to": "52-F21"
+    },
+    {
+      "id": "52-F21>TX-2",
+      "from": "52-F21",
+      "to": "TX-2"
+    },
+    {
+      "id": "MVS-BUS2>52-F22",
+      "from": "MVS-BUS2",
+      "to": "52-F22"
+    },
+    {
+      "id": "MVS-BUS1>52-T",
+      "from": "MVS-BUS1",
+      "to": "52-T"
+    },
+    {
+      "id": "52-T>MVS-BUS2",
+      "from": "52-T",
+      "to": "MVS-BUS2"
+    },
+    {
+      "id": "TX-1>LM1",
+      "from": "TX-1",
+      "to": "LM1"
+    },
+    {
+      "id": "LM1>USS-BUS1",
+      "from": "LM1",
+      "to": "USS-BUS1"
+    },
+    {
+      "id": "USS-BUS1>LF11",
+      "from": "USS-BUS1",
+      "to": "LF11"
+    },
+    {
+      "id": "LF11>MCC-1-BUS",
+      "from": "LF11",
+      "to": "MCC-1-BUS"
+    },
+    {
+      "id": "USS-BUS1>LF12",
+      "from": "USS-BUS1",
+      "to": "LF12"
+    },
+    {
+      "id": "MCC-1-BUS>MC11",
+      "from": "MCC-1-BUS",
+      "to": "MC11"
+    },
+    {
+      "id": "MC11>P-101",
+      "from": "MC11",
+      "to": "P-101"
+    },
+    {
+      "id": "MCC-1-BUS>MC12",
+      "from": "MCC-1-BUS",
+      "to": "MC12"
+    },
+    {
+      "id": "MC12>P-102",
+      "from": "MC12",
+      "to": "P-102"
+    },
+    {
+      "id": "MCC-1-BUS>MC13",
+      "from": "MCC-1-BUS",
+      "to": "MC13"
+    },
+    {
+      "id": "MC13>CMP-1",
+      "from": "MC13",
+      "to": "CMP-1"
+    },
+    {
+      "id": "TX-2>LM2",
+      "from": "TX-2",
+      "to": "LM2"
+    },
+    {
+      "id": "LM2>USS-BUS2",
+      "from": "LM2",
+      "to": "USS-BUS2"
+    },
+    {
+      "id": "USS-BUS2>LF21",
+      "from": "USS-BUS2",
+      "to": "LF21"
+    },
+    {
+      "id": "LF21>MCC-2-BUS",
+      "from": "LF21",
+      "to": "MCC-2-BUS"
+    },
+    {
+      "id": "USS-BUS2>LF22",
+      "from": "USS-BUS2",
+      "to": "LF22"
+    },
+    {
+      "id": "MCC-2-BUS>MC21",
+      "from": "MCC-2-BUS",
+      "to": "MC21"
+    },
+    {
+      "id": "MC21>P-201",
+      "from": "MC21",
+      "to": "P-201"
+    },
+    {
+      "id": "MCC-2-BUS>MC22",
+      "from": "MCC-2-BUS",
+      "to": "MC22"
+    },
+    {
+      "id": "MC22>P-202",
+      "from": "MC22",
+      "to": "P-202"
+    },
+    {
+      "id": "MCC-2-BUS>MC23",
+      "from": "MCC-2-BUS",
+      "to": "MC23"
+    },
+    {
+      "id": "MC23>FAN-1",
+      "from": "MC23",
+      "to": "FAN-1"
+    },
+    {
+      "id": "USS-BUS1>LT",
+      "from": "USS-BUS1",
+      "to": "LT"
+    },
+    {
+      "id": "LT>USS-BUS2",
+      "from": "LT",
+      "to": "USS-BUS2"
+    },
+    {
+      "id": "LF12>CH-1",
+      "from": "LF12",
+      "to": "CH-1"
+    },
+    {
+      "id": "LF22>LB-1",
+      "from": "LF22",
+      "to": "LB-1"
+    }
+  ],
+  "interlocks": [
+    {
+      "id": "K1",
+      "kind": "max-closed",
+      "max": 2,
+      "ids": [
+        "52-M1",
+        "52-M2",
+        "52-T"
+      ],
+      "name": "MV key interlock"
+    },
+    {
+      "id": "K2",
+      "kind": "max-closed",
+      "max": 2,
+      "ids": [
+        "LM1",
+        "LM2",
+        "LT"
+      ],
+      "name": "LV key interlock"
+    }
+  ],
+  "automation": [
+    {
+      "id": "MTM-MV",
+      "kind": "main-tie-main",
+      "mains": [
+        "52-M1",
+        "52-M2"
+      ],
+      "tie": "52-T",
+      "delayS": 2,
+      "returnS": 10
+    }
+  ],
+  "procedures": [
+    {
+      "id": "mtm-walk",
+      "title": "Lose utility line 1 and watch the tie close",
+      "source": "Sample tour",
+      "steps": [
+        {
+          "id": "1",
+          "target": "52-M1",
+          "title": "Main 1 carries bus 1",
+          "expect": {
+            "id": "52-M1",
+            "state": "closed"
+          }
+        },
+        {
+          "id": "2",
+          "target": "52-T",
+          "title": "The tie is open",
+          "expect": {
+            "id": "52-T",
+            "state": "open"
+          }
+        },
+        {
+          "id": "3",
+          "target": "UTIL-1",
+          "title": "Switch utility line 1 off",
+          "note": "Select UTIL-1 and press \"Switch the utility off\" in the panel below the drawing.",
+          "expect": {
+            "id": "UTIL-1",
+            "state": "dead"
+          }
+        },
+        {
+          "id": "4",
+          "target": "52-M1",
+          "title": "Main 1 opens after the time delay",
+          "expect": {
+            "id": "52-M1",
+            "state": "open"
+          }
+        },
+        {
+          "id": "5",
+          "target": "52-T",
+          "title": "The tie closes and bus 1 comes back from line 2",
+          "expect": {
+            "id": "52-T",
+            "state": "closed"
+          },
+          "also": [
+            {
+              "id": "MVS-BUS1",
+              "state": "energized"
+            }
+          ]
+        },
+        {
+          "id": "6",
+          "target": "MVS",
+          "title": "The line side of main 1 is de-energized, the bus side is live",
+          "expect": {
+            "id": "MVS-BUS1",
+            "state": "energized"
+          },
+          "also": [
+            {
+              "id": "52-M1",
+              "state": "open"
+            },
+            {
+              "id": "UTIL-1",
+              "state": "dead"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

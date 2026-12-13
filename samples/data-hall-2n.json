@@ -1,0 +1,1779 @@
+{
+  "schema": "open-line-3d/1",
+  "id": "data-hall-2n",
+  "name": "Data hall, 2N power",
+  "description": "Two complete power paths, A and B. Every rack row has a cord on each. Either path can carry the full load.",
+  "drawing": {
+    "number": "E-601",
+    "revision": "0",
+    "by": "Sample drawing",
+    "notes": [
+      "Invented plant for demonstration. Not a drawing of any site."
+    ]
+  },
+  "origin": {
+    "kind": "sample"
+  },
+  "assemblies": [
+    {
+      "id": "MSB-A",
+      "kind": "lv-switchgear",
+      "side": "A",
+      "name": "Main switchgear A",
+      "rating": {
+        "v": 480,
+        "a": 4000,
+        "ka": 65
+      }
+    },
+    {
+      "id": "GSB-A",
+      "kind": "switchboard",
+      "side": "A",
+      "name": "Generator switchboard A",
+      "rating": {
+        "v": 480,
+        "a": 3000,
+        "ka": 65
+      }
+    },
+    {
+      "id": "USB-A",
+      "kind": "switchboard",
+      "side": "A",
+      "name": "UPS input switchboard A",
+      "rating": {
+        "v": 480,
+        "a": 2000,
+        "ka": 65
+      }
+    },
+    {
+      "id": "MBC-A",
+      "kind": "bypass-cabinet",
+      "side": "A",
+      "name": "Maintenance bypass and UPS output A",
+      "rating": {
+        "v": 480,
+        "a": 1200,
+        "ka": 65
+      }
+    },
+    {
+      "id": "MDP-A",
+      "kind": "switchboard",
+      "side": "A",
+      "name": "Cooling switchboard A",
+      "rating": {
+        "v": 480,
+        "a": 1200,
+        "ka": 65
+      }
+    },
+    {
+      "id": "MSB-B",
+      "kind": "lv-switchgear",
+      "side": "B",
+      "name": "Main switchgear B",
+      "rating": {
+        "v": 480,
+        "a": 4000,
+        "ka": 65
+      }
+    },
+    {
+      "id": "GSB-B",
+      "kind": "switchboard",
+      "side": "B",
+      "name": "Generator switchboard B",
+      "rating": {
+        "v": 480,
+        "a": 3000,
+        "ka": 65
+      }
+    },
+    {
+      "id": "USB-B",
+      "kind": "switchboard",
+      "side": "B",
+      "name": "UPS input switchboard B",
+      "rating": {
+        "v": 480,
+        "a": 2000,
+        "ka": 65
+      }
+    },
+    {
+      "id": "MBC-B",
+      "kind": "bypass-cabinet",
+      "side": "B",
+      "name": "Maintenance bypass and UPS output B",
+      "rating": {
+        "v": 480,
+        "a": 1200,
+        "ka": 65
+      }
+    },
+    {
+      "id": "MDP-B",
+      "kind": "switchboard",
+      "side": "B",
+      "name": "Cooling switchboard B",
+      "rating": {
+        "v": 480,
+        "a": 1200,
+        "ka": 65
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "UTIL-A",
+      "type": "utility",
+      "side": "A",
+      "name": "Utility feeder A",
+      "rating": {
+        "v": 13800,
+        "ka": 25,
+        "phases": 3,
+        "wires": 3
+      }
+    },
+    {
+      "id": "XFMR-A",
+      "type": "transformer",
+      "side": "A",
+      "name": "Pad-mounted transformer",
+      "rating": {
+        "v": 13800,
+        "vSecondary": 480,
+        "kva": 2500,
+        "zPct": 5.75,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "52-M-A",
+      "type": "breaker",
+      "in": "MSB-A",
+      "rating": {
+        "a": 4000,
+        "poles": 3
+      },
+      "role": "main"
+    },
+    {
+      "id": "MSB-BUS-A",
+      "type": "bus",
+      "in": "MSB-A",
+      "tag": "MSB-A",
+      "rating": {
+        "v": 480,
+        "a": 4000,
+        "ka": 65,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "52-F1-A",
+      "type": "breaker",
+      "in": "MSB-A",
+      "rating": {
+        "a": 2000,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To ATS1-A, critical load"
+    },
+    {
+      "id": "52-F2-A",
+      "type": "breaker",
+      "in": "MSB-A",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To ATS2-A, cooling load"
+    },
+    {
+      "id": "52-F3-A",
+      "type": "breaker",
+      "in": "MSB-A",
+      "rating": {
+        "a": 800,
+        "poles": 3
+      },
+      "role": "feeder",
+      "normal": "open",
+      "name": "Spare"
+    },
+    {
+      "id": "GEN-A",
+      "type": "generator",
+      "side": "A",
+      "name": "Standby diesel generator",
+      "rating": {
+        "v": 480,
+        "kw": 2000,
+        "kva": 2500,
+        "pf": 0.8,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "52-G-A",
+      "type": "breaker",
+      "in": "GSB-A",
+      "rating": {
+        "a": 3000,
+        "poles": 3
+      },
+      "role": "generator"
+    },
+    {
+      "id": "GSB-BUS-A",
+      "type": "bus",
+      "in": "GSB-A",
+      "tag": "GSB-A",
+      "rating": {
+        "v": 480,
+        "a": 3000,
+        "ka": 65,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "52-G1-A",
+      "type": "breaker",
+      "in": "GSB-A",
+      "rating": {
+        "a": 2000,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To ATS1-A"
+    },
+    {
+      "id": "52-G2-A",
+      "type": "breaker",
+      "in": "GSB-A",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To ATS2-A"
+    },
+    {
+      "id": "ATS1-A",
+      "type": "ats",
+      "side": "A",
+      "name": "Transfer switch, critical load",
+      "rating": {
+        "v": 480,
+        "a": 2000,
+        "poles": 4
+      }
+    },
+    {
+      "id": "ATS2-A",
+      "type": "ats",
+      "side": "A",
+      "name": "Transfer switch, cooling load",
+      "rating": {
+        "v": 480,
+        "a": 1200,
+        "poles": 4
+      }
+    },
+    {
+      "id": "UIM-A",
+      "type": "breaker",
+      "in": "USB-A",
+      "rating": {
+        "a": 2000,
+        "poles": 3
+      },
+      "role": "main"
+    },
+    {
+      "id": "USB-BUS-A",
+      "type": "bus",
+      "in": "USB-A",
+      "tag": "USB-A",
+      "rating": {
+        "v": 480,
+        "a": 2000,
+        "ka": 65,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "UIB-A",
+      "type": "breaker",
+      "in": "USB-A",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "UPS input"
+    },
+    {
+      "id": "SBB-A",
+      "type": "breaker",
+      "in": "USB-A",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "UPS static bypass input"
+    },
+    {
+      "id": "MBF-A",
+      "type": "breaker",
+      "in": "USB-A",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "Maintenance bypass feeder"
+    },
+    {
+      "id": "UPS-A",
+      "type": "ups",
+      "side": "A",
+      "name": "Double-conversion UPS",
+      "rating": {
+        "v": 480,
+        "kva": 750,
+        "kw": 750
+      },
+      "params": {
+        "runtimeMin": 5
+      }
+    },
+    {
+      "id": "BAT-A",
+      "type": "battery",
+      "side": "A",
+      "name": "Battery cabinets, 5 minutes at full load",
+      "params": {
+        "cabinets": 4
+      }
+    },
+    {
+      "id": "BCB-A",
+      "type": "breaker",
+      "side": "A",
+      "role": "battery",
+      "name": "Battery breaker",
+      "rating": {
+        "a": 1600
+      }
+    },
+    {
+      "id": "MIB-A",
+      "type": "breaker",
+      "in": "MBC-A",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "isolation",
+      "name": "UPS output isolation"
+    },
+    {
+      "id": "MBB-A",
+      "type": "breaker",
+      "in": "MBC-A",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "bypass",
+      "normal": "open",
+      "name": "Maintenance bypass"
+    },
+    {
+      "id": "UDB-A",
+      "type": "bus",
+      "in": "MBC-A",
+      "tag": "UDB-A",
+      "rating": {
+        "v": 480,
+        "a": 1200,
+        "ka": 65,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "52-P1-A",
+      "type": "breaker",
+      "in": "MBC-A",
+      "rating": {
+        "a": 400,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To PDU1-A"
+    },
+    {
+      "id": "52-P2-A",
+      "type": "breaker",
+      "in": "MBC-A",
+      "rating": {
+        "a": 400,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To PDU2-A"
+    },
+    {
+      "id": "PDU1-A",
+      "type": "pdu",
+      "side": "A",
+      "name": "Power distribution unit",
+      "rating": {
+        "v": 480,
+        "vSecondary": 415,
+        "kva": 300
+      }
+    },
+    {
+      "id": "RPP1-A",
+      "type": "panel",
+      "side": "A",
+      "name": "Remote power panel",
+      "rating": {
+        "v": 415,
+        "a": 400
+      },
+      "params": {
+        "rpp": true
+      }
+    },
+    {
+      "id": "PDU2-A",
+      "type": "pdu",
+      "side": "A",
+      "name": "Power distribution unit",
+      "rating": {
+        "v": 480,
+        "vSecondary": 415,
+        "kva": 300
+      }
+    },
+    {
+      "id": "RPP2-A",
+      "type": "panel",
+      "side": "A",
+      "name": "Remote power panel",
+      "rating": {
+        "v": 415,
+        "a": 400
+      },
+      "params": {
+        "rpp": true
+      }
+    },
+    {
+      "id": "MDM-A",
+      "type": "breaker",
+      "in": "MDP-A",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "main"
+    },
+    {
+      "id": "MDP-BUS-A",
+      "type": "bus",
+      "in": "MDP-A",
+      "tag": "MDP-A",
+      "rating": {
+        "v": 480,
+        "a": 1200,
+        "ka": 65,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "MD1-A",
+      "type": "breaker",
+      "in": "MDP-A",
+      "rating": {
+        "a": 600,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To CH-A"
+    },
+    {
+      "id": "CH-A",
+      "type": "load",
+      "side": "A",
+      "load": "chiller",
+      "name": "Water-cooled chiller",
+      "rating": {
+        "v": 480,
+        "kw": 280
+      }
+    },
+    {
+      "id": "MD2-A",
+      "type": "breaker",
+      "in": "MDP-A",
+      "rating": {
+        "a": 100,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To CHWP-A"
+    },
+    {
+      "id": "CHWP-A",
+      "type": "load",
+      "side": "A",
+      "load": "pump",
+      "name": "Chilled water pump",
+      "rating": {
+        "v": 480,
+        "kw": 37
+      }
+    },
+    {
+      "id": "MD3-A",
+      "type": "breaker",
+      "in": "MDP-A",
+      "rating": {
+        "a": 30,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To CRAH1-A"
+    },
+    {
+      "id": "CRAH1-A",
+      "type": "load",
+      "side": "A",
+      "load": "crah",
+      "name": "Computer room air handler",
+      "rating": {
+        "v": 480,
+        "kw": 7.5
+      }
+    },
+    {
+      "id": "MD4-A",
+      "type": "breaker",
+      "in": "MDP-A",
+      "rating": {
+        "a": 30,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To CRAH2-A"
+    },
+    {
+      "id": "CRAH2-A",
+      "type": "load",
+      "side": "A",
+      "load": "crah",
+      "name": "Computer room air handler",
+      "rating": {
+        "v": 480,
+        "kw": 7.5
+      }
+    },
+    {
+      "id": "UTIL-B",
+      "type": "utility",
+      "side": "B",
+      "name": "Utility feeder B",
+      "rating": {
+        "v": 13800,
+        "ka": 25,
+        "phases": 3,
+        "wires": 3
+      }
+    },
+    {
+      "id": "XFMR-B",
+      "type": "transformer",
+      "side": "B",
+      "name": "Pad-mounted transformer",
+      "rating": {
+        "v": 13800,
+        "vSecondary": 480,
+        "kva": 2500,
+        "zPct": 5.75,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "52-M-B",
+      "type": "breaker",
+      "in": "MSB-B",
+      "rating": {
+        "a": 4000,
+        "poles": 3
+      },
+      "role": "main"
+    },
+    {
+      "id": "MSB-BUS-B",
+      "type": "bus",
+      "in": "MSB-B",
+      "tag": "MSB-B",
+      "rating": {
+        "v": 480,
+        "a": 4000,
+        "ka": 65,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "52-F1-B",
+      "type": "breaker",
+      "in": "MSB-B",
+      "rating": {
+        "a": 2000,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To ATS1-B, critical load"
+    },
+    {
+      "id": "52-F2-B",
+      "type": "breaker",
+      "in": "MSB-B",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To ATS2-B, cooling load"
+    },
+    {
+      "id": "52-F3-B",
+      "type": "breaker",
+      "in": "MSB-B",
+      "rating": {
+        "a": 800,
+        "poles": 3
+      },
+      "role": "feeder",
+      "normal": "open",
+      "name": "Spare"
+    },
+    {
+      "id": "GEN-B",
+      "type": "generator",
+      "side": "B",
+      "name": "Standby diesel generator",
+      "rating": {
+        "v": 480,
+        "kw": 2000,
+        "kva": 2500,
+        "pf": 0.8,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "52-G-B",
+      "type": "breaker",
+      "in": "GSB-B",
+      "rating": {
+        "a": 3000,
+        "poles": 3
+      },
+      "role": "generator"
+    },
+    {
+      "id": "GSB-BUS-B",
+      "type": "bus",
+      "in": "GSB-B",
+      "tag": "GSB-B",
+      "rating": {
+        "v": 480,
+        "a": 3000,
+        "ka": 65,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "52-G1-B",
+      "type": "breaker",
+      "in": "GSB-B",
+      "rating": {
+        "a": 2000,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To ATS1-B"
+    },
+    {
+      "id": "52-G2-B",
+      "type": "breaker",
+      "in": "GSB-B",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To ATS2-B"
+    },
+    {
+      "id": "ATS1-B",
+      "type": "ats",
+      "side": "B",
+      "name": "Transfer switch, critical load",
+      "rating": {
+        "v": 480,
+        "a": 2000,
+        "poles": 4
+      }
+    },
+    {
+      "id": "ATS2-B",
+      "type": "ats",
+      "side": "B",
+      "name": "Transfer switch, cooling load",
+      "rating": {
+        "v": 480,
+        "a": 1200,
+        "poles": 4
+      }
+    },
+    {
+      "id": "UIM-B",
+      "type": "breaker",
+      "in": "USB-B",
+      "rating": {
+        "a": 2000,
+        "poles": 3
+      },
+      "role": "main"
+    },
+    {
+      "id": "USB-BUS-B",
+      "type": "bus",
+      "in": "USB-B",
+      "tag": "USB-B",
+      "rating": {
+        "v": 480,
+        "a": 2000,
+        "ka": 65,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "UIB-B",
+      "type": "breaker",
+      "in": "USB-B",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "UPS input"
+    },
+    {
+      "id": "SBB-B",
+      "type": "breaker",
+      "in": "USB-B",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "UPS static bypass input"
+    },
+    {
+      "id": "MBF-B",
+      "type": "breaker",
+      "in": "USB-B",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "Maintenance bypass feeder"
+    },
+    {
+      "id": "UPS-B",
+      "type": "ups",
+      "side": "B",
+      "name": "Double-conversion UPS",
+      "rating": {
+        "v": 480,
+        "kva": 750,
+        "kw": 750
+      },
+      "params": {
+        "runtimeMin": 5
+      }
+    },
+    {
+      "id": "BAT-B",
+      "type": "battery",
+      "side": "B",
+      "name": "Battery cabinets, 5 minutes at full load",
+      "params": {
+        "cabinets": 4
+      }
+    },
+    {
+      "id": "BCB-B",
+      "type": "breaker",
+      "side": "B",
+      "role": "battery",
+      "name": "Battery breaker",
+      "rating": {
+        "a": 1600
+      }
+    },
+    {
+      "id": "MIB-B",
+      "type": "breaker",
+      "in": "MBC-B",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "isolation",
+      "name": "UPS output isolation"
+    },
+    {
+      "id": "MBB-B",
+      "type": "breaker",
+      "in": "MBC-B",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "bypass",
+      "normal": "open",
+      "name": "Maintenance bypass"
+    },
+    {
+      "id": "UDB-B",
+      "type": "bus",
+      "in": "MBC-B",
+      "tag": "UDB-B",
+      "rating": {
+        "v": 480,
+        "a": 1200,
+        "ka": 65,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "52-P1-B",
+      "type": "breaker",
+      "in": "MBC-B",
+      "rating": {
+        "a": 400,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To PDU1-B"
+    },
+    {
+      "id": "52-P2-B",
+      "type": "breaker",
+      "in": "MBC-B",
+      "rating": {
+        "a": 400,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To PDU2-B"
+    },
+    {
+      "id": "PDU1-B",
+      "type": "pdu",
+      "side": "B",
+      "name": "Power distribution unit",
+      "rating": {
+        "v": 480,
+        "vSecondary": 415,
+        "kva": 300
+      }
+    },
+    {
+      "id": "RPP1-B",
+      "type": "panel",
+      "side": "B",
+      "name": "Remote power panel",
+      "rating": {
+        "v": 415,
+        "a": 400
+      },
+      "params": {
+        "rpp": true
+      }
+    },
+    {
+      "id": "PDU2-B",
+      "type": "pdu",
+      "side": "B",
+      "name": "Power distribution unit",
+      "rating": {
+        "v": 480,
+        "vSecondary": 415,
+        "kva": 300
+      }
+    },
+    {
+      "id": "RPP2-B",
+      "type": "panel",
+      "side": "B",
+      "name": "Remote power panel",
+      "rating": {
+        "v": 415,
+        "a": 400
+      },
+      "params": {
+        "rpp": true
+      }
+    },
+    {
+      "id": "MDM-B",
+      "type": "breaker",
+      "in": "MDP-B",
+      "rating": {
+        "a": 1200,
+        "poles": 3
+      },
+      "role": "main"
+    },
+    {
+      "id": "MDP-BUS-B",
+      "type": "bus",
+      "in": "MDP-B",
+      "tag": "MDP-B",
+      "rating": {
+        "v": 480,
+        "a": 1200,
+        "ka": 65,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "MD1-B",
+      "type": "breaker",
+      "in": "MDP-B",
+      "rating": {
+        "a": 600,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To CH-B"
+    },
+    {
+      "id": "CH-B",
+      "type": "load",
+      "side": "B",
+      "load": "chiller",
+      "name": "Water-cooled chiller",
+      "rating": {
+        "v": 480,
+        "kw": 280
+      }
+    },
+    {
+      "id": "MD2-B",
+      "type": "breaker",
+      "in": "MDP-B",
+      "rating": {
+        "a": 100,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To CHWP-B"
+    },
+    {
+      "id": "CHWP-B",
+      "type": "load",
+      "side": "B",
+      "load": "pump",
+      "name": "Chilled water pump",
+      "rating": {
+        "v": 480,
+        "kw": 37
+      }
+    },
+    {
+      "id": "MD3-B",
+      "type": "breaker",
+      "in": "MDP-B",
+      "rating": {
+        "a": 30,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To CRAH1-B"
+    },
+    {
+      "id": "CRAH1-B",
+      "type": "load",
+      "side": "B",
+      "load": "crah",
+      "name": "Computer room air handler",
+      "rating": {
+        "v": 480,
+        "kw": 7.5
+      }
+    },
+    {
+      "id": "MD4-B",
+      "type": "breaker",
+      "in": "MDP-B",
+      "rating": {
+        "a": 30,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To CRAH2-B"
+    },
+    {
+      "id": "CRAH2-B",
+      "type": "load",
+      "side": "B",
+      "load": "crah",
+      "name": "Computer room air handler",
+      "rating": {
+        "v": 480,
+        "kw": 7.5
+      }
+    },
+    {
+      "id": "ROW1",
+      "type": "load",
+      "load": "rack-row",
+      "name": "Rack row 1, two cords per server",
+      "rating": {
+        "v": 415,
+        "kw": 105
+      },
+      "params": {
+        "racks": 10
+      }
+    },
+    {
+      "id": "ROW2",
+      "type": "load",
+      "load": "rack-row",
+      "name": "Rack row 2, two cords per server",
+      "rating": {
+        "v": 415,
+        "kw": 105
+      },
+      "params": {
+        "racks": 10
+      }
+    },
+    {
+      "id": "ROW3",
+      "type": "load",
+      "load": "rack-row",
+      "name": "Rack row 3, two cords per server",
+      "rating": {
+        "v": 415,
+        "kw": 105
+      },
+      "params": {
+        "racks": 10
+      }
+    },
+    {
+      "id": "ROW4",
+      "type": "load",
+      "load": "rack-row",
+      "name": "Rack row 4, two cords per server",
+      "rating": {
+        "v": 415,
+        "kw": 105
+      },
+      "params": {
+        "racks": 10
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "UTIL-A>XFMR-A",
+      "from": "UTIL-A",
+      "to": "XFMR-A"
+    },
+    {
+      "id": "XFMR-A>52-M-A",
+      "from": "XFMR-A",
+      "to": "52-M-A"
+    },
+    {
+      "id": "52-M-A>MSB-BUS-A",
+      "from": "52-M-A",
+      "to": "MSB-BUS-A"
+    },
+    {
+      "id": "MSB-BUS-A>52-F1-A",
+      "from": "MSB-BUS-A",
+      "to": "52-F1-A"
+    },
+    {
+      "id": "MSB-BUS-A>52-F2-A",
+      "from": "MSB-BUS-A",
+      "to": "52-F2-A"
+    },
+    {
+      "id": "MSB-BUS-A>52-F3-A",
+      "from": "MSB-BUS-A",
+      "to": "52-F3-A"
+    },
+    {
+      "id": "GEN-A>52-G-A",
+      "from": "GEN-A",
+      "to": "52-G-A"
+    },
+    {
+      "id": "52-G-A>GSB-BUS-A",
+      "from": "52-G-A",
+      "to": "GSB-BUS-A"
+    },
+    {
+      "id": "GSB-BUS-A>52-G1-A",
+      "from": "GSB-BUS-A",
+      "to": "52-G1-A"
+    },
+    {
+      "id": "52-G1-A>ATS1-A:emergency",
+      "from": "52-G1-A",
+      "to": "ATS1-A",
+      "port": "emergency"
+    },
+    {
+      "id": "GSB-BUS-A>52-G2-A",
+      "from": "GSB-BUS-A",
+      "to": "52-G2-A"
+    },
+    {
+      "id": "52-G2-A>ATS2-A:emergency",
+      "from": "52-G2-A",
+      "to": "ATS2-A",
+      "port": "emergency"
+    },
+    {
+      "id": "52-F1-A>ATS1-A:normal",
+      "from": "52-F1-A",
+      "to": "ATS1-A",
+      "port": "normal"
+    },
+    {
+      "id": "52-F2-A>ATS2-A:normal",
+      "from": "52-F2-A",
+      "to": "ATS2-A",
+      "port": "normal"
+    },
+    {
+      "id": "ATS1-A>UIM-A",
+      "from": "ATS1-A",
+      "to": "UIM-A"
+    },
+    {
+      "id": "UIM-A>USB-BUS-A",
+      "from": "UIM-A",
+      "to": "USB-BUS-A"
+    },
+    {
+      "id": "USB-BUS-A>UIB-A",
+      "from": "USB-BUS-A",
+      "to": "UIB-A"
+    },
+    {
+      "id": "UIB-A>UPS-A:input",
+      "from": "UIB-A",
+      "to": "UPS-A",
+      "port": "input"
+    },
+    {
+      "id": "USB-BUS-A>SBB-A",
+      "from": "USB-BUS-A",
+      "to": "SBB-A"
+    },
+    {
+      "id": "SBB-A>UPS-A:bypass",
+      "from": "SBB-A",
+      "to": "UPS-A",
+      "port": "bypass"
+    },
+    {
+      "id": "BAT-A>BCB-A",
+      "from": "BAT-A",
+      "to": "BCB-A"
+    },
+    {
+      "id": "BCB-A>UPS-A:dc",
+      "from": "BCB-A",
+      "to": "UPS-A",
+      "port": "dc"
+    },
+    {
+      "id": "UPS-A>MIB-A",
+      "from": "UPS-A",
+      "to": "MIB-A"
+    },
+    {
+      "id": "MIB-A>UDB-A",
+      "from": "MIB-A",
+      "to": "UDB-A"
+    },
+    {
+      "id": "MBF-A>MBB-A",
+      "from": "MBF-A",
+      "to": "MBB-A"
+    },
+    {
+      "id": "MBB-A>UDB-A",
+      "from": "MBB-A",
+      "to": "UDB-A"
+    },
+    {
+      "id": "USB-BUS-A>MBF-A",
+      "from": "USB-BUS-A",
+      "to": "MBF-A"
+    },
+    {
+      "id": "UDB-A>52-P1-A",
+      "from": "UDB-A",
+      "to": "52-P1-A"
+    },
+    {
+      "id": "52-P1-A>PDU1-A",
+      "from": "52-P1-A",
+      "to": "PDU1-A"
+    },
+    {
+      "id": "PDU1-A>RPP1-A",
+      "from": "PDU1-A",
+      "to": "RPP1-A"
+    },
+    {
+      "id": "RPP1-A>ROW1:feedA",
+      "from": "RPP1-A",
+      "to": "ROW1",
+      "port": "feedA"
+    },
+    {
+      "id": "RPP1-A>ROW2:feedA",
+      "from": "RPP1-A",
+      "to": "ROW2",
+      "port": "feedA"
+    },
+    {
+      "id": "UDB-A>52-P2-A",
+      "from": "UDB-A",
+      "to": "52-P2-A"
+    },
+    {
+      "id": "52-P2-A>PDU2-A",
+      "from": "52-P2-A",
+      "to": "PDU2-A"
+    },
+    {
+      "id": "PDU2-A>RPP2-A",
+      "from": "PDU2-A",
+      "to": "RPP2-A"
+    },
+    {
+      "id": "RPP2-A>ROW3:feedA",
+      "from": "RPP2-A",
+      "to": "ROW3",
+      "port": "feedA"
+    },
+    {
+      "id": "RPP2-A>ROW4:feedA",
+      "from": "RPP2-A",
+      "to": "ROW4",
+      "port": "feedA"
+    },
+    {
+      "id": "ATS2-A>MDM-A",
+      "from": "ATS2-A",
+      "to": "MDM-A"
+    },
+    {
+      "id": "MDM-A>MDP-BUS-A",
+      "from": "MDM-A",
+      "to": "MDP-BUS-A"
+    },
+    {
+      "id": "MDP-BUS-A>MD1-A",
+      "from": "MDP-BUS-A",
+      "to": "MD1-A"
+    },
+    {
+      "id": "MD1-A>CH-A",
+      "from": "MD1-A",
+      "to": "CH-A"
+    },
+    {
+      "id": "MDP-BUS-A>MD2-A",
+      "from": "MDP-BUS-A",
+      "to": "MD2-A"
+    },
+    {
+      "id": "MD2-A>CHWP-A",
+      "from": "MD2-A",
+      "to": "CHWP-A"
+    },
+    {
+      "id": "MDP-BUS-A>MD3-A",
+      "from": "MDP-BUS-A",
+      "to": "MD3-A"
+    },
+    {
+      "id": "MD3-A>CRAH1-A",
+      "from": "MD3-A",
+      "to": "CRAH1-A"
+    },
+    {
+      "id": "MDP-BUS-A>MD4-A",
+      "from": "MDP-BUS-A",
+      "to": "MD4-A"
+    },
+    {
+      "id": "MD4-A>CRAH2-A",
+      "from": "MD4-A",
+      "to": "CRAH2-A"
+    },
+    {
+      "id": "UTIL-B>XFMR-B",
+      "from": "UTIL-B",
+      "to": "XFMR-B"
+    },
+    {
+      "id": "XFMR-B>52-M-B",
+      "from": "XFMR-B",
+      "to": "52-M-B"
+    },
+    {
+      "id": "52-M-B>MSB-BUS-B",
+      "from": "52-M-B",
+      "to": "MSB-BUS-B"
+    },
+    {
+      "id": "MSB-BUS-B>52-F1-B",
+      "from": "MSB-BUS-B",
+      "to": "52-F1-B"
+    },
+    {
+      "id": "MSB-BUS-B>52-F2-B",
+      "from": "MSB-BUS-B",
+      "to": "52-F2-B"
+    },
+    {
+      "id": "MSB-BUS-B>52-F3-B",
+      "from": "MSB-BUS-B",
+      "to": "52-F3-B"
+    },
+    {
+      "id": "GEN-B>52-G-B",
+      "from": "GEN-B",
+      "to": "52-G-B"
+    },
+    {
+      "id": "52-G-B>GSB-BUS-B",
+      "from": "52-G-B",
+      "to": "GSB-BUS-B"
+    },
+    {
+      "id": "GSB-BUS-B>52-G1-B",
+      "from": "GSB-BUS-B",
+      "to": "52-G1-B"
+    },
+    {
+      "id": "52-G1-B>ATS1-B:emergency",
+      "from": "52-G1-B",
+      "to": "ATS1-B",
+      "port": "emergency"
+    },
+    {
+      "id": "GSB-BUS-B>52-G2-B",
+      "from": "GSB-BUS-B",
+      "to": "52-G2-B"
+    },
+    {
+      "id": "52-G2-B>ATS2-B:emergency",
+      "from": "52-G2-B",
+      "to": "ATS2-B",
+      "port": "emergency"
+    },
+    {
+      "id": "52-F1-B>ATS1-B:normal",
+      "from": "52-F1-B",
+      "to": "ATS1-B",
+      "port": "normal"
+    },
+    {
+      "id": "52-F2-B>ATS2-B:normal",
+      "from": "52-F2-B",
+      "to": "ATS2-B",
+      "port": "normal"
+    },
+    {
+      "id": "ATS1-B>UIM-B",
+      "from": "ATS1-B",
+      "to": "UIM-B"
+    },
+    {
+      "id": "UIM-B>USB-BUS-B",
+      "from": "UIM-B",
+      "to": "USB-BUS-B"
+    },
+    {
+      "id": "USB-BUS-B>UIB-B",
+      "from": "USB-BUS-B",
+      "to": "UIB-B"
+    },
+    {
+      "id": "UIB-B>UPS-B:input",
+      "from": "UIB-B",
+      "to": "UPS-B",
+      "port": "input"
+    },
+    {
+      "id": "USB-BUS-B>SBB-B",
+      "from": "USB-BUS-B",
+      "to": "SBB-B"
+    },
+    {
+      "id": "SBB-B>UPS-B:bypass",
+      "from": "SBB-B",
+      "to": "UPS-B",
+      "port": "bypass"
+    },
+    {
+      "id": "BAT-B>BCB-B",
+      "from": "BAT-B",
+      "to": "BCB-B"
+    },
+    {
+      "id": "BCB-B>UPS-B:dc",
+      "from": "BCB-B",
+      "to": "UPS-B",
+      "port": "dc"
+    },
+    {
+      "id": "UPS-B>MIB-B",
+      "from": "UPS-B",
+      "to": "MIB-B"
+    },
+    {
+      "id": "MIB-B>UDB-B",
+      "from": "MIB-B",
+      "to": "UDB-B"
+    },
+    {
+      "id": "MBF-B>MBB-B",
+      "from": "MBF-B",
+      "to": "MBB-B"
+    },
+    {
+      "id": "MBB-B>UDB-B",
+      "from": "MBB-B",
+      "to": "UDB-B"
+    },
+    {
+      "id": "USB-BUS-B>MBF-B",
+      "from": "USB-BUS-B",
+      "to": "MBF-B"
+    },
+    {
+      "id": "UDB-B>52-P1-B",
+      "from": "UDB-B",
+      "to": "52-P1-B"
+    },
+    {
+      "id": "52-P1-B>PDU1-B",
+      "from": "52-P1-B",
+      "to": "PDU1-B"
+    },
+    {
+      "id": "PDU1-B>RPP1-B",
+      "from": "PDU1-B",
+      "to": "RPP1-B"
+    },
+    {
+      "id": "RPP1-B>ROW1:feedB",
+      "from": "RPP1-B",
+      "to": "ROW1",
+      "port": "feedB"
+    },
+    {
+      "id": "RPP1-B>ROW2:feedB",
+      "from": "RPP1-B",
+      "to": "ROW2",
+      "port": "feedB"
+    },
+    {
+      "id": "UDB-B>52-P2-B",
+      "from": "UDB-B",
+      "to": "52-P2-B"
+    },
+    {
+      "id": "52-P2-B>PDU2-B",
+      "from": "52-P2-B",
+      "to": "PDU2-B"
+    },
+    {
+      "id": "PDU2-B>RPP2-B",
+      "from": "PDU2-B",
+      "to": "RPP2-B"
+    },
+    {
+      "id": "RPP2-B>ROW3:feedB",
+      "from": "RPP2-B",
+      "to": "ROW3",
+      "port": "feedB"
+    },
+    {
+      "id": "RPP2-B>ROW4:feedB",
+      "from": "RPP2-B",
+      "to": "ROW4",
+      "port": "feedB"
+    },
+    {
+      "id": "ATS2-B>MDM-B",
+      "from": "ATS2-B",
+      "to": "MDM-B"
+    },
+    {
+      "id": "MDM-B>MDP-BUS-B",
+      "from": "MDM-B",
+      "to": "MDP-BUS-B"
+    },
+    {
+      "id": "MDP-BUS-B>MD1-B",
+      "from": "MDP-BUS-B",
+      "to": "MD1-B"
+    },
+    {
+      "id": "MD1-B>CH-B",
+      "from": "MD1-B",
+      "to": "CH-B"
+    },
+    {
+      "id": "MDP-BUS-B>MD2-B",
+      "from": "MDP-BUS-B",
+      "to": "MD2-B"
+    },
+    {
+      "id": "MD2-B>CHWP-B",
+      "from": "MD2-B",
+      "to": "CHWP-B"
+    },
+    {
+      "id": "MDP-BUS-B>MD3-B",
+      "from": "MDP-BUS-B",
+      "to": "MD3-B"
+    },
+    {
+      "id": "MD3-B>CRAH1-B",
+      "from": "MD3-B",
+      "to": "CRAH1-B"
+    },
+    {
+      "id": "MDP-BUS-B>MD4-B",
+      "from": "MDP-BUS-B",
+      "to": "MD4-B"
+    },
+    {
+      "id": "MD4-B>CRAH2-B",
+      "from": "MD4-B",
+      "to": "CRAH2-B"
+    }
+  ],
+  "procedures": [
+    {
+      "id": "walk-a",
+      "title": "Follow the A path from utility to rack",
+      "source": "Sample tour",
+      "steps": [
+        {
+          "id": "1",
+          "target": "XFMR-A",
+          "title": "Utility power arrives at 13.8 kV",
+          "note": "The pad-mounted transformer brings it down to 480 V.",
+          "expect": {
+            "id": "XFMR-A",
+            "state": "energized"
+          }
+        },
+        {
+          "id": "2",
+          "target": "52-M-A",
+          "title": "Main breaker of switchgear A",
+          "note": "Everything on the A path hangs on this breaker in normal operation.",
+          "expect": {
+            "id": "52-M-A",
+            "state": "closed"
+          }
+        },
+        {
+          "id": "3",
+          "target": "ATS1-A",
+          "title": "Transfer switch for the critical load",
+          "note": "It picks utility while utility is good, and calls for the generator when it is not.",
+          "expect": {
+            "id": "ATS1-A",
+            "state": "on-normal"
+          }
+        },
+        {
+          "id": "4",
+          "target": "UPS-A",
+          "title": "UPS A",
+          "note": "It carries the racks from its batteries while the generator starts.",
+          "expect": {
+            "id": "UPS-A",
+            "state": "energized"
+          }
+        },
+        {
+          "id": "5",
+          "target": "PDU1-A",
+          "title": "Power distribution unit",
+          "note": "Transforms 480 V to 415 V for the racks.",
+          "expect": {
+            "id": "PDU1-A",
+            "state": "energized"
+          }
+        },
+        {
+          "id": "6",
+          "target": "ROW1",
+          "title": "Rack row 1",
+          "note": "One cord from RPP1-A, one from RPP1-B.",
+          "expect": {
+            "id": "ROW1",
+            "state": "energized"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ups-a-mbp",
+      "title": "UPS A to maintenance bypass",
+      "source": "Example only. Use your own approved method of procedure.",
+      "steps": [
+        {
+          "id": "1",
+          "target": "UPS-A",
+          "title": "Look at the UPS and confirm that it carries the load",
+          "expect": {
+            "id": "UPS-A",
+            "state": "on-inverter"
+          }
+        },
+        {
+          "id": "2",
+          "target": "SBB-A",
+          "title": "Static bypass input is closed",
+          "expect": {
+            "id": "SBB-A",
+            "state": "closed"
+          }
+        },
+        {
+          "id": "3",
+          "target": "UPS-A",
+          "title": "Set the UPS to static bypass",
+          "note": "Select UPS-A and press \"Set to bypass\" in the panel below the drawing.",
+          "expect": {
+            "id": "UPS-A",
+            "state": "on-bypass"
+          }
+        },
+        {
+          "id": "4",
+          "target": "MBF-A",
+          "title": "Bypass feeder is closed",
+          "expect": {
+            "id": "MBF-A",
+            "state": "closed"
+          }
+        },
+        {
+          "id": "5",
+          "target": "MBB-A",
+          "title": "Close the maintenance bypass breaker",
+          "expect": {
+            "id": "MBB-A",
+            "state": "closed"
+          },
+          "also": [
+            {
+              "id": "UPS-A",
+              "state": "on-bypass"
+            }
+          ]
+        },
+        {
+          "id": "6",
+          "target": "MIB-A",
+          "title": "Open the UPS output isolation breaker",
+          "expect": {
+            "id": "MIB-A",
+            "state": "open"
+          },
+          "also": [
+            {
+              "id": "MBB-A",
+              "state": "closed"
+            }
+          ]
+        },
+        {
+          "id": "7",
+          "target": "UDB-A",
+          "title": "The output bus is still live, now through the bypass",
+          "expect": {
+            "id": "UDB-A",
+            "state": "energized"
+          },
+          "also": [
+            {
+              "id": "MBB-A",
+              "state": "closed"
+            },
+            {
+              "id": "MIB-A",
+              "state": "open"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

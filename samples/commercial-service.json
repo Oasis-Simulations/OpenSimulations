@@ -1,0 +1,659 @@
+{
+  "schema": "open-line-3d/1",
+  "id": "commercial-service",
+  "name": "Office building, 480 V service",
+  "description": "One utility service, one switchboard, a generator behind two transfer switches, one for emergency lighting and one for standby loads, and a 208 V panel behind a dry-type transformer.",
+  "drawing": {
+    "number": "E-001",
+    "revision": "0",
+    "by": "Sample drawing",
+    "notes": [
+      "Invented building for demonstration. Not a drawing of any site."
+    ]
+  },
+  "origin": {
+    "kind": "sample"
+  },
+  "assemblies": [
+    {
+      "id": "MSB",
+      "kind": "switchboard",
+      "name": "Main switchboard",
+      "rating": {
+        "v": 480,
+        "a": 1600,
+        "ka": 65
+      }
+    },
+    {
+      "id": "SP-1",
+      "kind": "panelboard",
+      "name": "Standby panel",
+      "rating": {
+        "v": 480,
+        "a": 250,
+        "ka": 35
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "UTIL",
+      "type": "utility",
+      "name": "Utility service",
+      "rating": {
+        "v": 12470,
+        "ka": 12,
+        "phases": 3,
+        "wires": 3
+      }
+    },
+    {
+      "id": "T-1",
+      "type": "transformer",
+      "name": "Utility pad-mounted transformer",
+      "rating": {
+        "v": 12470,
+        "vSecondary": 480,
+        "kva": 1000,
+        "zPct": 5.75,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "M1",
+      "type": "breaker",
+      "in": "MSB",
+      "rating": {
+        "a": 1600,
+        "poles": 3
+      },
+      "role": "main"
+    },
+    {
+      "id": "MSB-BUS",
+      "type": "bus",
+      "in": "MSB",
+      "tag": "MSB",
+      "rating": {
+        "v": 480,
+        "a": 1600,
+        "ka": 65,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "F1",
+      "type": "breaker",
+      "in": "MSB",
+      "rating": {
+        "a": 400,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "Mechanical panel"
+    },
+    {
+      "id": "F2",
+      "type": "breaker",
+      "in": "MSB",
+      "rating": {
+        "a": 225,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "Lighting panel"
+    },
+    {
+      "id": "F3",
+      "type": "breaker",
+      "in": "MSB",
+      "rating": {
+        "a": 200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "Receptacle transformer"
+    },
+    {
+      "id": "F4",
+      "type": "breaker",
+      "in": "MSB",
+      "rating": {
+        "a": 100,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "Emergency transfer switch, normal side"
+    },
+    {
+      "id": "F7",
+      "type": "breaker",
+      "in": "MSB",
+      "rating": {
+        "a": 250,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "Standby transfer switch, normal side"
+    },
+    {
+      "id": "F5",
+      "type": "breaker",
+      "in": "MSB",
+      "rating": {
+        "a": 200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "Vehicle chargers"
+    },
+    {
+      "id": "F6",
+      "type": "breaker",
+      "in": "MSB",
+      "rating": {
+        "a": 200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "Spare",
+      "normal": "open"
+    },
+    {
+      "id": "MP-1",
+      "type": "panel",
+      "name": "Mechanical panel",
+      "rating": {
+        "v": 480,
+        "a": 400
+      }
+    },
+    {
+      "id": "RTU-1",
+      "type": "load",
+      "load": "generic",
+      "name": "Rooftop unit 1",
+      "rating": {
+        "v": 480,
+        "kw": 45
+      },
+      "params": {
+        "where": "roof"
+      }
+    },
+    {
+      "id": "RTU-2",
+      "type": "load",
+      "load": "generic",
+      "name": "Rooftop unit 2",
+      "rating": {
+        "v": 480,
+        "kw": 45
+      },
+      "params": {
+        "where": "roof"
+      }
+    },
+    {
+      "id": "HWP-1",
+      "type": "load",
+      "load": "pump",
+      "name": "Hot water pump",
+      "rating": {
+        "v": 480,
+        "kw": 11
+      }
+    },
+    {
+      "id": "HP-1",
+      "type": "panel",
+      "name": "Lighting panel",
+      "rating": {
+        "v": 480,
+        "a": 225
+      }
+    },
+    {
+      "id": "LTG",
+      "type": "load",
+      "load": "lighting",
+      "name": "House lighting, 277 V",
+      "rating": {
+        "v": 480,
+        "kw": 60
+      }
+    },
+    {
+      "id": "T-2",
+      "type": "transformer",
+      "name": "Dry-type transformer",
+      "rating": {
+        "v": 480,
+        "vSecondary": 208,
+        "kva": 112.5,
+        "zPct": 4.5,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "LP-1",
+      "type": "panel",
+      "name": "Receptacle panel",
+      "rating": {
+        "v": 208,
+        "a": 400
+      }
+    },
+    {
+      "id": "RCPT",
+      "type": "load",
+      "load": "generic",
+      "name": "Receptacles and small equipment",
+      "rating": {
+        "v": 208,
+        "kw": 55
+      }
+    },
+    {
+      "id": "EV-1",
+      "type": "load",
+      "load": "ev-charger",
+      "name": "Vehicle chargers",
+      "rating": {
+        "v": 480,
+        "kw": 100
+      }
+    },
+    {
+      "id": "GEN-1",
+      "type": "generator",
+      "name": "Standby diesel generator",
+      "rating": {
+        "v": 480,
+        "kw": 200,
+        "kva": 250,
+        "pf": 0.8,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "GCB-1",
+      "type": "breaker",
+      "role": "generator",
+      "name": "Generator breaker, emergency",
+      "rating": {
+        "a": 100,
+        "poles": 3
+      }
+    },
+    {
+      "id": "GCB-2",
+      "type": "breaker",
+      "role": "generator",
+      "name": "Generator breaker, standby",
+      "rating": {
+        "a": 250,
+        "poles": 3
+      }
+    },
+    {
+      "id": "ATS-1",
+      "type": "ats",
+      "name": "Emergency transfer switch",
+      "rating": {
+        "v": 480,
+        "a": 100,
+        "poles": 4
+      }
+    },
+    {
+      "id": "ATS-2",
+      "type": "ats",
+      "name": "Standby transfer switch",
+      "rating": {
+        "v": 480,
+        "a": 260,
+        "poles": 4
+      }
+    },
+    {
+      "id": "EP-1",
+      "type": "panel",
+      "name": "Emergency panel",
+      "rating": {
+        "v": 480,
+        "a": 100
+      }
+    },
+    {
+      "id": "ELTG",
+      "type": "load",
+      "load": "lighting",
+      "name": "Exit and egress lighting",
+      "rating": {
+        "v": 480,
+        "kw": 12
+      }
+    },
+    {
+      "id": "SPM",
+      "type": "breaker",
+      "in": "SP-1",
+      "rating": {
+        "a": 250,
+        "poles": 3
+      },
+      "role": "main"
+    },
+    {
+      "id": "SP-1-BUS",
+      "type": "bus",
+      "in": "SP-1",
+      "tag": "SP-1",
+      "rating": {
+        "v": 480,
+        "a": 250,
+        "ka": 35,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "S1",
+      "type": "breaker",
+      "in": "SP-1",
+      "rating": {
+        "a": 100,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To ELV-1"
+    },
+    {
+      "id": "S2",
+      "type": "breaker",
+      "in": "SP-1",
+      "rating": {
+        "a": 20,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To SEP-1"
+    },
+    {
+      "id": "S3",
+      "type": "breaker",
+      "in": "SP-1",
+      "rating": {
+        "a": 60,
+        "poles": 3
+      },
+      "role": "feeder",
+      "normal": "open",
+      "name": "Spare"
+    },
+    {
+      "id": "ELV-1",
+      "type": "load",
+      "load": "elevator",
+      "name": "Elevator",
+      "rating": {
+        "v": 480,
+        "kw": 30
+      }
+    },
+    {
+      "id": "SEP-1",
+      "type": "load",
+      "load": "pump",
+      "name": "Sewage ejector pump",
+      "rating": {
+        "v": 480,
+        "kw": 7.5
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "UTIL>T-1",
+      "from": "UTIL",
+      "to": "T-1"
+    },
+    {
+      "id": "T-1>M1",
+      "from": "T-1",
+      "to": "M1"
+    },
+    {
+      "id": "M1>MSB-BUS",
+      "from": "M1",
+      "to": "MSB-BUS"
+    },
+    {
+      "id": "MSB-BUS>F1",
+      "from": "MSB-BUS",
+      "to": "F1"
+    },
+    {
+      "id": "MSB-BUS>F2",
+      "from": "MSB-BUS",
+      "to": "F2"
+    },
+    {
+      "id": "MSB-BUS>F3",
+      "from": "MSB-BUS",
+      "to": "F3"
+    },
+    {
+      "id": "MSB-BUS>F4",
+      "from": "MSB-BUS",
+      "to": "F4"
+    },
+    {
+      "id": "MSB-BUS>F7",
+      "from": "MSB-BUS",
+      "to": "F7"
+    },
+    {
+      "id": "MSB-BUS>F5",
+      "from": "MSB-BUS",
+      "to": "F5"
+    },
+    {
+      "id": "MSB-BUS>F6",
+      "from": "MSB-BUS",
+      "to": "F6"
+    },
+    {
+      "id": "F1>MP-1",
+      "from": "F1",
+      "to": "MP-1"
+    },
+    {
+      "id": "MP-1>RTU-1",
+      "from": "MP-1",
+      "to": "RTU-1"
+    },
+    {
+      "id": "MP-1>RTU-2",
+      "from": "MP-1",
+      "to": "RTU-2"
+    },
+    {
+      "id": "MP-1>HWP-1",
+      "from": "MP-1",
+      "to": "HWP-1"
+    },
+    {
+      "id": "F2>HP-1",
+      "from": "F2",
+      "to": "HP-1"
+    },
+    {
+      "id": "HP-1>LTG",
+      "from": "HP-1",
+      "to": "LTG"
+    },
+    {
+      "id": "F3>T-2",
+      "from": "F3",
+      "to": "T-2"
+    },
+    {
+      "id": "T-2>LP-1",
+      "from": "T-2",
+      "to": "LP-1"
+    },
+    {
+      "id": "LP-1>RCPT",
+      "from": "LP-1",
+      "to": "RCPT"
+    },
+    {
+      "id": "F5>EV-1",
+      "from": "F5",
+      "to": "EV-1"
+    },
+    {
+      "id": "GEN-1>GCB-1",
+      "from": "GEN-1",
+      "to": "GCB-1"
+    },
+    {
+      "id": "GCB-1>ATS-1:emergency",
+      "from": "GCB-1",
+      "to": "ATS-1",
+      "port": "emergency"
+    },
+    {
+      "id": "F4>ATS-1:normal",
+      "from": "F4",
+      "to": "ATS-1",
+      "port": "normal"
+    },
+    {
+      "id": "GEN-1>GCB-2",
+      "from": "GEN-1",
+      "to": "GCB-2"
+    },
+    {
+      "id": "GCB-2>ATS-2:emergency",
+      "from": "GCB-2",
+      "to": "ATS-2",
+      "port": "emergency"
+    },
+    {
+      "id": "F7>ATS-2:normal",
+      "from": "F7",
+      "to": "ATS-2",
+      "port": "normal"
+    },
+    {
+      "id": "ATS-1>EP-1",
+      "from": "ATS-1",
+      "to": "EP-1"
+    },
+    {
+      "id": "EP-1>ELTG",
+      "from": "EP-1",
+      "to": "ELTG"
+    },
+    {
+      "id": "ATS-2>SPM",
+      "from": "ATS-2",
+      "to": "SPM"
+    },
+    {
+      "id": "SPM>SP-1-BUS",
+      "from": "SPM",
+      "to": "SP-1-BUS"
+    },
+    {
+      "id": "SP-1-BUS>S1",
+      "from": "SP-1-BUS",
+      "to": "S1"
+    },
+    {
+      "id": "S1>ELV-1",
+      "from": "S1",
+      "to": "ELV-1"
+    },
+    {
+      "id": "SP-1-BUS>S2",
+      "from": "SP-1-BUS",
+      "to": "S2"
+    },
+    {
+      "id": "S2>SEP-1",
+      "from": "S2",
+      "to": "SEP-1"
+    },
+    {
+      "id": "SP-1-BUS>S3",
+      "from": "SP-1-BUS",
+      "to": "S3"
+    }
+  ],
+  "procedures": [
+    {
+      "id": "service-walk",
+      "title": "Walk the service from the street to the last panel",
+      "source": "Sample tour",
+      "steps": [
+        {
+          "id": "1",
+          "target": "T-1",
+          "title": "Utility transformer",
+          "note": "12.47 kV in, 480 V out.",
+          "expect": {
+            "id": "T-1",
+            "state": "energized"
+          }
+        },
+        {
+          "id": "2",
+          "target": "M1",
+          "title": "Main breaker of the switchboard",
+          "expect": {
+            "id": "M1",
+            "state": "closed"
+          }
+        },
+        {
+          "id": "3",
+          "target": "ATS-1",
+          "title": "Emergency transfer switch",
+          "note": "Its load side feeds nothing but the emergency lighting panel.",
+          "expect": {
+            "id": "ATS-1",
+            "state": "on-normal"
+          }
+        },
+        {
+          "id": "4",
+          "target": "GEN-1",
+          "title": "Generator",
+          "note": "It stands still until a transfer switch calls for it.",
+          "expect": {
+            "id": "GEN-1",
+            "state": "dead"
+          }
+        },
+        {
+          "id": "5",
+          "target": "LP-1",
+          "title": "Receptacle panel, 208 V",
+          "expect": {
+            "id": "LP-1",
+            "state": "energized"
+          }
+        }
+      ]
+    }
+  ]
+}

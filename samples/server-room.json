@@ -1,0 +1,533 @@
+{
+  "schema": "open-line-3d/1",
+  "id": "server-room",
+  "name": "Server room, two UPS and a static switch",
+  "description": "Servers with one power cord. A static transfer switch picks between two UPS, so either one can fail or be serviced.",
+  "drawing": {
+    "number": "E-201",
+    "revision": "0",
+    "by": "Sample drawing",
+    "notes": [
+      "Invented room for demonstration. Not a drawing of any site."
+    ]
+  },
+  "origin": {
+    "kind": "sample"
+  },
+  "assemblies": [
+    {
+      "id": "DP-1",
+      "kind": "switchboard",
+      "name": "Distribution board",
+      "rating": {
+        "v": 480,
+        "a": 800,
+        "ka": 35
+      }
+    },
+    {
+      "id": "EP-1",
+      "kind": "switchboard",
+      "name": "Critical and cooling board",
+      "rating": {
+        "v": 480,
+        "a": 400,
+        "ka": 35
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "UTIL",
+      "type": "utility",
+      "name": "Building service",
+      "rating": {
+        "v": 480,
+        "ka": 22,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "DM",
+      "type": "breaker",
+      "in": "DP-1",
+      "rating": {
+        "a": 800,
+        "poles": 3
+      },
+      "role": "main"
+    },
+    {
+      "id": "DP-1-BUS",
+      "type": "bus",
+      "in": "DP-1",
+      "tag": "DP-1",
+      "rating": {
+        "v": 480,
+        "a": 800,
+        "ka": 35,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "D1",
+      "type": "breaker",
+      "in": "DP-1",
+      "rating": {
+        "a": 400,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "Transfer switch, normal side"
+    },
+    {
+      "id": "D2",
+      "type": "breaker",
+      "in": "DP-1",
+      "rating": {
+        "a": 200,
+        "poles": 3
+      },
+      "role": "feeder",
+      "normal": "open",
+      "name": "Spare"
+    },
+    {
+      "id": "GEN-1",
+      "type": "generator",
+      "name": "Standby diesel generator",
+      "rating": {
+        "v": 480,
+        "kw": 250,
+        "kva": 312.5,
+        "pf": 0.8,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "GCB",
+      "type": "breaker",
+      "role": "generator",
+      "name": "Generator output breaker",
+      "rating": {
+        "a": 400,
+        "poles": 3
+      }
+    },
+    {
+      "id": "ATS-1",
+      "type": "ats",
+      "name": "Automatic transfer switch",
+      "rating": {
+        "v": 480,
+        "a": 400,
+        "poles": 4
+      }
+    },
+    {
+      "id": "EM",
+      "type": "breaker",
+      "in": "EP-1",
+      "rating": {
+        "a": 400,
+        "poles": 3
+      },
+      "role": "main"
+    },
+    {
+      "id": "EP-1-BUS",
+      "type": "bus",
+      "in": "EP-1",
+      "tag": "EP-1",
+      "rating": {
+        "v": 480,
+        "a": 400,
+        "ka": 35,
+        "phases": 3,
+        "wires": 4
+      }
+    },
+    {
+      "id": "E1",
+      "type": "breaker",
+      "in": "EP-1",
+      "rating": {
+        "a": 150,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To UPS-1"
+    },
+    {
+      "id": "UPS-1",
+      "type": "ups",
+      "name": "Double-conversion UPS, battery inside",
+      "rating": {
+        "v": 480,
+        "kva": 80,
+        "kw": 80
+      },
+      "params": {
+        "runtimeMin": 8
+      }
+    },
+    {
+      "id": "E3",
+      "type": "breaker",
+      "in": "EP-1",
+      "rating": {
+        "a": 20,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To CRAH-1"
+    },
+    {
+      "id": "CRAH-1",
+      "type": "load",
+      "load": "crah",
+      "name": "Computer room air handler",
+      "rating": {
+        "v": 480,
+        "kw": 6
+      }
+    },
+    {
+      "id": "E2",
+      "type": "breaker",
+      "in": "EP-1",
+      "rating": {
+        "a": 150,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To UPS-2"
+    },
+    {
+      "id": "UPS-2",
+      "type": "ups",
+      "name": "Double-conversion UPS, battery inside",
+      "rating": {
+        "v": 480,
+        "kva": 80,
+        "kw": 80
+      },
+      "params": {
+        "runtimeMin": 8
+      }
+    },
+    {
+      "id": "E4",
+      "type": "breaker",
+      "in": "EP-1",
+      "rating": {
+        "a": 20,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To CRAH-2"
+    },
+    {
+      "id": "CRAH-2",
+      "type": "load",
+      "load": "crah",
+      "name": "Computer room air handler",
+      "rating": {
+        "v": 480,
+        "kw": 6
+      }
+    },
+    {
+      "id": "E5",
+      "type": "breaker",
+      "in": "EP-1",
+      "rating": {
+        "a": 60,
+        "poles": 3
+      },
+      "role": "feeder",
+      "name": "To roof condenser"
+    },
+    {
+      "id": "DS-1",
+      "type": "switch",
+      "name": "Condenser disconnect",
+      "rating": {
+        "a": 60,
+        "poles": 3
+      }
+    },
+    {
+      "id": "CU-1",
+      "type": "load",
+      "load": "generic",
+      "name": "Roof condenser",
+      "rating": {
+        "v": 480,
+        "kw": 22
+      },
+      "params": {
+        "where": "roof"
+      }
+    },
+    {
+      "id": "STS-1",
+      "type": "sts",
+      "name": "Static transfer switch",
+      "rating": {
+        "v": 480,
+        "a": 150,
+        "poles": 3
+      }
+    },
+    {
+      "id": "PDU-1",
+      "type": "pdu",
+      "name": "Power distribution unit",
+      "rating": {
+        "v": 480,
+        "vSecondary": 208,
+        "kva": 100
+      }
+    },
+    {
+      "id": "RPP-1",
+      "type": "panel",
+      "name": "Remote power panel",
+      "rating": {
+        "v": 208,
+        "a": 225
+      },
+      "params": {
+        "rpp": true
+      }
+    },
+    {
+      "id": "ROW-1",
+      "type": "load",
+      "load": "rack-row",
+      "name": "Rack row, one cord per server",
+      "rating": {
+        "v": 208,
+        "kw": 55
+      },
+      "params": {
+        "racks": 6
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "UTIL>DM",
+      "from": "UTIL",
+      "to": "DM"
+    },
+    {
+      "id": "DM>DP-1-BUS",
+      "from": "DM",
+      "to": "DP-1-BUS"
+    },
+    {
+      "id": "DP-1-BUS>D1",
+      "from": "DP-1-BUS",
+      "to": "D1"
+    },
+    {
+      "id": "D1>ATS-1:normal",
+      "from": "D1",
+      "to": "ATS-1",
+      "port": "normal"
+    },
+    {
+      "id": "DP-1-BUS>D2",
+      "from": "DP-1-BUS",
+      "to": "D2"
+    },
+    {
+      "id": "GEN-1>GCB",
+      "from": "GEN-1",
+      "to": "GCB"
+    },
+    {
+      "id": "GCB>ATS-1:emergency",
+      "from": "GCB",
+      "to": "ATS-1",
+      "port": "emergency"
+    },
+    {
+      "id": "ATS-1>EM",
+      "from": "ATS-1",
+      "to": "EM"
+    },
+    {
+      "id": "EM>EP-1-BUS",
+      "from": "EM",
+      "to": "EP-1-BUS"
+    },
+    {
+      "id": "EP-1-BUS>E1",
+      "from": "EP-1-BUS",
+      "to": "E1"
+    },
+    {
+      "id": "E1>UPS-1:input",
+      "from": "E1",
+      "to": "UPS-1",
+      "port": "input"
+    },
+    {
+      "id": "UPS-1>STS-1:s1",
+      "from": "UPS-1",
+      "to": "STS-1",
+      "port": "s1"
+    },
+    {
+      "id": "EP-1-BUS>E3",
+      "from": "EP-1-BUS",
+      "to": "E3"
+    },
+    {
+      "id": "E3>CRAH-1",
+      "from": "E3",
+      "to": "CRAH-1"
+    },
+    {
+      "id": "EP-1-BUS>E2",
+      "from": "EP-1-BUS",
+      "to": "E2"
+    },
+    {
+      "id": "E2>UPS-2:input",
+      "from": "E2",
+      "to": "UPS-2",
+      "port": "input"
+    },
+    {
+      "id": "UPS-2>STS-1:s2",
+      "from": "UPS-2",
+      "to": "STS-1",
+      "port": "s2"
+    },
+    {
+      "id": "EP-1-BUS>E4",
+      "from": "EP-1-BUS",
+      "to": "E4"
+    },
+    {
+      "id": "E4>CRAH-2",
+      "from": "E4",
+      "to": "CRAH-2"
+    },
+    {
+      "id": "EP-1-BUS>E5",
+      "from": "EP-1-BUS",
+      "to": "E5"
+    },
+    {
+      "id": "E5>DS-1",
+      "from": "E5",
+      "to": "DS-1"
+    },
+    {
+      "id": "DS-1>CU-1",
+      "from": "DS-1",
+      "to": "CU-1"
+    },
+    {
+      "id": "STS-1>PDU-1",
+      "from": "STS-1",
+      "to": "PDU-1"
+    },
+    {
+      "id": "PDU-1>RPP-1",
+      "from": "PDU-1",
+      "to": "RPP-1"
+    },
+    {
+      "id": "RPP-1>ROW-1",
+      "from": "RPP-1",
+      "to": "ROW-1"
+    }
+  ],
+  "procedures": [
+    {
+      "id": "sts-walk",
+      "title": "Move the servers to UPS 2",
+      "source": "Example only. Use your own approved method of procedure.",
+      "steps": [
+        {
+          "id": "1",
+          "target": "UPS-1",
+          "title": "UPS 1 carries the servers",
+          "expect": {
+            "id": "UPS-1",
+            "state": "energized"
+          },
+          "also": [
+            {
+              "id": "STS-1",
+              "state": "on-source-1"
+            }
+          ]
+        },
+        {
+          "id": "2",
+          "target": "UPS-2",
+          "title": "UPS 2 is running and ready",
+          "expect": {
+            "id": "UPS-2",
+            "state": "energized"
+          }
+        },
+        {
+          "id": "3",
+          "target": "STS-1",
+          "title": "Transfer to source 2",
+          "note": "Select STS-1 and press \"Transfer to source 2\" in the panel below the drawing.",
+          "expect": {
+            "id": "STS-1",
+            "state": "on-source-2"
+          }
+        },
+        {
+          "id": "4",
+          "target": "E1",
+          "title": "Open the feeder of UPS 1",
+          "note": "UPS 1 now runs down on its own battery.",
+          "expect": {
+            "id": "E1",
+            "state": "open"
+          },
+          "also": [
+            {
+              "id": "STS-1",
+              "state": "on-source-2"
+            }
+          ]
+        },
+        {
+          "id": "5",
+          "target": "ROW-1",
+          "title": "The servers never lost power",
+          "expect": {
+            "id": "ROW-1",
+            "state": "energized"
+          },
+          "also": [
+            {
+              "id": "STS-1",
+              "state": "on-source-2"
+            },
+            {
+              "id": "E1",
+              "state": "open"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
