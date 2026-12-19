@@ -1,0 +1,1083 @@
+/* The drawing sheet and its editor. Theme by the variables on .ols; every class starts with ols-. */
+.ols {
+  --ols-desk: #d5d9dc;
+  --ols-paper: #ffffff;
+  --ols-ink: #1a1e22;
+  --ols-soft: #6a737b;
+  --ols-faint: #a9b0b6;
+  /* a mark in the ink of the drawing: blue belongs to commissioning zones */
+  --ols-select: var(--ols-ink);
+  --ols-panel: #ffffff;
+  --ols-panel-line: #c3c9ce;
+  --ols-warn: #b45f00;
+  --ols-bad: #b3140a;
+  --ols-draw: var(--ol-font-drawing, 'IBM Plex Sans Condensed', 'Liberation Sans Narrow', 'Arial Narrow', 'Roboto Condensed', sans-serif);
+  --ols-mono: var(--ol-font-mono, 'IBM Plex Mono', ui-monospace, monospace);
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--ols-desk);
+  color: var(--ols-ink);
+  font: 13px/1.4 var(--ols-draw);
+  touch-action: none;
+}
+.ols * {
+  box-sizing: border-box;
+}
+.ols-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+}
+.ols-svg:active {
+  cursor: grabbing;
+}
+.ols-empty {
+  display: grid;
+  place-content: center;
+  padding: 24px;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------ tones */
+.ols-t-live {
+  --c: var(--ols-live);
+}
+.ols-t-dead {
+  --c: var(--ols-dead);
+}
+.ols-t-backfeed {
+  --c: var(--ols-backfeed);
+}
+.ols-t-unknown {
+  --c: var(--ols-unknown);
+}
+
+/* ------------------------------------------------------------ line work */
+.ols-svg path,
+.ols-svg circle,
+.ols-svg rect {
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.ols-wire {
+  stroke: var(--c);
+}
+.ols-wire.ols-t-dead {
+  stroke-dasharray: 7 4;
+}
+.ols-wire.ols-t-unknown {
+  stroke-dasharray: 1.5 4;
+}
+.ols-svg .ols-chevrons {
+  stroke: var(--c);
+  stroke-width: 1.6;
+}
+.ols-svg .ols-joint {
+  fill: var(--c);
+  stroke: none;
+}
+.ols-svg .ols-flow {
+  display: none;
+  stroke: var(--c);
+  stroke-width: 3.4;
+  stroke-dasharray: 11 29;
+}
+.ols-moving .ols-flow {
+  display: inline;
+  animation: ols-run 2s linear infinite;
+}
+.ols-moving .ols-flow.ols-rev {
+  animation-direction: reverse;
+}
+/* many wires: step the marks, so that the sheet is not painted anew on every frame */
+.ols-moving.ols-dense .ols-flow {
+  animation-timing-function: steps(20);
+}
+.ols-dense[data-moving] .ols-flow {
+  display: none;
+}
+@keyframes ols-run {
+  from {
+    stroke-dashoffset: 40;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.ols-line-live .ols-l,
+.ols-load-live .ols-d,
+.ols-e-live {
+  --c: var(--ols-live);
+}
+.ols-line-dead .ols-l,
+.ols-load-dead .ols-d,
+.ols-e-dead {
+  --c: var(--ols-dead);
+}
+.ols-line-backfeed .ols-l,
+.ols-load-backfeed .ols-d,
+.ols-e-backfeed {
+  --c: var(--ols-backfeed);
+}
+.ols-line-unknown .ols-l,
+.ols-load-unknown .ols-d,
+.ols-e-unknown {
+  --c: var(--ols-unknown);
+}
+.ols-svg .ols-l,
+.ols-svg .ols-d,
+.ols-svg [class*='ols-e-'] {
+  stroke: var(--c);
+}
+.ols-svg .ols-k {
+  stroke: var(--ols-ink);
+}
+.ols-svg .ols-fill {
+  fill: var(--ols-paper);
+}
+.ols-svg .ols-dot,
+.ols-svg .ols-solid {
+  fill: var(--c);
+}
+.ols-svg .ols-k.ols-dot {
+  fill: var(--ols-ink);
+}
+.ols-svg .ols-thin {
+  stroke-width: 1.1;
+}
+.ols-svg .ols-blade {
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+/* the last position that the feed knew: drawn, but not as a fact */
+.ols-svg .ols-last .ols-blade {
+  stroke: var(--ols-unknown);
+  stroke-dasharray: 2.4 2.6;
+  stroke-linecap: butt;
+}
+.ols-svg .ols-plate {
+  stroke-width: 2.2;
+}
+.ols-svg .ols-rail {
+  stroke-width: 3;
+}
+.ols-svg .ols-bar {
+  stroke: none;
+  fill: var(--ols-ink);
+}
+.ols-line-live .ols-bar {
+  fill: var(--ols-live);
+}
+.ols-line-dead .ols-bar {
+  fill: var(--ols-dead);
+}
+.ols-line-backfeed .ols-bar {
+  fill: var(--ols-backfeed);
+}
+.ols-line-unknown .ols-bar {
+  fill: var(--ols-unknown);
+}
+.ols-svg .ols-knock {
+  stroke: var(--ols-paper);
+  stroke-width: 2;
+}
+.ols-svg .ols-trip {
+  stroke: var(--ols-bad);
+  stroke-width: 1.8;
+}
+.ols-letter {
+  fill: none;
+  stroke: var(--ols-ink);
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
+.ols-port {
+  font: 600 7.5px var(--ols-draw);
+  text-anchor: middle;
+  fill: var(--ols-soft);
+}
+
+/* the part of a wire that takes the pointer, and its mark */
+.ols-svg .ols-wide {
+  stroke: transparent;
+  stroke-width: 13;
+  pointer-events: stroke;
+}
+.ols-run {
+  cursor: pointer;
+}
+.ols-run[data-hover] > .ols-wide {
+  stroke: color-mix(in srgb, var(--ols-select) 14%, transparent);
+}
+.ols-run[data-on] > .ols-wide {
+  stroke: color-mix(in srgb, var(--ols-select) 26%, transparent);
+}
+
+/* ------------------------------------------------------------ text */
+.ols-svg text {
+  text-rendering: geometricPrecision;
+  font-family: var(--ols-draw);
+}
+.ols-tag {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--ols-ink);
+}
+.ols-rating {
+  font-size: 10px;
+  fill: #3c444b;
+}
+
+/* a tag for a sheet that is seen from far: as large as its place allows, and no larger than is easy to read */
+.ols-svg .ols-far {
+  display: none;
+  font-size: calc(min(var(--s), var(--ols-cap, 26)) * 1px);
+  font-weight: 600;
+  fill: var(--ols-ink);
+}
+.ols-svg .ols-far-lineup {
+  fill: var(--ols-soft);
+}
+[data-far='1'] .ols-far,
+[data-far='2'] .ols-far-no {
+  display: inline;
+}
+[data-far] .ols-label,
+[data-far] .ols-port,
+[data-far] .ols-lineup-name {
+  display: none;
+}
+/* between far and near there is room for the ratings, printed larger than on paper */
+[data-ratings='1'] .ols-big-1,
+[data-ratings='2'] .ols-big-2,
+[data-ratings='3'] .ols-big-3 {
+  display: inline;
+  transform: scale(var(--by));
+}
+[data-ratings='1'] .ols-big-1 ~ .ols-far,
+[data-ratings='2'] .ols-big-2 ~ .ols-far,
+[data-ratings='3'] .ols-big-3 ~ .ols-far {
+  display: none;
+}
+[data-ratings] .ols-svg .ols-far-lineup {
+  font-size: calc(min(var(--s), var(--ols-cap, 26), 13) * 1px);
+}
+.ols-cable {
+  font-size: 9px;
+  fill: #3c444b;
+}
+[data-far] .ols-cable,
+.ols-away,
+[data-far] .ols-near {
+  display: none;
+}
+[data-far] .ols-away {
+  display: inline;
+}
+/* the editor has no far tags: there the plain tag grows a little */
+.ols-canvas[data-far='1'] .ols-label {
+  display: inline;
+}
+.ols-canvas[data-far='1'] .ols-rating:not(.ols-no) {
+  display: none;
+}
+.ols-canvas[data-far='1'] .ols-tag {
+  font-size: 15px;
+}
+
+/* ------------------------------------------------------------ items */
+.ols-node,
+.ols-group {
+  outline: none;
+}
+.ols-node {
+  cursor: pointer;
+}
+.ols-svg .ols-hit {
+  stroke: none;
+  fill: transparent;
+}
+.ols-svg .ols-halo {
+  stroke: none;
+}
+.ols-node[data-hover] > .ols-halo {
+  fill: color-mix(in srgb, var(--ols-select) 14%, transparent);
+  stroke: color-mix(in srgb, var(--ols-select) 45%, transparent);
+  stroke-width: 1;
+}
+.ols-node:focus-visible > .ols-halo {
+  fill: color-mix(in srgb, var(--ols-select) 10%, transparent);
+  stroke: var(--ols-select);
+  stroke-width: 2;
+}
+.ols-node[data-hover] .ols-tag {
+  fill: var(--ols-select);
+}
+.ols-svg .ols-tint {
+  fill-opacity: 0.16;
+  stroke-width: 1.4;
+}
+.ols-svg .ols-lineup {
+  stroke: var(--ols-soft);
+  stroke-width: 1;
+  stroke-dasharray: 8 4;
+  fill: transparent;
+  pointer-events: none;
+}
+/* the outline of a lineup has the state of the whole lineup; each state has dashes of its own */
+.ols-svg .ols-g-live > .ols-lineup {
+  stroke: var(--ols-live);
+}
+.ols-svg .ols-g-dead > .ols-lineup {
+  stroke: var(--ols-dead);
+  stroke-dasharray: 4 4;
+}
+.ols-svg .ols-g-split > .ols-lineup {
+  stroke: var(--ols-live);
+  stroke-dasharray: 10 3 2 3;
+}
+.ols-svg .ols-g-backfeed > .ols-lineup {
+  stroke: var(--ols-backfeed);
+  stroke-dasharray: 10 3 2 3 2 3;
+}
+.ols-svg .ols-g-unknown > .ols-lineup {
+  stroke: var(--ols-unknown);
+  stroke-width: 1.6;
+  stroke-dasharray: 1.6 4;
+}
+/* only the border and the name of an enclosure take the pointer, so the drawing inside stays free */
+.ols-svg .ols-edge {
+  stroke: transparent;
+  stroke-width: 9;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.ols-lineup-name {
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+  fill: var(--ols-soft);
+  cursor: pointer;
+}
+.ols-group[data-hover] .ols-lineup,
+.ols-group:focus-visible .ols-lineup {
+  stroke: var(--ols-select);
+  stroke-width: 1.6;
+}
+.ols-group[data-hover] .ols-lineup-name,
+.ols-group:focus-visible .ols-lineup-name {
+  fill: var(--ols-select);
+}
+.ols-svg .ols-brackets {
+  stroke: var(--ols-select);
+  stroke-width: 2.4;
+  stroke-linejoin: miter;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------ badges */
+.ols-badges {
+  pointer-events: none;
+}
+.ols-svg .ols-flag path:first-child {
+  fill: var(--ols-warn);
+  stroke: var(--ols-paper);
+  stroke-width: 1;
+}
+.ols-svg .ols-flag-critical path:first-child,
+.ols-svg .ols-flag-conflict path:first-child {
+  fill: var(--ols-bad);
+}
+.ols-svg .ols-flag .ols-mark {
+  stroke: var(--ols-paper);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.ols-ask {
+  font-size: 13px;
+  font-weight: 700;
+  text-anchor: middle;
+  fill: var(--ols-soft);
+}
+.ols-svg .ols-lock-bg {
+  fill: var(--ols-paper);
+  stroke: var(--ols-ink);
+  stroke-width: 0.8;
+}
+.ols-svg .ols-lock-body {
+  fill: var(--ols-ink);
+  stroke: none;
+}
+.ols-svg .ols-shackle {
+  stroke: var(--ols-ink);
+  stroke-width: 1.4;
+}
+.ols-lock text {
+  font-size: 9.5px;
+  font-weight: 700;
+}
+.ols-svg .ols-pill rect {
+  fill: var(--ols-paper);
+  stroke: var(--ols-soft);
+  stroke-width: 1.2;
+}
+.ols-pill text {
+  font-size: 9.5px;
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------ paper */
+.ols-svg .ols-paper {
+  fill: var(--ols-paper);
+  stroke: var(--ols-faint);
+  stroke-width: 0.6;
+}
+.ols-svg .ols-rule {
+  stroke: var(--ols-ink);
+  stroke-width: 0.7;
+}
+.ols-svg .ols-border {
+  stroke: var(--ols-ink);
+  stroke-width: 1.6;
+  stroke-linejoin: miter;
+}
+.ols-zone {
+  font-size: 9px;
+  text-anchor: middle;
+}
+.ols-word[data-bold] {
+  font-weight: 600;
+}
+.ols-word[data-soft] {
+  fill: var(--ols-soft);
+}
+.ols-small,
+[data-alone] .ols-whole {
+  display: none;
+}
+[data-alone] .ols-small {
+  display: inline;
+}
+.ols-svg .ols-off rect {
+  fill: var(--ols-ink);
+  stroke: none;
+}
+.ols-off text {
+  font-size: 8.5px;
+  font-weight: 600;
+  text-anchor: middle;
+  fill: var(--ols-paper);
+}
+.ols-svg .ols-unread circle {
+  fill: var(--ols-paper);
+  stroke: var(--ols-ink);
+  stroke-width: 1;
+  stroke-dasharray: 2 1.5;
+}
+.ols-unread text {
+  font-size: 8.5px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+
+/* ------------------------------------------------------------ over the sheet */
+[data-rail='side'] > .ols-controls {
+  flex-direction: column;
+}
+.ols-controls {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: flex;
+  background: var(--ols-panel);
+  border: 1px solid var(--ols-panel-line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.ols-controls button {
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ols-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.ols-controls button + button {
+  box-shadow: -1px -1px 0 var(--ols-panel-line);
+}
+.ols button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ols-select) 9%, transparent);
+}
+.ols button:focus-visible,
+.ols input:focus-visible,
+.ols select:focus-visible {
+  outline: 2px solid var(--ols-select);
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  .ols-controls button {
+    min-width: 42px;
+    height: 42px;
+  }
+}
+.ols-pinned {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: min(320px, calc(100% - 16px));
+  pointer-events: none;
+}
+.ols-operate {
+  pointer-events: auto;
+}
+.ols-operate button {
+  min-width: 52px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1.5px solid var(--ols-ink);
+  border-radius: 4px;
+  background: var(--ols-panel);
+  color: var(--ols-ink);
+  font: 600 13px var(--ols-draw);
+  cursor: pointer;
+}
+.ols-operate.ols-held button {
+  border: 1px dashed var(--ols-soft);
+  color: var(--ols-soft);
+  font-weight: 500;
+}
+@media (pointer: coarse) {
+  .ols-operate button {
+    min-width: 64px;
+    height: 42px;
+  }
+}
+.ols-say {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 7px 8px 7px 10px;
+  background: var(--ols-panel);
+  border: 1px solid var(--ols-bad);
+  border-left-width: 4px;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.16);
+  font-size: 14px;
+  pointer-events: auto;
+}
+.ols-say-feed {
+  border-color: var(--ols-soft);
+}
+.ols-say-conflict {
+  border-color: var(--ols-warn);
+}
+.ols-say button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -2px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ols-moving .ols-flow {
+    display: none;
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .ols-svg .ols-paper {
+    forced-color-adjust: none;
+  }
+}
+@media print {
+  .ols-controls,
+  .ols-operate,
+  .ols-says {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------ editor */
+.ols-editor {
+  --ols-live: var(--ols-ink);
+  container-type: inline-size;
+  touch-action: auto;
+  background: var(--ols-panel);
+}
+.ols-bench {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 116px minmax(0, 1fr) 296px;
+  height: 100%;
+}
+.ols-editor.ols-empty {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+}
+.ols-tools {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--ols-panel-line);
+}
+.ols-tool {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--ols-ink);
+  cursor: pointer;
+}
+.ols-tool[aria-pressed='true'],
+.ols-palette button[aria-pressed='true'] {
+  border-color: var(--ols-select);
+  background: color-mix(in srgb, var(--ols-select) 12%, transparent);
+}
+.ols button:disabled {
+  color: var(--ols-faint);
+  cursor: default;
+}
+.ols-page {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding: 0 4px;
+}
+.ols-page input {
+  width: 120px;
+  height: 32px;
+  margin: 0;
+  accent-color: var(--ols-select);
+}
+.ols-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--ols-panel-line);
+  border-radius: 4px;
+  background: var(--ols-panel);
+  color: var(--ols-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.ols-btn.ols-main:not(:disabled) {
+  border-color: var(--ols-select);
+  background: var(--ols-select);
+  color: #fff;
+}
+.ols .ols-btn.ols-main:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ols-select) 86%, #000);
+}
+.ols-add {
+  display: none;
+  margin-right: 6px;
+}
+.ols-palette {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: start;
+  gap: 2px;
+  padding: 6px;
+  overflow: auto;
+  border-right: 1px solid var(--ols-panel-line);
+}
+.ols-palette button {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  min-height: 56px;
+  padding: 5px 0 3px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--ols-ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ols-art path,
+.ols-art circle,
+.ols-art rect {
+  fill: none;
+  stroke: var(--ols-ink);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.3px;
+}
+.ols-art .ols-bar,
+.ols-art .ols-dot,
+.ols-art .ols-solid {
+  fill: var(--ols-ink);
+}
+/* the symbol under the pointer on its way to the drawing */
+.ols-carry {
+  position: absolute;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  opacity: 0.45;
+  pointer-events: none;
+}
+.ols-carry[data-over] {
+  opacity: 1;
+}
+.ols-canvas {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--ols-desk);
+  touch-action: none;
+}
+.ols-placing .ols-svg,
+.ols-placing .ols-node,
+.ols-linking .ols-svg,
+.ols-linking .ols-node {
+  cursor: crosshair;
+}
+.ols-editor .ols-node.ols-picked {
+  cursor: move;
+}
+.ols-hint {
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  max-width: calc(100% - 16px);
+  margin: 0;
+  padding: 5px 12px;
+  transform: translateX(-50%);
+  border-radius: 4px;
+  background: var(--ols-ink);
+  color: var(--ols-paper);
+  font-size: 14px;
+  pointer-events: none;
+  visibility: hidden;
+}
+.ols-hint[data-shown] {
+  visibility: visible;
+}
+.ols-ewire {
+  cursor: pointer;
+}
+.ols-ewire:hover .ols-wide {
+  stroke: color-mix(in srgb, var(--ols-select) 18%, transparent);
+}
+.ols-doubt .ols-wide {
+  stroke: color-mix(in srgb, var(--ols-warn) 22%, transparent);
+}
+.ols-ewire.ols-picked .ols-wide {
+  stroke: color-mix(in srgb, var(--ols-select) 28%, transparent);
+}
+.ols-ewire.ols-picked .ols-wire {
+  stroke-width: 2.6;
+}
+.ols-loose .ols-wire {
+  stroke: var(--ols-soft);
+  stroke-dasharray: 4 4;
+}
+.ols-editor .ols-node:hover > .ols-halo,
+.ols-aim > .ols-halo {
+  fill: color-mix(in srgb, var(--ols-select) 14%, transparent);
+}
+.ols-svg .ols-unsure rect {
+  stroke: var(--ols-warn);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 3;
+}
+.ols-svg .ols-unsure circle {
+  fill: var(--ols-warn);
+  stroke: var(--ols-paper);
+  stroke-width: 1;
+}
+.ols-unsure text {
+  font-size: 11px;
+  font-weight: 700;
+  text-anchor: middle;
+  fill: #fff;
+}
+.ols-unsure {
+  pointer-events: none;
+}
+.ols-handle {
+  cursor: crosshair;
+}
+.ols-svg .ols-handle circle:last-child {
+  fill: var(--ols-select);
+  stroke: var(--ols-paper);
+  stroke-width: 1.5;
+}
+.ols-svg .ols-handle.ols-in circle:last-child {
+  fill: var(--ols-paper);
+  stroke: var(--ols-select);
+  stroke-width: 2;
+}
+.ols-svg .ols-rubber {
+  stroke: var(--ols-select);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+  pointer-events: none;
+}
+.ols-svg .ols-area {
+  fill: color-mix(in srgb, var(--ols-select) 10%, transparent);
+  stroke: var(--ols-select);
+  stroke-width: 1;
+}
+
+.ols-panel {
+  overflow: hidden auto;
+  border-left: 1px solid var(--ols-panel-line);
+  outline: none;
+}
+.ols-section {
+  padding: 12px;
+  font-size: 14px;
+}
+.ols-section + .ols-section {
+  border-top: 1px solid var(--ols-panel-line);
+}
+.ols-section h3,
+.ols-section h4 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ols-section h4 {
+  margin-top: 14px;
+  font-size: 14px;
+}
+.ols-section p {
+  margin: 0 0 8px;
+}
+.ols-fields {
+  display: grid;
+  gap: 6px;
+}
+.ols-field {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  align-items: center;
+}
+.ols-input {
+  position: relative;
+  display: block;
+}
+.ols-input input {
+  padding-right: 34px;
+}
+.ols-input span {
+  position: absolute;
+  right: 8px;
+  top: 0;
+  line-height: 32px;
+  color: var(--ols-soft);
+  pointer-events: none;
+}
+.ols-panel input,
+.ols-panel select {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding-block: 0;
+  padding-left: 8px;
+  border: 1px solid var(--ols-panel-line);
+  border-radius: 4px;
+  background: var(--ols-panel);
+  color: var(--ols-ink);
+  font: inherit;
+}
+.ols-panel input[aria-invalid='true'] {
+  border-color: var(--ols-bad);
+}
+.ols-section .ols-wrong {
+  grid-column: 2;
+  margin: 3px 0 0;
+  color: var(--ols-bad);
+  font-size: 13px;
+}
+.ols-section .ols-read {
+  margin-top: 10px;
+  color: var(--ols-soft);
+}
+.ols-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.ols-join {
+  flex-wrap: nowrap;
+}
+.ols-join select:first-child {
+  flex: 0 0 84px;
+}
+.ols-wires,
+.ols-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ols-wires li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+}
+.ols-link {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ols-ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.ols-list {
+  margin-top: 8px;
+}
+.ols-section summary {
+  margin-top: 8px;
+  line-height: 32px;
+  cursor: pointer;
+}
+.ols-panel ::placeholder {
+  color: var(--ols-soft);
+  opacity: 1;
+}
+.ols-list button,
+.ols-list p {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  margin: 0;
+  padding: 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ols-ink);
+  font: inherit;
+  text-align: left;
+}
+.ols-list button {
+  cursor: pointer;
+}
+.ols-list button[aria-current] {
+  background: color-mix(in srgb, var(--ols-select) 12%, transparent);
+}
+.ols-list i {
+  margin-left: auto;
+  font-style: normal;
+  color: var(--ols-soft);
+}
+.ols-m {
+  flex: none;
+  margin-top: 1px;
+  color: var(--ols-soft);
+}
+.ols-m-error {
+  color: var(--ols-bad);
+}
+.ols-m-warning,
+.ols-m-ask {
+  color: var(--ols-warn);
+}
+
+@container (max-width: 860px) {
+  .ols-bench {
+    grid-template: auto minmax(0, 1fr) fit-content(42%) / minmax(0, 1fr);
+  }
+  /* nothing to fill in: the drawing gets the room, and the rest is a scroll away */
+  .ols-panel[data-idle] {
+    max-height: 96px;
+  }
+  .ols-tools {
+    flex-wrap: nowrap;
+  }
+  .ols-page span {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .ols-add {
+    display: inline-flex;
+  }
+  .ols-palette {
+    display: none;
+    position: absolute;
+    z-index: 2;
+    top: 46px;
+    left: 6px;
+    right: 6px;
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    border: 1px solid var(--ols-panel-line);
+    border-radius: 6px;
+    background: var(--ols-panel);
+    box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+  }
+  .ols-palette[data-open] {
+    display: grid;
+  }
+  .ols-panel {
+    border-left: 0;
+    border-top: 1px solid var(--ols-panel-line);
+  }
+  .ols-page input {
+    width: 84px;
+  }
+}
+@media (pointer: coarse) {
+  .ols-tool,
+  .ols-btn,
+  .ols-link,
+  .ols-list button,
+  .ols-panel input,
+  .ols-panel select {
+    min-height: 44px;
+  }
+  .ols-tool {
+    width: 44px;
+  }
+  .ols-input span {
+    line-height: 44px;
+  }
+}
