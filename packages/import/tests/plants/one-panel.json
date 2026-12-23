@@ -1,0 +1,41 @@
+{
+  "schema": "open-line-3d/1",
+  "id": "one-panel",
+  "name": "Small workshop",
+  "assemblies": [
+    {"id": "LP", "kind": "panelboard", "rating": {"v": 208, "a": 200, "ka": 22, "phases": 3, "wires": 4}, "name": "Shop panel"}
+  ],
+  "nodes": [
+    {"id": "UTIL", "type": "utility", "rating": {"v": 208, "ka": 14, "phases": 3, "wires": 4}},
+    {"id": "LP-M", "type": "breaker", "role": "main", "in": "LP", "rating": {"a": 200, "poles": 3}},
+    {"id": "LP-BUS", "type": "bus", "rating": {"v": 208, "a": 200}, "in": "LP"},
+    {"id": "LP-1", "type": "breaker", "rating": {"a": 40, "poles": 3}, "role": "feeder", "in": "LP"},
+    {"id": "L1", "type": "load", "rating": {"v": 208, "kw": 7.5}, "load": "motor", "name": "Lathe"},
+    {"id": "LP-3", "type": "breaker", "rating": {"a": 30, "poles": 3}, "role": "feeder", "in": "LP"},
+    {"id": "L2", "type": "load", "rating": {"v": 208, "kw": 5.5}, "load": "motor", "name": "Compressor"},
+    {"id": "LP-5", "type": "breaker", "rating": {"a": 50, "poles": 2}, "role": "feeder", "in": "LP"},
+    {"id": "L3", "type": "load", "rating": {"v": 208, "kw": 9}, "load": "generic", "name": "Welder outlet"},
+    {"id": "LP-7", "type": "breaker", "rating": {"a": 20, "poles": 1}, "role": "feeder", "in": "LP"},
+    {"id": "L4", "type": "load", "rating": {"v": 120, "kw": 1.8}, "load": "lighting", "name": "Lighting"},
+    {"id": "LP-9", "type": "breaker", "rating": {"a": 20, "poles": 1}, "role": "feeder", "in": "LP"},
+    {"id": "L5", "type": "load", "rating": {"v": 120, "kw": 1.5}, "load": "generic", "name": "Receptacles"},
+    {"id": "LP-11", "type": "breaker", "rating": {"a": 30, "poles": 2}, "role": "feeder", "in": "LP"},
+    {"id": "L6", "type": "load", "rating": {"v": 208, "kw": 5}, "load": "generic", "name": "Unit heater"}
+  ],
+  "edges": [
+    {"id": "C1", "from": "UTIL", "to": "LP-M"},
+    {"id": "C2", "from": "LP-M", "to": "LP-BUS"},
+    {"id": "C3", "from": "LP-BUS", "to": "LP-1"},
+    {"id": "C4", "from": "LP-1", "to": "L1"},
+    {"id": "C5", "from": "LP-BUS", "to": "LP-3"},
+    {"id": "C6", "from": "LP-3", "to": "L2"},
+    {"id": "C7", "from": "LP-BUS", "to": "LP-5"},
+    {"id": "C8", "from": "LP-5", "to": "L3"},
+    {"id": "C9", "from": "LP-BUS", "to": "LP-7"},
+    {"id": "C10", "from": "LP-7", "to": "L4"},
+    {"id": "C11", "from": "LP-BUS", "to": "LP-9"},
+    {"id": "C12", "from": "LP-9", "to": "L5"},
+    {"id": "C13", "from": "LP-BUS", "to": "LP-11"},
+    {"id": "C14", "from": "LP-11", "to": "L6"}
+  ]
+}
