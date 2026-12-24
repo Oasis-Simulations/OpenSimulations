@@ -796,7 +796,7 @@
           "id": "3",
           "target": "UTIL-1",
           "title": "Switch utility line 1 off",
-          "note": "Select UTIL-1 and press \"Switch the utility off\" in the panel below the drawing.",
+          "note": "Select UTIL-1 and press \"Simulate loss\" in the panel below the drawing.",
           "expect": {
             "id": "UTIL-1",
             "state": "dead"

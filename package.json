@@ -1,0 +1,41 @@
+{
+  "name": "open-line-3d",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Explore an electrical one-line as a live diagram and an interactive 3D room.",
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {"node": ">=22.13"},
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --maxWorkers=2 --minWorkers=1 --testTimeout=600000"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-mono": "5.3.2",
+    "@fontsource/ibm-plex-sans": "5.3.1",
+    "@fontsource/ibm-plex-sans-condensed": "5.3.1",
+    "@openline3d/core": "workspace:*",
+    "@openline3d/layout": "workspace:*",
+    "@openline3d/session": "workspace:*",
+    "@openline3d/sheet": "workspace:*",
+    "@openline3d/import": "workspace:*",
+    "lucide-react": "0.562.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "three": "0.185.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.2",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "@types/three": "0.185.1",
+    "@vitejs/plugin-react": "4.7.0",
+    "typescript": "5.7.3",
+    "vite": "6.4.6",
+    "vitest": "3.2.7"
+  }
+}

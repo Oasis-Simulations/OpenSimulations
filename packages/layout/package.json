@@ -1,0 +1,15 @@
+{
+  "name": "@openline3d/layout",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@openline3d/core": "workspace:*"
+  },
+  "sideEffects": false
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@openline3d/import",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./direction": "./src/direction.ts",
+    "./names": "./src/names.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@openline3d/core": "workspace:*",
+    "@openline3d/layout": "workspace:*",
+    "pdfjs-dist": "5.4.394"
+  },
+  "sideEffects": false
+}

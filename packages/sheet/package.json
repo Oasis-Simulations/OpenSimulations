@@ -1,0 +1,37 @@
+{
+  "name": "@openline3d/sheet",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.tsx",
+    "./sheet.css": "./src/sheet.css",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@openline3d/core": "workspace:*",
+    "@openline3d/layout": "workspace:*",
+    "@openline3d/session": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "peerDependencies": {
+    "@types/react": "^19.0.0",
+    "react": ">=19.0.0 <19.4.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    }
+  },
+  "sideEffects": [
+    "**/*.css",
+    "./src/index.tsx",
+    "./dist/index.js"
+  ]
+}
