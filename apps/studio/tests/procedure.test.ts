@@ -71,11 +71,12 @@ describe('the steps of the samples', () => {
       if (asks) walk(d, p, (step, met) => step.id === id && expect(met, `step ${id}, ${title}`).toBe(false), id);
     }
   });
-  it.each(all)('%s: pressing Next alone never matches a step that describes a change', (_, d, p) => {
-    const first = p.steps.findIndex((x) => WORK[`${p.id} ${x.id}`]);
+  const work = all.filter(([, , p]) => p.steps.some((x) => WORK[`${p.id} ${x.id}`]));
+  it.each(work)('%s: pressing Next alone never matches a step that describes a change', (_, d, p) => {
+    expect.hasAssertions();
     const s = createSession(d);
     s.getState().advance(60);
-    for (const step of first < 0 ? [] : p.steps.slice(first)) {
+    for (const step of p.steps.slice(p.steps.findIndex((x) => WORK[`${p.id} ${x.id}`]))) {
       // what is as drawn, and says no more than that
       if (/ is (open|closed)$/.test(step.title)) continue;
       expect(expectation(s.getState(), step), `step ${step.id}, ${step.title}`).toBe('not-met');

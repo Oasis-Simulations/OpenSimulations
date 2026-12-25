@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { useEffect } from 'react';
 import { SessionProvider, startClock } from '@openline3d/session';
+import { Dialogs } from '../app/dialogs';
 import { embedKeys, onShortcut } from '../app/shortcuts';
 import { StudioProvider, useStudio, useUi, type Studio } from '../app/studio';
 import type { Tab } from '../app/ui';
@@ -10,16 +11,12 @@ import { useNarrow } from '../ui/useMedia';
 import { startBridge } from './bridge';
 import type { EmbedParams } from './params';
 
-// only the menu of the room opens one here
-const Dialogs = lazy(() => import('../app/dialogs').then((m) => ({ default: m.Dialogs })));
-
 function Screen({ params }: { params: EmbedParams }) {
   const studio = useStudio();
   const small = useNarrow();
   const height = useDockHeight(small, true);
   const { controls, panes } = params;
   const dock = useUi((s) => s.dock);
-  const dialog = useUi((s) => s.dialog !== null);
   useEffect(() => {
     const keys = embedKeys(controls, panes);
     const down = (e: KeyboardEvent) => onShortcut(studio, e, keys);
@@ -35,7 +32,7 @@ function Screen({ params }: { params: EmbedParams }) {
         <main className="work" data-dock={withDock && dock} style={{ '--dock': `${height}px` } as React.CSSProperties}>
           {small && !only && <NarrowSwitch />}
           <Panes narrow={small} only={only} roomTools={controls.has('room')} />
-          {withDock && <Dock tabbed={small} tabs={tabs} />}
+          {withDock && <Dock tabbed={small} tabs={tabs} item={controls.has('item')} />}
         </main>
       </div>
       {controls.has('clock') && (
@@ -43,11 +40,8 @@ function Screen({ params }: { params: EmbedParams }) {
           <Clock />
         </footer>
       )}
-      {dialog && (
-        <Suspense fallback={null}>
-          <Dialogs />
-        </Suspense>
-      )}
+      {/* only the menu of the room opens one here */}
+      <Dialogs />
     </div>
   );
 }

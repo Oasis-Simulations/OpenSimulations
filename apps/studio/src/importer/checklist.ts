@@ -3,7 +3,21 @@
  * nobody answers those one by one. So they come in steps: first what the whole room hangs on, then the
  * readings that look alike together, and the rest can stay open.
  */
-import { DOUBT, placesOf, PORTS_OF, ratingLines, TYPE_NAMES, uncheckedOf, type Issue, type NodeType, type OneLine, type OneLineEdge, type OneLineNode } from '@openline3d/core';
+import {
+  buildModel,
+  DOUBT,
+  placesOf,
+  PORTS_OF,
+  ratingLines,
+  SWITCHING,
+  TYPE_NAMES,
+  uncheckedOf,
+  type Issue,
+  type NodeType,
+  type OneLine,
+  type OneLineEdge,
+  type OneLineNode,
+} from '@openline3d/core';
 import { fedBy, fedSources, isSource } from '@openline3d/import/direction';
 
 export interface Reading {
@@ -31,8 +45,6 @@ export interface Step {
 const NO_FEED = 'no-source-found';
 /** These name items as well, and say nothing about whether the reading is right. */
 const QUIET: ReadonlySet<string> = new Set(['no-tag', 'starts-open', 'interlock', 'interlock-unclear', 'missed-text', 'missed-symbol']);
-/** These end the search for what feeds a line. */
-const INLINE: ReadonlySet<NodeType> = new Set<NodeType>(['breaker', 'switch', 'fuse']);
 const TRANSFER: ReadonlySet<NodeType> = new Set<NodeType>(['ats', 'sts', 'ups']);
 /** stands for the name of an item where a reason is compared with that of another */
 const EACH = '\u0001';
@@ -167,7 +179,7 @@ export function steps(doc: OneLine, issues: readonly Issue[], aside: ReadonlySet
   for (const e of doc.edges) into.set(e.to, e);
   const start = (e: OneLineEdge) => {
     let at = e.from;
-    for (const seen = new Set<string>(); INLINE.has(nodes.get(at)!.type) && into.has(at) && !seen.has(at); at = into.get(at)!.from) seen.add(at);
+    for (const seen = new Set<string>(); SWITCHING.has(nodes.get(at)!.type) && into.has(at) && !seen.has(at); at = into.get(at)!.from) seen.add(at);
     return at;
   };
   const lines = new Map<string, OneLineEdge[]>();
@@ -264,8 +276,13 @@ function countBehind(doc: OneLine): Map<string, number> {
   return new Map(doc.nodes.map((n) => [n.id, reach(next, [n.id]).size - 1]));
 }
 
-/** The first input that has no wire yet, for a kind that has names for its inputs. */
-export const freeInput = (doc: OneLine, n: OneLineNode) => (n.type === 'load' ? undefined : PORTS_OF[n.type]?.find((p) => !doc.edges.some((e) => e.to === n.id && e.port === p)));
+/** The first input that has no wire yet, for a kind that has names for its inputs. A wire that names none has one all the same. */
+export function freeInput(doc: OneLine, n: OneLineNode) {
+  const ports = n.type === 'load' ? undefined : PORTS_OF[n.type];
+  if (!ports) return undefined;
+  const used = new Set(buildModel(doc).links.map((l) => l.b));
+  return ports.find((p) => !used.has(`${n.id}#${p}`));
+}
 export const isClear = (confidence: number | undefined) => (confidence ?? 1) >= DOUBT;
 
 export type Box = readonly [x: number, y: number, w: number, h: number];

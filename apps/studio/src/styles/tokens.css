@@ -11,9 +11,7 @@
   --ink-2: #3d454b;
   --ink-3: #566067;
 
-  /* the same values as TONES in @openline3d/session */
-  --live: #d9291c;
-  --dead: #1e8e4e;
+  /* the same value as in TONES of @openline3d/session */
   --warn: #e88b00;
 
   --sans: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
@@ -23,7 +21,6 @@
   --control: 26px;
   --bar: 40px;
   --head: 32px;
-  --pad: 12px;
 }
 @media (pointer: coarse) {
   :root {

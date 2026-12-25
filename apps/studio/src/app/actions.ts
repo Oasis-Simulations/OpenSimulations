@@ -1,5 +1,5 @@
 /** What the menus, shortcuts and drops do. Each action takes the studio and nothing from React. */
-import { parseOneLine, SWITCHING, type OneLine, type Procedure } from '@openline3d/core';
+import { parseOneLine, uncheckedOf, type OneLine, type Procedure } from '@openline3d/core';
 import { createSession } from '@openline3d/session';
 import { blankDocument } from '../doc/blank';
 import { backTo, labelOf } from '../doc/labels';
@@ -7,7 +7,7 @@ import { fileBase, download, PICTURE_TYPES, sortFile } from '../doc/files';
 import { sampleLike } from '../doc/samples';
 import { markOpen, ownList, readOwn, removeOwn, ROOM, save, sizeText } from '../doc/storage';
 import { strays } from '../procedure/start';
-import { equipmentChoices, OPEN_UNITS, type ImportJob, type Opened, type Pane, type Tab } from './ui';
+import { equipmentChoices, OPEN_UNITS, type ImportJob, type Opened, type Tab, type UiState } from './ui';
 import type { Studio } from './studio';
 
 const message = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
@@ -21,24 +21,22 @@ export const showTab = (s: Studio, tab: Tab) => s.ui.setState({ tab, dock: true 
 export function select(s: Studio, id: string | null): void {
   s.session.getState().select(id);
 }
-/** Look at an item in one pane: the pane comes into view if it is hidden. */
-export function showIn(s: Studio, pane: Pane, id: string): void {
-  const ui = s.ui.getState();
-  s.ui.setState({ narrow: pane, ...(ui.full && ui.full !== pane ? { full: null } : {}) });
-  s.session.getState().select(id);
-}
 
-/** Between the open units and the pack, and back. With several packs: the one that was shown last. */
+/** The choice on the other side of the open units. With several packs: the one that was shown last. */
+export const otherEquipment = ({ packs, equipment, lastPack }: Pick<UiState, 'packs' | 'equipment' | 'lastPack'>): string =>
+  equipment === OPEN_UNITS ? (lastPack ?? equipmentChoices(packs).at(-1)?.value ?? OPEN_UNITS) : OPEN_UNITS;
+/** Between the open units and the pack, and back. */
 export function toggleEquipment(s: Studio): void {
-  const { packs, equipment, lastPack } = s.ui.getState();
-  if (!packs.length) return;
-  setEquipment(s, equipment === OPEN_UNITS ? (lastPack ?? equipmentChoices(packs).at(-1)!.value) : OPEN_UNITS);
+  const ui = s.ui.getState();
+  if (ui.packs.length) setEquipment(s, otherEquipment(ui));
 }
 export function setEquipment(s: Studio, equipment: string): void {
   s.ui.setState({ equipment, show: 'built', ...(equipment === OPEN_UNITS ? {} : { lastPack: equipment }) });
 }
 
 // ---------------------------------------------------------------- documents
+
+const opened = (s: Studio): Opened => ({ doc: s.session.getState().doc, key: s.ui.getState().key, saved: s.ui.getState().saved });
 
 /** Keep the document in this browser, in the place of `key` or as a new entry. */
 export function keep(s: Studio, doc: OneLine, key: string | null): void {
@@ -96,7 +94,7 @@ function twinOf(doc: OneLine): OneLine | undefined {
 /** Open a document in place of the present one, which stays one step back. `key`: it is an own one-line that is kept already. */
 export function openDocument(s: Studio, given: OneLine, { how, from, key = null }: { how?: string; from?: string; key?: string | null } = {}): boolean {
   const doc = (key === null && twinOf(given)) || given;
-  const before: Opened = { doc: s.session.getState().doc, key: s.ui.getState().key };
+  const before = opened(s);
   if (!put(s, { doc, key })) return false;
   // another plant: look at all of it, and not at the place where an item of the last one stood
   if (key === null) s.ui.getState().room?.overview();
@@ -120,14 +118,22 @@ function sayOpen(s: Studio, before: Opened, how?: string, from?: string): void {
 }
 
 export function goBack(s: Studio): void {
-  const { previous } = s.ui.getState();
+  const { previous, key } = s.ui.getState();
   const to = previous[previous.length - 1];
-  if (!to || !put(s, to)) return;
+  if (!to) return;
+  const kept = to.key ? readOwn(to.key) : null;
+  // a step back in one document undoes a change. From another document, the storage may have a newer one than was open then
+  const doc = kept && to.key !== key && to.saved === 'saved' ? kept : to.doc;
+  if (!put(s, { doc, key: to.key })) return;
   s.ui.setState({ previous: previous.slice(0, -1) });
-  notice(s, `${labelOf(to.doc, to.key, s.ui.getState().own)} is open again.`);
-  // it may have been removed from the storage in the meantime: then it is only open
-  if (to.key && !readOwn(to.key)) s.ui.setState({ key: null, saved: 'skipped' });
-  else keep(s, to.doc, to.key);
+  notice(s, `${labelOf(doc, to.key, s.ui.getState().own)} is open again.`);
+  // removed from the storage, before or after another one was opened: then it is only open
+  const removed = to.key ? !kept : to.saved === 'skipped' && !twinOf(doc);
+  if (removed) s.ui.setState({ key: null, saved: 'skipped' });
+  else if (doc === kept && !s.embed) {
+    markOpen(to.key!);
+    s.ui.setState({ saved: 'saved' });
+  } else keep(s, doc, to.key);
 }
 
 /** Open one of the own one-lines of this browser. */
@@ -136,21 +142,31 @@ export function openOwn(s: Studio, key: string): void {
   if (!doc) return notice(s, 'This one-line is not in the storage of this browser any more, or it cannot be read.');
   const { key: now } = s.ui.getState();
   if (now === key) return s.ui.setState({ dialog: null });
-  const before: Opened = { doc: s.session.getState().doc, key: now };
+  const before = opened(s);
   if (!put(s, { doc, key })) return;
   markOpen(key);
   s.ui.setState((x) => ({ previous: [...x.previous, before].slice(-8), saved: 'saved' }));
   sayOpen(s, before);
 }
 
+/** What the drawing and the exports show of a document beside its items. */
+const labels = (d: OneLine) => JSON.stringify([d.name, uncheckedOf(d)]);
+
 /** Change the open document without touching the running plant: for parts that the plant does not read. */
 export function patchDocument(s: Studio, patch: Partial<OneLine> | ((d: OneLine) => OneLine)): void {
   const old = s.session.getState().doc;
   const doc = typeof patch === 'function' ? patch(old) : { ...old, ...patch };
-  s.session.setState({ doc });
+  const { model } = s.session.getState();
+  s.session.setState({ doc, ...(labels(doc) === labels(old) ? {} : { model: { ...model, doc, unchecked: uncheckedOf(doc) } }) });
   keep(s, doc, s.ui.getState().key);
 }
-export const setProcedures = (s: Studio, procedures: Procedure[]): void => patchDocument(s, { procedures });
+/** False, with the reason in a message, when the document could not be opened again with these procedures. */
+export function setProcedures(s: Studio, procedures: Procedure[]): boolean {
+  const r = parseOneLine({ ...s.session.getState().doc, procedures });
+  if (r.ok) patchDocument(s, { procedures });
+  else notice(s, `The steps were not changed. ${r.issues.find((i) => i.severity === 'error')!.text}`);
+  return r.ok;
+}
 
 export function renameOwn(s: Studio, key: string, name: string): void {
   const clean = name.trim().slice(0, 160);
@@ -158,10 +174,7 @@ export function renameOwn(s: Studio, key: string, name: string): void {
   if (key === s.ui.getState().key) return patchDocument(s, { name: clean });
   const doc = readOwn(key);
   if (!doc || doc.name === clean) return;
-  save({ ...doc, name: clean }, key);
-  // to store it was not to open it
-  const open = s.ui.getState().key;
-  if (open) markOpen(open);
+  save({ ...doc, name: clean }, key, false);
   s.ui.setState({ own: ownList() });
 }
 
@@ -178,6 +191,9 @@ export function downloadJson(s: Studio): void {
 }
 
 // ---------------------------------------------------------------- files
+
+/** the file that was given last: an older one that is slow to read must not take its place */
+let latest: File | null = null;
 
 /** Whatever goes wrong with a file, the person hears it. */
 export async function takeFiles(s: Studio, files: readonly File[]): Promise<void> {
@@ -202,9 +218,11 @@ async function takeFile(s: Studio, file: File, count: number): Promise<void> {
     return loadModel(s, file);
   }
   if (alone) s.ui.setState({ notice: null });
+  latest = file;
   let data: ArrayBuffer;
   try {
     data = await file.arrayBuffer();
+    if (latest !== file) return;
   } catch {
     return notice(s, `${file.name} could not be read from the disk.`);
   }
@@ -224,7 +242,7 @@ async function takeFile(s: Studio, file: File, count: number): Promise<void> {
   else {
     s.ui.setState({ importing: job });
     const { startImport } = await import('../importer/flow');
-    await startImport(s);
+    if (s.ui.getState().importing === job) await startImport(s);
   }
 }
 
@@ -308,22 +326,19 @@ export function playProcedure(s: Studio, id: string): void {
 
 /** A click on the handle of a device in the room. The plant's refusal is in `session.refused`, and the panel shows it. */
 export function operate(s: Studio, id: string): void {
-  const x = s.session.getState();
-  const node = x.model.nodes.get(id)?.node;
-  if (!node) return;
-  if (x.views[id]!.operate !== 'here') {
-    // its position comes from the feed: the panel says so
-  } else if (SWITCHING.has(node.type)) {
-    const at = x.plant.state.switches[id];
-    x.apply(at === 'tripped' ? { cmd: 'switch.reset', id } : { cmd: 'switch.set', id, to: at === 'closed' ? 'open' : 'closed' });
-  } else if (node.type === 'ats') x.apply({ cmd: 'ats.transfer', id, to: x.plant.state.ats[id]!.position === 'normal' ? 'emergency' : 'normal' });
-  else if (node.type === 'sts') x.apply({ cmd: 'sts.transfer', id, to: x.plant.state.sts[id] === 's1' ? 's2' : 's1' });
-  // the others have more than one thing to choose: the panel offers them
-  s.ui.setState({ tab: 'item', dock: true });
+  const { views, apply } = s.session.getState();
+  const v = views[id];
+  if (!v) return;
+  // the room offers this for a device that is known to be open or closed, and that no feed moves
+  if (v.operate === 'here' && v.positionKnown && (v.position === 'open' || v.position === 'closed'))
+    apply({ cmd: 'switch.set', id, to: v.position === 'closed' ? 'open' : 'closed' });
+  showTab(s, 'item');
 }
 
 /** Open the drawing editor on the present document, or on a new one. */
 export function editDocument(s: Studio, fresh: boolean): void {
+  // a frame has no editor, and no way out of one
+  if (s.embed) return;
   const doc = fresh ? blankDocument() : s.session.getState().doc;
   s.ui.setState({
     dialog: null,

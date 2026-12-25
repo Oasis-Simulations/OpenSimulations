@@ -3,7 +3,7 @@ import type { Command } from '@openline3d/core';
 import { createSession } from '@openline3d/session';
 import { SAMPLES, sampleById } from '../src/doc/samples';
 import { operationOf } from '../src/inspector/commands';
-import { currentText, loadOf, outputVolts, powerGiven } from '../src/inspector/load';
+import { currentText, levelOf, loadOf, outputVolts, powerGiven } from '../src/inspector/load';
 import { groupWord, lineupReason } from '../src/inspector/lineup';
 import { changesSomething, runScenario, scenariosFor } from '../src/plant/scenarios';
 
@@ -58,8 +58,8 @@ describe('the state is a word, a command is a verb', () => {
         const first = op.offers[0]!;
         const r = s.getState().apply(first.command);
         // what the panel offers first is something the plant can do
-        if (!r.ok) expect(r.reason, `${d.id} ${id} ${first.text}`).toBeTruthy();
-        else expect(operationOf(model, plant, id), `${d.id} ${id} ${first.text}`).not.toEqual(op);
+        expect(r, `${d.id} ${id} ${first.text}`).toMatchObject({ ok: true });
+        expect(operationOf(model, plant, id), `${d.id} ${id} ${first.text}`).not.toEqual(op);
         s.getState().reset();
       }
     }
@@ -68,6 +68,17 @@ describe('the state is a word, a command is a verb', () => {
     const s = open('data-hall-2n').getState();
     expect(operationOf(s.model, s.plant, '52-M-A')).toMatchObject({ now: 'Closed', offers: [{ text: 'Open the breaker' }, { text: 'Trip it' }] });
   });
+});
+
+it('the control of a load reaches its rating and half more, however small that is', () => {
+  for (const rated of [0.0005, 0.02, 0.2, 1, 3, 12, 100, 750]) {
+    const { max, step } = levelOf(rated);
+    expect(max, `${rated}`).toBeGreaterThanOrEqual(rated);
+    expect(step, `${rated}`).toBeGreaterThan(0);
+    expect(step, `${rated}`).toBeLessThanOrEqual(max);
+  }
+  expect(levelOf(0.2)).toEqual({ max: 0.3, step: 0.01 });
+  expect(levelOf(100)).toEqual({ max: 150, step: 1 });
 });
 
 describe('scenarios of the samples', () => {
@@ -85,8 +96,7 @@ describe('scenarios of the samples', () => {
           expect(runScenario(s, before!).ok).toBe(true);
           s.getState().advance(60);
         }
-        const r = runScenario(s, x);
-        if (!r.ok) expect(r.reason, x.title).toMatch(/Interlock/);
+        expect(runScenario(s, x), x.title).toMatchObject({ ok: true });
         s.getState().advance(120);
         const at = JSON.stringify([s.getState().plant.state.switches, s.getState().plant.state.ats]);
         s.getState().advance(60);

@@ -70,7 +70,7 @@ function Candidates({ id, job }: { id: string; job: BuildingJob }) {
                 className="item-link"
                 title={c.why}
                 onClick={() => {
-                  choose(studio, id, c.element, c.why, false);
+                  choose(studio, id, c.element, c.why, false, c.score);
                   select(studio, id);
                 }}
               >
@@ -109,8 +109,9 @@ export function BuildingPanel() {
     const matches = job?.matches ?? [];
     const placed = new Set(matches.map((m) => m.id));
     const open = matches.filter((m) => !m.confirmed).sort((a, b) => a.score - b.score);
-    // what the matcher did not find, plus what the person took off
-    const missing = [...new Set([...(job?.result?.missing ?? []), ...(job?.result?.matches ?? []).map((m) => m.id)])].filter((id) => !placed.has(id));
+    // what the matcher did not find, plus what the person took off. A device comes and goes with its lineup
+    const found = (job?.result?.matches ?? []).filter((m) => !m.via || placed.has(m.via));
+    const missing = [...new Set([...(job?.result?.missing ?? []), ...found.map((m) => m.id)])].filter((id) => !placed.has(id));
     return { open, done: matches.filter((m) => m.confirmed), missing };
   }, [job]);
   if (!job) return null;

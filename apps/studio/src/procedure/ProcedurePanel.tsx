@@ -5,7 +5,7 @@ import { playProcedure, setProcedures, showTab, startProcedure, takeJson } from 
 import { useStudio, useUi } from '../app/studio';
 import { download, fileBase } from '../doc/files';
 import { resetPlant } from '../dock/Scenarios';
-import { Controls, operable } from '../inspector/Controls';
+import { Controls } from '../inspector/Controls';
 import { ItemLink } from '../inspector/Links';
 import { list, tagOf } from '../plant/words';
 import { Button, IconButton } from '../ui/Button';
@@ -56,10 +56,6 @@ function Check() {
   const s = studio.session.getState();
   const parts = partsOf(s, run.step);
   if (!parts.length) return null;
-  // a document may name a lineup here, and a lineup has no single state to compare
-  const lineup = parts.find(({ x }) => !s.views[x.id])?.x;
-  if (lineup)
-    return <p className="quiet">The step expects a state of {tagOf(s.model, lineup.id)}, which is a lineup. The model cannot compare that. Look at its buses and devices.</p>;
   const met = expectation(s, run.step) === 'met';
   const st = s.plant.state;
   const say = ({ x, met: ok }: (typeof parts)[number]) =>
@@ -146,7 +142,7 @@ function Player() {
       <h3 className="player-title">{step.title}</h3>
       {step.note && <p>{step.note}</p>}
       <Check />
-      {snug && target && operable(target) && <Controls node={target} />}
+      {snug && target && <Controls node={target} />}
       <ol className="step-list" aria-label={procedure.title}>
         {procedure.steps.map((s, i) => (
           <li key={s.id}>
@@ -214,6 +210,8 @@ function OwnSteps() {
   // what the item is on now can change without its view, as on a transfer switch between two live sources
   useSession((s) => s.tick);
   const model = useSession((s) => s.model);
+  // a lineup that the model made from a bus is not in the document, so no step can name it
+  const made = !!selected && !!model.assemblies.get(selected)?.inferred;
   const own = procedures.find((p) => p.id === OWN);
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
@@ -224,13 +222,13 @@ function OwnSteps() {
   const a = useId();
   const put = (steps: Procedure['steps']) => {
     const rest = procedures.filter((p) => p.id !== OWN);
-    setProcedures(studio, steps.length ? [...rest, { id: OWN, title: own?.title ?? 'My steps', source: 'Written by hand on this page', steps }] : rest);
+    return setProcedures(studio, steps.length ? [...rest, { id: OWN, title: own?.title ?? 'My steps', source: 'Written by hand on this page', steps }] : rest);
   };
   const add = () => {
     if (!selected || !title.trim()) return;
     const steps = own?.steps ?? [];
     const n = Math.max(0, ...steps.map((s) => Number(s.id) || 0)) + 1;
-    put([
+    const kept = put([
       ...steps,
       {
         id: String(n),
@@ -240,6 +238,7 @@ function OwnSteps() {
         ...(expect && type ? { expect: { id: selected, state: expect } } : {}),
       },
     ]);
+    if (!kept) return;
     setTitle('');
     setNote('');
     setExpect('');
@@ -279,7 +278,9 @@ function OwnSteps() {
           ))}
         </ol>
       )}
-      {selected ? (
+      {made ? (
+        <p className="quiet">The one-line does not name {tagOf(model, selected)}, so a step cannot stand at it. Select its bus or one of its devices.</p>
+      ) : selected ? (
         <form
           className="field"
           onSubmit={(e) => {

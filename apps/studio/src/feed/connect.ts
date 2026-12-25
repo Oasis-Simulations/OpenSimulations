@@ -28,6 +28,16 @@ export function openLink(o: LinkOptions, ev: LinkEvents): () => void {
     ev.onState('retrying', `${why} Next try in ${s} s.`);
     timer = setTimeout(start, s * 1000);
   };
+  /** A browser can refuse an address at once, and the next try would end the same way. */
+  const make = <T>(start: () => T): T | null => {
+    try {
+      return start();
+    } catch {
+      stopped = true;
+      ev.onState('closed', 'The browser refused this address. Correct it and connect again.');
+      return null;
+    }
+  };
   const opened = () => {
     tries = 0;
     ev.onState('open');
@@ -36,7 +46,8 @@ export function openLink(o: LinkOptions, ev: LinkEvents): () => void {
   const socket = () => {
     if (stopped) return;
     ev.onState('connecting');
-    const ws = new WebSocket(o.url);
+    const ws = make(() => new WebSocket(o.url));
+    if (!ws) return;
     close = () => ws.close();
     ws.onopen = opened;
     ws.onmessage = (m) => {
@@ -49,7 +60,8 @@ export function openLink(o: LinkOptions, ev: LinkEvents): () => void {
   const events = () => {
     if (stopped) return;
     ev.onState('connecting');
-    const es = new EventSource(o.url);
+    const es = make(() => new EventSource(o.url));
+    if (!es) return;
     close = () => es.close();
     es.onopen = opened;
     es.onmessage = (m) => ev.onText(String(m.data));

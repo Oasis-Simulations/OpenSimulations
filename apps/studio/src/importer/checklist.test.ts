@@ -1,4 +1,4 @@
-import { parseOneLine, uncheckedOf, type Issue, type OneLine } from '@openline3d/core';
+import { buildModel, parseOneLine, uncheckedOf, type Issue, type OneLine } from '@openline3d/core';
 import type { ImportResult } from '@openline3d/import';
 import { describe, expect, it } from 'vitest';
 import { confirmReadings } from '../doc/remarks';
@@ -128,6 +128,13 @@ describe('a correction by hand', () => {
     // an answer that a person gave stays
     const sure = confirmReadings(doc, new Set(['L2']));
     expect(uncheckedOf(feedFromElsewhere(sure, 'P1', read))).toEqual([]);
+  });
+
+  it('brings power to the input that is free, also when the other wire names none', () => {
+    const doc = parse([node('U1', 'utility', 0, 0.9), node('ATS1', 'ats', 50, 0.9)], [{ id: 'a', from: 'U1', to: 'ATS1' }]);
+    const taken = buildModel(doc).links.find((l) => l.edge.id === 'a')!.b;
+    const added = feedFromElsewhere(doc, 'ATS1', result(doc)).edges.at(-1)!;
+    expect(added.port).toBe(taken === 'ATS1#normal' ? 'emergency' : 'normal');
   });
 
   it('gives a lineup without a name the name of the one board in it', () => {

@@ -28,25 +28,25 @@ function KeyForm({ job }: { job: ImportJob }) {
         e.preventDefault();
         apiKey = key.trim();
         model = modelId.trim();
-        if (apiKey && model) void startImport(studio, { apiKey, model, page: job.requestedPage });
+        if (apiKey) void startImport(studio, { apiKey, model, page: job.requestedPage });
       }}
     >
       <h2>Read {job.file?.name} with the Anthropic API</h2>
-      {job.text ? <p role="alert">{job.text}</p> : <p>Reading a picture requires a model that accepts images.</p>}
+      {job.text ? <p role="alert">{job.text}</p> : <p>A picture has no text or lines to read, so a model has to look at it.</p>}
       <p>The picture goes from this browser straight to api.anthropic.com, and the cost goes to your own account. It goes nowhere else.</p>
       <label className="field">
         Your Anthropic API key
         <input type="password" value={key} autoFocus required autoComplete="off" spellCheck={false} onChange={(e) => setKey(e.target.value)} />
       </label>
       <label className="field">
-        Model ID
-        <input value={modelId} required autoComplete="off" spellCheck={false} onChange={(e) => setModelId(e.target.value)} />
+        Model ID, if you want another model
+        <input value={modelId} autoComplete="off" spellCheck={false} onChange={(e) => setModelId(e.target.value)} />
       </label>
-      <p className="quiet">Enter the ID of an image-capable model available to your account.</p>
+      <p className="quiet">Leave it empty to use the usual one. Another model has to accept images.</p>
       <p className="quiet">The key stays in the memory of this page. It is not stored, and it is gone when you close or reload the page.</p>
       <p className="quiet">If you have the drawing as a PDF or DXF from CAD, open that instead. It is read here, without a key, and with fewer mistakes.</p>
       <div className="line">
-        <Button type="submit" kind="solid" disabled={!key.trim() || !modelId.trim()}>
+        <Button type="submit" kind="solid" disabled={!key.trim()}>
           Send the picture and read it
         </Button>
         <Button kind="line" onClick={() => editDocument(studio, true)}>
@@ -195,7 +195,7 @@ function Review({ job }: { job: ImportJob }) {
     if (!imported || !job.result) return setDraft(studio, d);
     const next = follows(draft, d, job.result);
     setSaid(next.said);
-    setDraft(studio, next.doc);
+    setDraft(studio, next.doc, next.turned);
   };
   // its keys (undo, delete, select all) work from the first moment
   useEffect(() => document.querySelector<SVGSVGElement>('.review-sheet .ols-svg')?.focus({ preventScroll: true }), []);
@@ -256,9 +256,9 @@ function Review({ job }: { job: ImportJob }) {
               setCurrent(s);
             }}
             onClose={() => setCurrent(null)}
-            onChange={(d, text = '') => {
+            onChange={(d, text = '', turned) => {
               setSaid(text);
-              setDraft(studio, d);
+              setDraft(studio, d, turned);
             }}
             onLeave={ok ? () => acceptDraft(studio) : undefined}
           />

@@ -75,7 +75,7 @@ const ON: Record<NonNullable<On>, string> = {
 function shown(v: Seen, expected: ExpectState, on: On): string {
   if (expected === 'open' || expected === 'closed')
     return !v.position ? 'without a position' : v.positionKnown ? POSITION_WORDS[v.position].toLowerCase() : 'in a position that nobody knows now';
-  if (expected !== 'energized' && expected !== 'dead') return on ? ON[on] : 'without such a state';
+  if (expected !== 'energized' && expected !== 'dead') return !on ? 'without such a state' : v.positionKnown && v.tone !== 'unknown' ? ON[on] : 'in a state that nobody knows now';
   if (v.tone === 'split') return v.position ? `live on its ${v.lineState === 'live' ? 'line' : 'load'} side` : 'live on one side';
   return { live: 'energized', backfeed: 'energized from its load side', dead: 'de-energized', unknown: 'in an unknown state' }[v.tone];
 }

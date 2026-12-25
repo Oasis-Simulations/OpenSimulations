@@ -4,6 +4,14 @@ import type { NodeView } from '@openline3d/session';
 /** Whether anybody said how much a load takes: the one-line, or a person who set it. Without that the plant has a 0 that means nothing. */
 export const powerGiven = (model: Model, id: string, set: number): boolean => set > 0 || ratedLoadKw(model.nodes.get(id)!) !== null;
 
+/** The range of the control of a load, up to half above its rating, in steps that a hand can hit. */
+export function levelOf(rated: number): { max: number; step: number } {
+  const most = rated * 1.5;
+  if (most > 5) return { max: Math.round(most), step: most > 200 ? 5 : most > 40 ? 1 : 0.5 };
+  const step = Math.max(0.001, 10 ** Math.floor(Math.log10(most / 20)));
+  return { max: Math.max(step, Number((Math.ceil(most / step - 1e-9) * step).toPrecision(6))), step };
+}
+
 /** What the plant is asked for and what it gets. A load bank is there to test with: counted in, it would look like a load that somebody misses. */
 export function loadOf(model: Model, set: Readonly<Record<string, number>>, views: Readonly<Record<string, Pick<NodeView, 'kw' | 'tone' | 'kwKnown'>>>) {
   const all = model.doc.nodes.filter((n) => n.type === 'load');

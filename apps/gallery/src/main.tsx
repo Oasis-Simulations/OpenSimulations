@@ -14,26 +14,24 @@ import { createRoot } from 'react-dom/client';
 import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
 import { ContactShadows, Environment, Lightformer, OrbitControls, useTexture } from '@react-three/drei';
-import { parseOneLine, pickUnit, type Command, type OneLine, type PlacedUnit, type V3 } from '@openline3d/core';
+import { pickUnit, type PlacedUnit, type V3 } from '@openline3d/core';
 import { openPack } from '@openline3d/equipment';
 import { listUnits } from '@openline3d/layout';
 import { assetUrl, createRegistry, setAssetBase } from '@openline3d/scene-kit';
 import { createSession, SessionProvider, startClock } from '@openline3d/session';
+import { commandsIn } from '../../studio/src/app/commands';
+import { sampleNamed, samples } from './samples';
 
-const files = import.meta.glob<{ default: unknown }>('../../../samples/*.json', { eager: true });
-const samples = new Map<string, OneLine>();
-for (const f of Object.values(files)) {
-  const r = parseOneLine(f.default);
-  if (r.ok) samples.set(r.doc.id, r.doc);
-}
 const q = new URLSearchParams(location.search);
 setAssetBase(import.meta.env.BASE_URL);
 const registry = createRegistry(openPack);
 const want = q.get('unit') ?? 'lv-switchgear';
+const from = q.get('sample');
 
 function open() {
-  const order = q.get('sample') ? [samples.get(q.get('sample')!)!] : [...samples.values()];
+  const order = from ? [sampleNamed(from)] : samples().values();
   for (const doc of order) {
+    if (!doc) continue;
     const session = createSession(doc);
     const { model } = session.getState();
     const req = listUnits(model).find((u) => u.key === want || pickUnit(registry.catalog, u.base, u.ctx).kind === want);
@@ -171,18 +169,21 @@ function App() {
     const st = s.session.getState();
     const first = !told.current; // strict mode runs an effect twice; the commands belong to the page
     told.current = true;
-    for (const c of ((first && q.get('do')) || '').split(';').filter(Boolean)) {
-      const [cmd, id, value] = c.split(':') as [string, string, string?];
-      const arg = cmd === 'utility.set' ? { on: value !== 'false' } : cmd === 'load.set' ? { kw: Number(value) } : value === undefined ? {} : { to: value };
-      const r = st.apply({ cmd, id, ...arg } as Command);
-      if (!r.ok) console.error(`${c}: ${r.reason}`);
+    for (const c of commandsIn(first ? q.get('do') : null)) {
+      const r = c.ok ? st.apply(c.command) : null;
+      if (!r?.ok) console.error(c.ok ? `${c.text}: ${r!.reason}` : c.error);
     }
     if (first && q.get('t')) st.advance(Number(q.get('t')));
     Object.assign(window, { __session: s.session });
     if (q.get('hold') === '1') return;
     return startClock(s.session);
   }, [s]);
-  if (!s) return <p style={{ padding: 60 }}>No sample has a unit called {want}.</p>;
+  if (!s)
+    return (
+      <p style={{ padding: 60 }}>
+        {from && !samples().has(from) ? `There is no sample called ${from}.` : `${from ? `The sample ${from} has no` : 'No sample has a'} unit called ${want}.`}
+      </p>
+    );
   const Unit = registry.unit(s.unit.kind)!.Model;
   const reach = Math.max(...s.unit.size, 3);
   return (

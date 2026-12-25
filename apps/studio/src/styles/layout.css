@@ -405,7 +405,8 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.status-feed {
+.status-feed,
+.status-saved {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

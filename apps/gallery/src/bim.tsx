@@ -15,22 +15,22 @@ import { createRoot } from 'react-dom/client';
 import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Environment, Lightformer, OrbitControls } from '@react-three/drei';
-import { buildModel, parseOneLine, type AnchorMap, type Model, type OneLine, type V3 } from '@openline3d/core';
+import { buildModel, type AnchorMap, type V3 } from '@openline3d/core';
 import { anchorsOf, loadBuilding, matchTags, type Building, type BuildingElement, type MatchResult } from '../../../packages/bim/src/index';
+import { firstSeen } from './pick';
+import { sampleNamed } from './samples';
 
 const q = new URLSearchParams(location.search);
 const urls = import.meta.glob<string>('../../../samples/files/*.{ifc,glb}', { query: '?url', import: 'default', eager: true });
-const docs = import.meta.glob<{ default: unknown }>('../../../samples/*.json', { eager: true });
 const fileUrl = (f: string) => Object.entries(urls).find(([k]) => k.endsWith(`/${f}`))?.[1] ?? f;
 
-function oneLine(id: string): Model | null {
-  for (const d of Object.values(docs)) {
-    const r = parseOneLine(d.default);
-    if (r.ok && (r.doc as OneLine).id === id) return buildModel(r.doc);
-  }
-  return null;
-}
 const num = (s: string | null): V3 | null => (s ? (s.split(',').map(Number) as V3) : null);
+
+/** The planes that cut the building open: nothing behind one is drawn. */
+function cutsOf(b: Building): THREE.Plane[] {
+  const cut = Number(q.get('cut'));
+  return cut ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), b.bounds.min[1] + cut)] : [];
+}
 
 function viewOf(b: Building, aspect: number): { eye: V3; at: V3 } {
   const eye = num(q.get('eye'));
@@ -70,8 +70,7 @@ function Aim({ b }: { b: Building }) {
 function Scene({ b, onReady }: { b: Building; onReady: () => void }) {
   const { gl, scene, camera } = useThree();
   useEffect(() => {
-    const cut = Number(q.get('cut'));
-    gl.clippingPlanes = cut ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), b.bounds.min[1] + cut)] : [];
+    gl.clippingPlanes = cutsOf(b);
     let n = 0;
     let id = requestAnimationFrame(function tick() {
       if (++n < 12) id = requestAnimationFrame(tick);
@@ -134,9 +133,12 @@ function App() {
       .then(async (x) => {
         mine = x;
         if (stop.signal.aborted) return x.dispose();
-        const model = q.get('sample') ? oneLine(q.get('sample')!) : null;
-        if (model) {
+        const doc = q.get('sample') ? sampleNamed(q.get('sample')!) : null;
+        if (doc) {
+          const model = buildModel(doc);
           const [{ compileRoom }, { openCatalog }] = await Promise.all([import('@openline3d/layout'), import('../../../packages/equipment/src/catalog')]);
+          // another file was dropped meanwhile, and this building is gone
+          if (stop.signal.aborted) return;
           const result = matchTags(model, x.elements);
           setFound({ result, anchors: anchorsOf(x, result.matches, compileRoom(model, openCatalog)) });
           const hide = (q.get('hide') ?? '').split(',').filter(Boolean);
@@ -149,7 +151,10 @@ function App() {
       })
       .catch((e: unknown) => {
         if (stop.signal.aborted) return;
-        setError(e instanceof Error ? e.message : String(e));
+        const why = e instanceof Error ? e.message : String(e);
+        setError(why);
+        // a picture without the panel would show an empty page and say nothing
+        console.error(`${file.name}: ${why}`);
         Object.assign(window, { __ready: true });
       });
     return () => {
@@ -158,6 +163,10 @@ function App() {
     };
   }, [file]);
 
+  const pick = (from: Building, ray: THREE.Raycaster) => {
+    const hit = firstSeen(ray, from.object, cutsOf(from));
+    setPicked(hit ? from.elementAt(hit) : null);
+  };
   const ready = useMemo(
     () => () => {
       const at = q.get('pick')?.split(',').map(Number);
@@ -165,8 +174,7 @@ function App() {
       if (at && b) {
         const ray = new THREE.Raycaster();
         ray.setFromCamera(new THREE.Vector2(at[0]! * 2 - 1, 1 - at[1]! * 2), g.camera);
-        const hit = ray.intersectObject(b.object, true)[0];
-        setPicked(hit ? b.elementAt(hit) : null);
+        pick(b, ray);
       }
       Object.assign(window, { __ready: true });
     },
@@ -242,7 +250,7 @@ function App() {
           <group
             onClick={(e) => {
               e.stopPropagation();
-              setPicked(b.elementAt(e));
+              pick(b, new THREE.Raycaster(e.ray.origin, e.ray.direction));
             }}
           >
             <Scene b={b} onReady={ready} />

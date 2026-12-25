@@ -56,11 +56,22 @@ export function embedUrl(c: EmbedChoice): string {
   if (c.panes !== 'both') parts.push(['panes', c.panes]);
   if ([...c.controls].sort().join() !== 'item,room') parts.push(['controls', c.controls.length ? c.controls.join(',') : 'none']);
   const page = parseOrigins([c.origin])[0];
-  if (page) parts.push(['origin', page]);
+  // one that is no web address stays in: left out, it would let every page listen
+  if (page || c.origin) parts.push(['origin', page ?? c.origin]);
   // commas stay readable; everything else is encoded
   u.search = parts.map(([k, v]) => `${k}=${encodeURIComponent(v).replaceAll('%2C', ',')}`).join('&');
   return u.href;
 }
+
+/** What a page writes to talk to the frame, with an item of the open one-line. */
+export const messagesCode = (id: string, studio: string): string => {
+  const [item, origin] = [JSON.stringify(id), JSON.stringify(studio)];
+  return `const frame = document.querySelector('iframe').contentWindow;
+frame.postMessage({ openline3d: 1, type: 'select', id: ${item} }, ${origin});
+addEventListener('message', (e) => {
+  if (e.origin === ${origin} && e.data.openline3d === 1) console.log(e.data);
+});`;
+};
 
 export function iframeCode(url: string): string {
   return `<iframe\n  src="${url.replaceAll('&', '&amp;')}"\n  title="Electrical one-line and 3D room"\n  style="width: 100%; height: 640px; border: 0"\n></iframe>`;

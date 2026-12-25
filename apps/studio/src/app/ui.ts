@@ -14,6 +14,8 @@ export type DialogName = 'open' | 'building' | 'embed' | 'keys' | 'labels' | 'st
 export interface Opened {
   doc: OneLine;
   key: string | null;
+  /** whether the storage had it as it is here when another one took its place */
+  saved?: UiState['saved'];
 }
 export type RoomNote = RoomPlan['notes'][number];
 
@@ -22,13 +24,14 @@ export interface PackUnit {
   key: string;
   /** the lineup and every item that this unit stands for */
   ids: string[];
-  kind: string;
   /** the product as the pack names it */
   product: string;
   /** maker and model as the document gives them; null when it names none and the rating alone decided */
   asked: string | null;
 }
 export interface Swap {
+  /** the choice before */
+  from: string;
   /** the choice that is shown now */
   to: string;
   total: number;
@@ -49,6 +52,8 @@ export interface ImportJob {
   result: ImportResult | null;
   /** the document as corrected so far */
   draft: OneLine | null;
+  /** connections that were turned because of a correction, by id: nobody has looked at them yet */
+  followed?: ReadonlyMap<string, string>;
   /** `edit` when the open document is being changed, not a new one read */
   purpose: 'import' | 'edit' | 'new';
 }
@@ -89,8 +94,8 @@ export interface UiState {
   building: BuildingJob | null;
   show: 'built' | 'building';
   /** optional equipment packs, known once the 3D code is here */
-  packs: readonly { name: string; units: number }[];
-  /** which models stand in the room: every pack, the open units, or one pack by name */
+  packs: readonly { id: string; name: string; units: number }[];
+  /** which models stand in the room: every pack, the open units, or one pack (`packChoice`) */
   equipment: string;
   /** the choice to go back to from the open units */
   lastPack: string | null;
@@ -134,6 +139,8 @@ export type Arrangement = Pick<UiState, 'split' | 'height' | 'dock' | 'walked' |
 
 export const ALL_PACKS = 'all';
 export const OPEN_UNITS = 'open';
+/** One pack among several. By its id, because two packs can have one name, and a name can be any word. */
+export const packChoice = (pack: { id: string }): string => `pack:${pack.id}`;
 
 /** The choices of equipment, with one line on what each of them is. With one pack, "all packs" and that pack are the same thing. */
 export function equipmentChoices(packs: UiState['packs']): { value: string; text: string; note: string }[] {
@@ -142,7 +149,7 @@ export function equipmentChoices(packs: UiState['packs']): { value: string; text
   return [
     { value: OPEN_UNITS, text: 'Open units', note: 'Generic models of this project. No maker, free to share' },
     ...packs.map((p) => ({
-      value: many ? p.name : ALL_PACKS,
+      value: many ? packChoice(p) : ALL_PACKS,
       text: p.name,
       note: `${p.units} ${p.units === 1 ? 'product' : 'products'} in this pack, where the rating fits. Open units elsewhere`,
     })),

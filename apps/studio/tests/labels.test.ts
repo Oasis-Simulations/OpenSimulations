@@ -4,13 +4,8 @@ import { createStudio } from '../src/app/studio';
 import { blankDocument } from '../src/doc/blank';
 import { backTo, labelOf, ownLabels } from '../src/doc/labels';
 import { sampleById } from '../src/doc/samples';
+import { Memory } from './memory';
 
-class Memory {
-  map = new Map<string, string>();
-  getItem = (k: string) => this.map.get(k) ?? null;
-  setItem = (k: string, v: string) => void this.map.set(k, v);
-  removeItem = (k: string) => void this.map.delete(k);
-}
 beforeEach(() => vi.stubGlobal('localStorage', new Memory()));
 
 const office = sampleById('commercial-service')!;

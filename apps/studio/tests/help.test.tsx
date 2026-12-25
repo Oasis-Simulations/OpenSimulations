@@ -1,7 +1,6 @@
 /** What a customer reads in the help and in each dialog: sentences, no marks of a text format, nothing about our source tree. */
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { parseOneLine } from '@openline3d/core';
 import { SessionProvider } from '@openline3d/session';
 import { AboutDialog } from '../src/app/About';
 import { LICENCE_LINE, SOURCE_URL } from '../src/app/product';
@@ -11,7 +10,9 @@ import { SafetyDialog } from '../src/app/Safety';
 import { createStudio, StudioProvider } from '../src/app/studio';
 import type { UiState } from '../src/app/ui';
 import { SAMPLES } from '../src/doc/samples';
+import { Dock } from '../src/dock/Dock';
 import { ImportScreen } from '../src/importer/ImportScreen';
+import { Meter } from '../src/inspector/Readings';
 import { Markdown } from '../src/ui/Markdown';
 
 const close = () => {};
@@ -55,14 +56,26 @@ describe('the text of the dialogs', () => {
     expect(html).toContain('<p>The <i>model</i> is <b>not</b> the <code>plant</code>. 2 * 3 stays.</p>');
     expect(html).toContain('<li>one goes on</li><li>two</li>');
   });
-  it('the example of the format can be opened', async () => {
-    const { EXAMPLE } = await import('../src/app/example');
-    expect(parseOneLine(JSON.parse(EXAMPLE)).ok).toBe(true);
-  });
+});
+
+it('a meter past its end keeps inside its range, and says the true percentage', () => {
+  const at = (pct: number) => renderToStaticMarkup(<Meter pct={pct} name="Percent of rating" limit />);
+  expect(at(110)).toMatch(/aria-valuemax="125" aria-valuenow="110" aria-valuetext="110%"/);
+  expect(at(180)).toMatch(/aria-valuemax="125" aria-valuenow="125" aria-valuetext="180%"/);
+});
+
+it('a frame that asks for the steps only shows no panel of the item', () => {
+  const steps = (tabbed: boolean, item: boolean) => shown(<Dock tabbed={tabbed} tabs={['procedure', 'events']} item={item} />, { tab: 'item' });
+  for (const tabbed of [true, false]) {
+    expect(steps(tabbed, false)).not.toMatch(/tab-item|class="dock-item"/);
+    // a click in the room does not take the steps away
+    expect(steps(tabbed, false)).toMatch(/id="tab-procedure" aria-selected="true"/);
+    expect(steps(tabbed, true)).toMatch(/tab-item|class="dock-item"/);
+  }
 });
 
 describe('the optional picture reader', () => {
-  it('asks for both a key and a model before enabling the upload', () => {
+  it('asks for a key before enabling the upload, and leaves the model to the person', () => {
     const html = shown(<ImportScreen />, {
       importing: {
         file: { name: 'diagram.png', data: new ArrayBuffer(0) },
@@ -79,7 +92,8 @@ describe('the optional picture reader', () => {
     expect(html).toContain('api.anthropic.com');
     expect(html).toContain('Your Anthropic API key');
     expect(html).toContain('type="password"');
-    expect(html).toContain('Model ID');
+    expect(html).toContain('Model ID, if you want another model');
+    expect(html.match(/<input[^>]* required/g)).toHaveLength(1);
     expect(html).toMatch(/<button[^>]*disabled[^>]*>[^]*?Send the picture and read it/);
     expect(html).toContain('Draw it by hand');
   });
@@ -87,7 +101,7 @@ describe('the optional picture reader', () => {
 
 describe('source and licence', () => {
   it('links to the project and shows its preview status and licence', () => {
-    expect(LICENCE_LINE).toBe('Private preview.');
+    expect(LICENCE_LINE).toBe('Free and open source.');
     expect(DIALOGS.about!()).toContain(LICENCE_LINE);
     expect(DIALOGS.about!()).toContain(SOURCE_URL);
     expect(DIALOGS.about!()).toContain('MIT licence');

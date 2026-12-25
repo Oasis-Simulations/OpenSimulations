@@ -16,10 +16,6 @@
 .check-body:not(:has(> .import-check)) {
   grid-template-columns: 0 minmax(0, 1fr);
 }
-/* the same list, without the page and the reasons */
-.check-body:has(> .import-check) .ols-section[aria-label='Readings to check'] {
-  display: none;
-}
 .import-check {
   display: flex;
   flex-direction: column;

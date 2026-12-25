@@ -603,9 +603,6 @@
   display: block;
   color: var(--ink-2);
 }
-.own-steps {
-  counter-reset: step;
-}
 .own-tools {
   display: flex;
   flex: none;

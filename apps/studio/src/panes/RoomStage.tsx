@@ -49,6 +49,8 @@ export default function RoomStage() {
   /** The room goes on without the part, but a person who misses it finds out why. */
   const onError = (error: unknown, { part, unit, file }: RoomErrorPlace) => {
     console.warn(`room, ${part} ${unit ?? file ?? ''}:`, error);
+    // the viewer says so in its own place, with a way to try again, and nothing may cover that
+    if (part === 'room') return ui.setState({ roomState: 'failed', room: null });
     if (part !== 'unit' && part !== 'surface') return;
     const tag = unit && (model.nodes.get(unit)?.tag ?? model.assemblies.get(unit)?.tag ?? unit);
     const text =
@@ -64,7 +66,7 @@ export default function RoomStage() {
     if (selected) handle.current?.flyTo(selected);
     ui.setState({ room: handle.current, roomState: 'ready' });
     expose({ __room: handle.current });
-    requestAnimationFrame(() => Object.assign(window, { __ready: true }));
+    requestAnimationFrame(() => expose({ __ready: true }));
   };
   return (
     <div className="room-view" data-picking={picking ? '' : undefined}>

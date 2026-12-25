@@ -76,6 +76,10 @@ export function batteryOf({ model, plant, views }: Pick<SessionState, 'model' | 
 /** The same for a battery that is not in use: how long it would last at this load. */
 export const wouldLast = (m: number | null): string => (m === null ? 'not known' : minutesText(m).replace(/ left$/, ''));
 
+/** The shortest form, for the status bar. A time that rests on a typical battery says so wherever it stands. */
+export const timeLeft = ({ minutes, typical }: Pick<BatteryFacts, 'minutes' | 'typical'>): string =>
+  `${minutesText(minutes).replace(/^about | left$/g, '')}${typical && minutes !== null ? ', typical' : ''}`;
+
 /** "about 14 min left". Seconds only in the last minute, since the model is no better than that. */
 export function minutesText(m: number | null): string {
   if (m === null) return 'time left not known';

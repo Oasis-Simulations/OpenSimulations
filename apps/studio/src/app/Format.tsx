@@ -1,7 +1,7 @@
 /** How to write a one-line by hand or with a program. Loaded when somebody asks. */
-import { useState } from 'react';
 import schema from '../../../../docs/SCHEMA.md?raw';
 import { Button } from '../ui/Button';
+import { CopyButton } from '../ui/CopyButton';
 import { Dialog } from '../ui/Dialog';
 import { Markdown } from '../ui/Markdown';
 import { takeJson } from './actions';
@@ -19,7 +19,6 @@ const FIELDS = schema
 
 export function FormatDialog({ close }: { close(): void }) {
   const studio = useStudio();
-  const [copied, setCopied] = useState(false);
   return (
     <Dialog title="The JSON format" onClose={close} wide>
       <p>This is a whole one-line. Copy it, change it in a text editor, save it with the ending .json and open it here.</p>
@@ -27,19 +26,7 @@ export function FormatDialog({ close }: { close(): void }) {
         {EXAMPLE}
       </pre>
       <div className="line wrap">
-        <Button
-          kind="solid"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(EXAMPLE);
-              setCopied(true);
-            } catch {
-              getSelection()?.selectAllChildren(document.getElementById('format-example')!);
-            }
-          }}
-        >
-          {copied ? 'Copied' : 'Copy the example'}
-        </Button>
+        <CopyButton text={EXAMPLE} shownIn="format-example" name="Copy the example" />
         <Button kind="line" icon="open" onClick={() => takeJson(studio, 'example.json', EXAMPLE)}>
           Open the example
         </Button>

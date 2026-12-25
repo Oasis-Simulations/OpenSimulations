@@ -143,7 +143,8 @@ export function CheckPanel({
   onShow(s: Shown): void;
   /** back to the whole list */
   onClose(): void;
-  onChange(doc: OneLine, said?: string): void;
+  /** `turned`: connections that were turned with the answer */
+  onChange(doc: OneLine, said?: string, turned?: readonly string[]): void;
   /** builds the room with the rest not checked. Missing while the document has errors */
   onLeave?: () => void;
 }) {
@@ -183,11 +184,11 @@ export function CheckPanel({
     if (next) onShow(next);
   };
   /** Stores an answer and goes on. What was not ticked comes back on its own. */
-  const answer = (next: OneLine, text?: string) => {
+  const answer = (next: OneLine, text?: string, turned?: readonly string[]) => {
     const out = new Set([...aside, ...(byHand ? [] : sheet.filter((x) => !isOn(x.id)).map((x) => x.id))]);
     setAside(out);
     setOff(new Set());
-    onChange(next, text);
+    onChange(next, text, turned);
     const then = steps(next, read.issues, out);
     const same = then.findIndex((s) => s.key === step?.key && s.items.length > 0);
     // the answered step is gone, so the next one stands in its place
@@ -298,7 +299,7 @@ export function CheckPanel({
               kind="solid"
               onClick={() => {
                 const r = turn(doc, step.items[0]!.id, read);
-                answer(r.doc, r.said);
+                answer(r.doc, r.said, r.turned);
               }}
             >
               Turn the connection

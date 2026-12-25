@@ -6,8 +6,6 @@ import { clockText } from '../plant/words';
 import { Button } from '../ui/Button';
 import { resetPlant } from './Scenarios';
 
-const KIND = { action: 'Command', state: 'State', alarm: 'Alarm', clear: 'Clear', refused: 'Refused' } as const;
-
 export function Events() {
   const studio = useStudio();
   const events = useSession((s) => s.events);
@@ -32,7 +30,7 @@ export function Events() {
               <time className="num">{clockText(e.t)}</time>
               {e.id ? <ItemLink id={e.id} /> : <span className="quiet">Whole plant</span>}
               <span>
-                {e.kind === 'alarm' || e.kind === 'refused' ? <b>{KIND[e.kind]}. </b> : null}
+                {e.kind === 'alarm' ? <b>Alarm. </b> : e.kind === 'refused' ? <b>Refused. </b> : null}
                 {e.text}
               </span>
             </li>

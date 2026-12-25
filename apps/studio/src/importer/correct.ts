@@ -7,21 +7,29 @@ import { freeInput, isClear } from './checklist';
 
 type Read = Pick<ImportResult, 'doc' | 'issues' | 'alone'>;
 
-/** The draft after a change by hand, and a sentence about what else changed with it. */
-export function follow(was: OneLine, now: OneLine, read: Read): { doc: OneLine; said: string } {
+/** The draft after a change, a sentence about what else changed with it, and the connections that were turned for it. */
+export interface Followed {
+  doc: OneLine;
+  said: string;
+  turned: string[];
+}
+const changed = (was: OneLine, now: OneLine) => now.edges.filter((e, i) => e !== was.edges[i]).map((e) => e.id);
+
+/** The draft after a change by hand. */
+export function follow(was: OneLine, now: OneLine, read: Read): Followed {
   const before = new Map(was.nodes.map((n) => [n.id, n]));
   // a symbol that turns out to be a source: what ran into it runs out of it
   const became = new Set(now.nodes.filter((n) => isSource(n) && before.has(n.id) && !isSource(before.get(n.id))).map((n) => n.id));
   const { net, turned } = became.size ? turnFed(now, became) : { net: now, turned: [] };
-  return { doc: settle(named(net, read), read), said: turned.map((t) => t.text).join(' ') };
+  return { doc: settle(named(net, read), read), said: turned.map((t) => t.text).join(' '), turned: changed(now, net) };
 }
 
-export function turn(doc: OneLine, id: string, read: Read): { doc: OneLine; said: string } {
+export function turn(doc: OneLine, id: string, read: Read): Followed {
   const { net, turned } = turnFed(doc, new Set([id]));
   const said = turned.length
     ? turned.map((t) => t.text).join(' ')
     : 'The connection was not turned, because it is not clear how far. Remove it in the drawing and draw it again from the source.';
-  return { doc: settle(net, read), said };
+  return { doc: settle(net, read), said, turned: changed(doc, net) };
 }
 
 /** A lineup without a name on the drawing takes the name that its one bus or board has now. */

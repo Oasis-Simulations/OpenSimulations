@@ -1,20 +1,18 @@
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildModel, DOUBT, parseOneLine, type OneLine } from '@openline3d/core';
-import { forgetDocument, goBack, openDocument, openOwn, renameOwn, setProcedures, takeFiles, takeJson, takeProcedure } from '../src/app/actions';
+import { buildModel, DOUBT, parseOneLine, type OneLine, type OneLineNode } from '@openline3d/core';
+import { editDocument, forgetDocument, goBack, openDocument, openOwn, patchDocument, renameOwn, setProcedures, takeFiles, takeJson, takeProcedure } from '../src/app/actions';
 import { DOUBT as SHEET_DOUBT, doubts } from '@openline3d/sheet';
 import { createStudio } from '../src/app/studio';
+import type { ImportJob } from '../src/app/ui';
 import { blankDocument } from '../src/doc/blank';
-import { afterReview, confirmReadings, doubleTags, uncheckedOf, wayTo } from '../src/doc/remarks';
+import { afterReview, confirmReadings, doubleTags, substancesOf, uncheckedOf, wayTo } from '../src/doc/remarks';
 import { SAMPLES, sampleById } from '../src/doc/samples';
 import { ownList, readOpen, ROOM, save } from '../src/doc/storage';
-import { acceptDraft } from '../src/importer/flow';
+import { follow } from '../src/importer/correct';
+import { acceptDraft, setDraft, startImport } from '../src/importer/flow';
+import { Memory } from './memory';
 
-class Memory {
-  map = new Map<string, string>();
-  getItem = (k: string) => this.map.get(k) ?? null;
-  setItem = (k: string, v: string) => void this.map.set(k, v);
-  removeItem = (k: string) => void this.map.delete(k);
-}
 beforeEach(() => vi.stubGlobal('localStorage', new Memory()));
 
 const doc = sampleById('data-hall-2n')!;
@@ -101,6 +99,78 @@ describe('own one-lines', () => {
     expect(readOpen()).toMatchObject({ doc: { name: 'Before' } });
     expect(ownList()).toHaveLength(1);
   });
+  it('keeps the document of an earlier version when there is no room to take it over', () => {
+    const raw = JSON.stringify({ doc: own('Before'), savedAt: '2026-01-01T00:00:00Z' });
+    localStorage.setItem('open-line-3d.document', raw);
+    const store = localStorage as unknown as Memory;
+    const { setItem } = store;
+    store.setItem = (k, v) => {
+      if (k === 'open-line-3d.documents') throw new Error('full');
+      setItem(k, v);
+    };
+    expect(ownList()).toEqual([]);
+    expect([...store.map]).toEqual([['open-line-3d.document', raw]]);
+    // the next time there is room
+    store.setItem = setItem;
+    expect(ownList()).toMatchObject([{ name: 'Before' }]);
+  });
+  it('that was renamed meanwhile is not brought back under its old name', () => {
+    const s = studio();
+    openDocument(s, own('Old'));
+    const key = s.ui.getState().key!;
+    openDocument(s, office);
+    renameOwn(s, key, 'New');
+    goBack(s);
+    expect(s.session.getState().doc.name).toBe('New');
+    expect(ownList().map((e) => e.name)).toEqual(['New']);
+  });
+  it('that was removed is open again after a step back, but not kept', () => {
+    const s = studio();
+    openDocument(s, own('Gone'));
+    forgetDocument(s, s.ui.getState().key!);
+    openDocument(s, office);
+    goBack(s);
+    expect(s.session.getState().doc.name).toBe('Gone');
+    expect(s.ui.getState()).toMatchObject({ key: null, saved: 'skipped' });
+    expect(ownList()).toEqual([]);
+  });
+  it('renamed in the list does not come up after a reload in place of the sample that is open', () => {
+    const s = studio();
+    openDocument(s, own('Old'));
+    const key = s.ui.getState().key!;
+    openDocument(s, office);
+    renameOwn(s, key, 'New');
+    expect(readOpen()).toEqual({ sample: 'commercial-service' });
+  });
+  it('a new name is in the model as well, and the plant and its feed go on', () => {
+    const s = studio();
+    const { plant } = s.session.getState();
+    s.feed.take('{"52-M-A":{"position":"open"}}', 'pasted');
+    patchDocument(s, { name: 'Hall 7' });
+    expect(s.session.getState().model.doc.name).toBe('Hall 7');
+    expect(s.session.getState().plant).toBe(plant);
+    expect(s.feed.store.getState()).toMatchObject({ link: 'pasted', items: 1 });
+    expect(s.session.getState().views['52-M-A']).toMatchObject({ from: 'feed', position: 'open' });
+    s.feed.dispose();
+  });
+  it('steps at a lineup that only the model has are refused, so that the kept drawing still opens', () => {
+    const s = studio();
+    openDocument(s, {
+      ...own('Bare'),
+      nodes: [
+        { id: 'U', type: 'utility' },
+        { id: 'B', type: 'bus' },
+      ],
+      edges: [{ id: 'e', from: 'U', to: 'B' }],
+    });
+    expect(s.session.getState().model.assemblies.get('B:gear')?.inferred).toBe(true);
+    const step = (target: string) => [{ id: 'my-steps', title: 'My steps', steps: [{ id: '1', target, title: 'Look' }] }];
+    expect(setProcedures(s, step('B:gear'))).toBe(false);
+    expect(said(s)).toContain('The steps were not changed.');
+    expect(readOpen()).toMatchObject({ doc: { name: 'Bare', procedures: [] } });
+    expect(setProcedures(s, step('B'))).toBe(true);
+    expect(readOpen()).toMatchObject({ doc: { procedures: [{ id: 'my-steps' }] } });
+  });
 });
 
 describe('files that cannot be opened', () => {
@@ -183,6 +253,78 @@ describe('readings that nobody checked', () => {
     expect(uncheckedOf(s.session.getState().doc)).toHaveLength(3);
     expect(said(s)).toContain('3 readings of the drawing are not checked');
     expect(parseOneLine(readOpen() && (readOpen() as { doc: OneLine }).doc).ok).toBe(true);
+  });
+});
+
+describe('a reading that a person confirms in the panel', () => {
+  it('loses its mark in the drawing, and nothing else changes', () => {
+    const s = studio();
+    const d = blankDocument();
+    openDocument(s, { ...d, origin: { kind: 'import' }, nodes: d.nodes.map((n, i) => (i ? n : { ...n, source: { confidence: 0.5 } })) });
+    const { model, plant } = s.session.getState();
+    expect(model.unchecked).toHaveLength(1);
+    patchDocument(s, (x) => confirmReadings(x, new Set([x.nodes[0]!.id])));
+    expect(s.session.getState().model.unchecked).toEqual([]);
+    expect(s.session.getState().plant).toBe(plant);
+  });
+  it('cannot be sent to an editor in a frame, which has none', () => {
+    const s = createStudio(doc, true);
+    editDocument(s, false);
+    expect(s.ui.getState().importing).toBeNull();
+  });
+});
+
+describe('an import', () => {
+  const job = (name: string, text = ''): ImportJob => ({
+    file: { name, data: new TextEncoder().encode(text).buffer as ArrayBuffer },
+    phase: 'reading',
+    progress: 0,
+    text: '',
+    pages: null,
+    page: 1,
+    result: null,
+    draft: null,
+    purpose: 'import',
+  });
+  it('that another file replaced says nothing about that file', async () => {
+    const s = studio();
+    const csv = readFileSync(new URL('../../../samples/files/commercial-service.csv', import.meta.url), 'utf8');
+    s.ui.setState({ importing: job('a.csv', csv) });
+    const reading = startImport(s);
+    const picture: ImportJob = { ...job('scan.png'), phase: 'key' };
+    s.ui.setState({ importing: picture });
+    await reading;
+    expect(s.ui.getState().importing).toBe(picture);
+    // and the same file alone is read
+    s.ui.setState({ importing: job('a.csv', csv) });
+    await startImport(s);
+    expect(s.ui.getState().importing).toMatchObject({ phase: 'review' });
+  });
+  it('keeps the question about a connection that was turned after a correction', () => {
+    const at = (id: string, type: OneLineNode['type']): OneLineNode => ({ id, type, source: { confidence: 0.9 } });
+    const r = parseOneLine({
+      ...blankDocument(),
+      origin: { kind: 'import' },
+      nodes: [at('U1', 'utility'), at('ATS1', 'ats'), at('CB2', 'breaker'), at('G1', 'transformer'), at('P1', 'panel')],
+      edges: [
+        { id: 'a', from: 'U1', to: 'ATS1', port: 'normal' },
+        { id: 'b', from: 'ATS1', to: 'CB2' },
+        { id: 'c', from: 'CB2', to: 'G1' },
+        { id: 'd', from: 'ATS1', to: 'P1' },
+      ],
+    });
+    if (!r.ok) throw new Error('bad drawing');
+    const read = { doc: r.doc, issues: [], notes: [] };
+    const s = studio();
+    s.ui.setState({ importing: { ...job('x.pdf'), phase: 'review', result: read, draft: r.doc } });
+    const now = follow(r.doc, { ...r.doc, nodes: r.doc.nodes.map((n) => (n.id === 'G1' ? { ...n, type: 'generator' as const } : n)) }, read);
+    setDraft(s, now.doc, now.turned);
+    acceptDraft(s);
+    expect(uncheckedOf(s.session.getState().doc).map((x) => x.id).sort()).toEqual(['b', 'c']); // prettier-ignore
+    expect(said(s)).toContain('2 readings');
+    // turned once more by hand it is an answer
+    const by = { ...now.doc, edges: now.doc.edges.map((e) => (e.id === 'c' ? { ...e, kind: 'cable' as const } : e)) };
+    expect(uncheckedOf(afterReview(r.doc, by, substancesOf(now.doc, now.turned))).map((x) => x.id)).toEqual(['b']);
   });
 });
 

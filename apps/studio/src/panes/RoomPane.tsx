@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { useSession } from '@openline3d/session';
 import { useStudio, useUi } from '../app/studio';
 import { setEquipment } from '../app/actions';
+import { expose } from '../app/probes';
 import { equipmentChoices } from '../app/ui';
 import { Button, Choice } from '../ui/Button';
 import { Guard } from '../ui/Guard';
@@ -45,7 +46,7 @@ export function RoomBody() {
   useEffect(() => {
     if (webgl) return;
     ui.setState({ roomState: 'no-webgl' });
-    Object.assign(window, { __ready: true });
+    expose({ __ready: true });
   }, [webgl, ui]);
   if (!webgl)
     return (

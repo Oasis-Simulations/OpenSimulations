@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useFeed, useStudio } from '../app/studio';
 import type { FeedState } from '../feed/store';
 import { EXAMPLE_S, exampleFeed, feedText } from '../feed/example';
-import { ADDRESS } from '../feed/parse';
+import { ADDRESS, LIMITS_S } from '../feed/parse';
 import { Waiting } from '../inspector/Battery';
 import { ageText } from '../plant/words';
 import { Button, Choice } from '../ui/Button';
@@ -176,12 +176,20 @@ export function FeedPanel() {
         {config.kind === 'poll' && (
           <label className="small-field">
             Read every
-            <input type="number" min={1} max={3600} value={config.everyS} disabled={on} onChange={(e) => feed.configure({ everyS: Math.max(1, Number(e.target.value) || 1) })} />s
+            <input
+              type="number"
+              min={LIMITS_S.everyS[0]}
+              max={LIMITS_S.everyS[1]}
+              value={config.everyS}
+              disabled={on}
+              onChange={(e) => feed.configure({ everyS: Number(e.target.value) })}
+            />
+            s
           </label>
         )}
         <label className="small-field">
           Too old after
-          <input type="number" min={1} max={86400} value={config.staleS} onChange={(e) => feed.configure({ staleS: Math.max(1, Number(e.target.value) || 1) })} />s
+          <input type="number" min={LIMITS_S.staleS[0]} max={LIMITS_S.staleS[1]} value={config.staleS} onChange={(e) => feed.configure({ staleS: Number(e.target.value) })} />s
         </label>
         <label className="small-field">
           <input type="checkbox" checked={config.mode === 'merge'} onChange={(e) => feed.configure({ mode: e.target.checked ? 'merge' : 'replace' })} />

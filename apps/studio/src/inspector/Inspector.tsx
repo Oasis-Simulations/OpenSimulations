@@ -10,7 +10,7 @@ import { ageText, BACKFED, list, markOf, nameOf, PORT_WORDS, POSITION_WORDS, tag
 import { Button, IconButton } from '../ui/Button';
 import { AlertMark, PositionMark, ToneMark } from '../ui/Marks';
 import { positionText } from './commands';
-import { Controls, operable } from './Controls';
+import { Controls } from './Controls';
 import { groupWord, lineupReason } from './lineup';
 import { Ends, ItemLink, neighbours } from './Links';
 import { currentText } from './load';
@@ -135,10 +135,16 @@ function ReadingNote({ ids }: { ids: readonly string[] }) {
       </p>
       <Button kind="line" onClick={() => patchDocument(studio, (d) => settleReviewed(confirmReadings(d, new Set(ids))))}>
         It is right
-      </Button>{' '}
-      <Button kind="link" onClick={() => editDocument(studio, false)}>
-        Correct it
       </Button>
+      {/* a frame has no editor */}
+      {!studio.embed && (
+        <>
+          {' '}
+          <Button kind="link" onClick={() => editDocument(studio, false)}>
+            Correct it
+          </Button>
+        </>
+      )}
     </div>
   );
 }
@@ -154,7 +160,7 @@ function NodeInspector({ info }: { info: NodeInfo }) {
   const ends = neighbours(s.model, v.id);
   const asm = info.assembly ? s.model.assemblies.get(info.assembly) : undefined;
   return (
-    <div className="inspector" data-fixed={!operable(info.node) || undefined}>
+    <div className="inspector" data-fixed={v.operate === null || undefined}>
       <section className="ins-state">
         <Head tag={d.tag} note={ratings(d.ratings)} />
         <Word tone={markOf(v)}>
@@ -192,7 +198,7 @@ function NodeInspector({ info }: { info: NodeInfo }) {
         />
         <Ends title="Feeds" ends={ends.to} none={info.node.type === 'load' ? 'It is a load.' : 'Nothing in the one-line.'} />
       </section>
-      {operable(info.node) && (
+      {v.operate !== null && (
         <section className="ins-controls" aria-label="Controls">
           <Controls node={info.node} />
         </section>

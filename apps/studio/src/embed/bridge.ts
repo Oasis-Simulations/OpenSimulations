@@ -115,7 +115,7 @@ export function startBridge(studio: Studio, p: BridgeParams, listed: readonly st
     if (Object.keys(items).length) send({ type: 'stateChanged', items });
   };
   const unsubscribe = session.subscribe((s, before) => {
-    if (s.model !== before.model) {
+    if (s.plant !== before.plant) {
       shown = s;
       ready();
       // what was selected belonged to the one-line before

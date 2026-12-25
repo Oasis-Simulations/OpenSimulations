@@ -20,7 +20,8 @@ import '@fontsource/ibm-plex-mono/latin-500.css';
 // by name: a build that shakes the package index drops the style import in it
 import '@openline3d/sheet/sheet.css';
 import './styles/index.css';
-import type { Command, OneLine } from '@openline3d/core';
+import type { OneLine } from '@openline3d/core';
+import { commandsIn } from './app/commands';
 import { expose } from './app/probes';
 import { createStudio } from './app/studio';
 import { StudioApp } from './app/StudioApp';
@@ -39,10 +40,9 @@ const root = createRoot(document.getElementById('root')!);
 
 function rehearse(studio: ReturnType<typeof createStudio>): void {
   const st = studio.session.getState();
-  for (const c of (q.get('do') ?? '').split(';').filter(Boolean)) {
-    const [cmd, id, value] = c.split(':') as [string, string, string?];
-    const arg = cmd === 'utility.set' ? { on: value !== 'false' } : cmd === 'load.set' ? { kw: Number(value) } : value === undefined ? {} : { to: value };
-    st.apply({ cmd, id, ...arg } as Command);
+  for (const c of commandsIn(q.get('do'))) {
+    if (c.ok) st.apply(c.command);
+    else console.error(c.error);
   }
   const t = Number(q.get('t'));
   if (t > 0) st.advance(Math.min(t, 3600));
@@ -69,7 +69,7 @@ async function embed(): Promise<void> {
     );
     return;
   }
-  const studio = createStudio(doc, true, { ...equipment, tab: params.procedure ? 'procedure' : 'item' });
+  const studio = createStudio(doc, true, { ...equipment, tab: params.procedure || !params.controls.has('item') ? 'procedure' : 'item' });
   rehearse(studio);
   const pages = await listed;
   root.render(

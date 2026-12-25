@@ -1,6 +1,6 @@
 /** Read a file into a draft. The draft replaces the open document only when the person says so. */
 import type { OneLine } from '@openline3d/core';
-import { afterReview, originalOf, uncheckedOf, uncheckedText } from '../doc/remarks';
+import { afterReview, originalOf, substancesOf, uncheckedOf, uncheckedText } from '../doc/remarks';
 import type { ImportOptions } from '@openline3d/import';
 import { openDocument } from '../app/actions';
 import type { Studio } from '../app/studio';
@@ -20,22 +20,30 @@ export async function startImport(s: Studio, options: Pick<ImportOptions, 'page'
   running?.abort();
   const mine = new AbortController();
   running = mine;
+  // another file, another document or Cancel took its place: this reader has nobody to report to
+  const stop = s.ui.subscribe(({ importing }) => importing?.file !== file && mine.abort());
+  const current = () => running === mine && !mine.signal.aborted;
   patch(s, { phase: 'reading', result: null, progress: 0, text: 'Reading the file', requestedPage: options.page, page: options.page ?? 1 });
   try {
     const { importFile } = await import('@openline3d/import');
     // the reader may take the buffer away to a worker, and "another page" needs it again
     const result = await importFile(
       { name: file.name, data: file.data.slice(0) },
-      { ...options, signal: mine.signal, onProgress: (progress, text) => running === mine && patch(s, { progress, text }) },
+      { ...options, signal: mine.signal, onProgress: (progress, text) => current() && patch(s, { progress, text }) },
     );
-    if (running !== mine) return;
-    patch(s, { phase: 'review', progress: 1, result, draft: result.doc, pages: result.pages ?? null, page: result.page ?? 1 });
+    if (!current()) {
+      if (result.underlay?.url.startsWith('blob:')) URL.revokeObjectURL(result.underlay.url);
+      return;
+    }
+    patch(s, { phase: 'review', progress: 1, result, draft: result.doc, followed: undefined, pages: result.pages ?? null, page: result.page ?? 1 });
   } catch (e) {
-    if (running !== mine || mine.signal.aborted) return;
+    if (!current()) return;
     const code = e instanceof Error && 'code' in e ? e.code : null;
     // a scan inside a PDF, or a key that was refused: the same question again, with the reason
     if ((code === 'scan' && !options.apiKey) || code === 'key') return patch(s, { phase: 'key', text: (e as Error).message });
     patch(s, { phase: 'error', text: e instanceof Error && e.message ? e.message : 'The reader stopped and gave no reason. Try the file again, or draw the one-line by hand.' });
+  } finally {
+    stop();
   }
 }
 
@@ -45,8 +53,10 @@ export function cancelImport(s: Studio): void {
   s.ui.setState({ importing: null });
 }
 
-export function setDraft(s: Studio, draft: OneLine): void {
-  patch(s, { draft });
+/** `turned`: connections that the program turned after a correction, and that nobody has looked at yet. */
+export function setDraft(s: Studio, draft: OneLine, turned: readonly string[] = []): void {
+  const { followed } = s.ui.getState().importing ?? {};
+  patch(s, { draft, followed: turned.length ? new Map([...(followed ?? []), ...substancesOf(draft, turned)]) : followed });
 }
 
 const PLACE_TEXT: Readonly<Record<Tight['how'], string>> = {
@@ -69,7 +79,7 @@ export function acceptDraft(s: Studio): void {
   // a changed sample is the person's own drawing, and the scenarios of the sample may not fit it any more
   const checked: OneLine =
     job.purpose === 'import' || kind === 'import'
-      ? afterReview(read, job.draft)
+      ? afterReview(read, job.draft, job.followed)
       : kind === 'sample'
         ? { ...job.draft, origin: { ...job.draft.origin, kind: 'manual' } }
         : job.draft;

@@ -1,5 +1,5 @@
 /** Where a procedure starts. Most are written for the plant as it is drawn, and somebody may have opened a breaker a minute ago. */
-import { type Model, type PlantState, type Procedure } from '@openline3d/core';
+import type { Model, Procedure } from '@openline3d/core';
 import { createSession, expectation, type SessionState } from '@openline3d/session';
 import { GEN_WORDS, POSITION_WORDS, tagOf, UPS_WORDS } from '../plant/words';
 import { expectsOf, kindOf } from './check';
@@ -10,7 +10,6 @@ function normal(model: Model): SessionState {
   if (!s) drawn.set(model, (s = createSession(model.doc).getState()));
   return s;
 }
-const asDrawn = (model: Model): PlantState => normal(model).plant.state;
 
 const small = (text: string) => text[0]!.toLowerCase() + text.slice(1);
 
@@ -19,7 +18,7 @@ const small = (text: string) => text[0]!.toLowerCase() + text.slice(1);
  * out: nothing on this page can put it back.
  */
 export function strays({ model, plant, views }: Pick<SessionState, 'model' | 'plant' | 'views'>): string[] {
-  const was = asDrawn(model);
+  const was = normal(model).plant.state;
   const now = plant.state;
   const out: string[] = [];
   const differ = <T>(a: Record<string, T>, b: Record<string, T>, key: (x: T) => unknown, say: (x: T) => string) => {

@@ -1,14 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { buildModel, parseOneLine, type OneLine } from '@openline3d/core';
 import { layoutSheet, withPositions } from '@openline3d/layout';
 import { describe, expect, it } from 'vitest';
+import { sampleById } from '../doc/samples';
 import { namesOn, tighten } from './tighten';
 
-const sample = (name: string): OneLine => {
-  const r = parseOneLine(JSON.parse(readFileSync(new URL(`../../../../samples/${name}.json`, import.meta.url), 'utf8')));
-  if (!r.ok) throw new Error('bad sample');
-  return r.doc;
-};
 /** The sheet as a large page has it: the same arrangement with wide empty strips in it, and one pair that stands close. */
 function onPaper(doc: OneLine): OneLine {
   const placed = withPositions(doc, layoutSheet(buildModel(doc)));
@@ -25,7 +20,7 @@ function onPaper(doc: OneLine): OneLine {
 }
 
 describe.each(['commercial-service', 'industrial-mv', 'server-room'])('the page of %s', (name) => {
-  const doc = sample(name);
+  const doc = sampleById(name)!;
   const page = onPaper(doc);
   const { doc: tight, how, legible } = tighten(page);
   it('gets names that can be read on the first view, nearly as in the sample', () => {
@@ -52,7 +47,7 @@ describe.each(['commercial-service', 'industrial-mv', 'server-room'])('the page 
 });
 
 it('leaves a drawing alone that can be read, and one without places', () => {
-  const doc = sample('commercial-service');
+  const doc = sampleById('commercial-service')!;
   expect(tighten(doc)).toEqual({ doc, how: 'same', legible: true });
   const drawn = withPositions(doc, layoutSheet(buildModel(doc)));
   expect(tighten(drawn).how).toBe('same');

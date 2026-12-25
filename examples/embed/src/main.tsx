@@ -13,23 +13,30 @@
  */
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { parseOneLine, type Command, type V3 } from '@openline3d/core';
+import { parseOneLine, type V3 } from '@openline3d/core';
 import { openPack } from '@openline3d/equipment';
 import { compileRoom } from '@openline3d/layout';
 import { createRegistry } from '@openline3d/scene-kit';
 import { createSession, SessionProvider, startClock } from '@openline3d/session';
 import { RoomView, type CameraMode, type Quality, type RoomViewHandle } from '@openline3d/viewer';
+import { commandsIn } from '../../../apps/studio/src/app/commands';
 import { blockBuilding } from './building';
 
 const files = import.meta.glob<{ default: unknown }>('../../../samples/*.json', { eager: true });
 const q = new URLSearchParams(location.search);
 const want = q.get('sample') ?? 'data-hall-2n';
 const point = (k: string) => q.get(k)?.split(',').map(Number) as V3 | undefined;
-const file = Object.entries(files).find(([k]) => k.endsWith(`/${want}.json`)) ?? Object.entries(files)[0]!;
-const parsed = parseOneLine(file[1].default);
+const file = Object.entries(files).find(([k]) => k.endsWith(`/${want}.json`))?.[1];
+const parsed = parseOneLine(file?.default);
+if (!parsed.ok) console.error(`The sample ${want} ${file ? 'is not a valid one-line' : 'does not exist'}.`);
 
 function App() {
-  if (!parsed.ok) return <p style={{ padding: 40 }}>The sample {want} is not a valid one-line.</p>;
+  if (!parsed.ok)
+    return (
+      <p style={{ padding: 40 }}>
+        The sample {want} {file ? 'is not a valid one-line' : 'does not exist'}.
+      </p>
+    );
   return <Plant doc={parsed.doc} />;
 }
 
@@ -52,11 +59,9 @@ function Plant({ doc }: { doc: Extract<typeof parsed, { ok: true }>['doc'] }) {
     // strict mode runs an effect twice; the commands belong to the page, not to the effect
     const first = !told.current;
     told.current = true;
-    for (const c of ((first && q.get('do')) || '').split(';').filter(Boolean)) {
-      const [cmd, id, value] = c.split(':') as [string, string, string?];
-      const arg = cmd === 'utility.set' ? { on: value !== 'false' } : cmd === 'load.set' ? { kw: Number(value) } : value === undefined ? {} : { to: value };
-      const r = st.apply({ cmd, id, ...arg } as Command);
-      if (!r.ok) console.error(`${c}: ${r.reason}`);
+    for (const c of commandsIn(first ? q.get('do') : null)) {
+      const r = c.ok ? st.apply(c.command) : null;
+      if (!r?.ok) console.error(c.ok ? `${c.text}: ${r!.reason}` : c.error);
     }
     if (first && q.get('t')) st.advance(Number(q.get('t')));
     if (first && q.get('feed')) st.feed(JSON.parse(q.get('feed')!));

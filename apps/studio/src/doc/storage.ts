@@ -46,28 +46,38 @@ function readShelf(): Shelf {
     const x = JSON.parse(localStorage.getItem(LIST) ?? 'null') as { open?: unknown; list?: unknown } | null;
     const list = Array.isArray(x?.list) ? x.list.filter(isEntry) : [];
     const shelf: Shelf = { open: typeof x?.open === 'string' ? x.open : null, list };
-    return x ? shelf : takeOver(shelf);
+    return localStorage.getItem(OLD) === null ? shelf : takeOver(shelf);
   } catch {
     return { open: null, list: [] };
   }
 }
 const writeShelf = (s: Shelf) => localStorage.setItem(LIST, JSON.stringify(s));
 
-/** A document from before there was a list becomes its first entry. */
+/** A document from before there was a list becomes an entry of it. When that does not fit it stays where it is, for the next time. */
 function takeOver(shelf: Shelf): Shelf {
-  const raw = localStorage.getItem(OLD);
-  if (!raw) return shelf;
-  const x = JSON.parse(raw) as { doc?: unknown; savedAt?: unknown };
-  const r = parseOneLine(x.doc);
+  const raw = localStorage.getItem(OLD)!;
+  let x: { doc?: unknown; savedAt?: unknown } | null;
+  try {
+    x = JSON.parse(raw) as typeof x;
+  } catch {
+    return shelf;
+  }
+  const r = parseOneLine(x?.doc);
   if (!r.ok) return shelf;
   const text = JSON.stringify(r.doc);
   const key = newKey();
-  const next: Shelf = { open: key, list: [entryOf(key, r.doc, text, typeof x.savedAt === 'string' ? x.savedAt : new Date().toISOString())] };
+  const next: Shelf = { open: shelf.open ?? key, list: [...shelf.list, entryOf(key, r.doc, text, typeof x?.savedAt === 'string' ? x.savedAt : new Date().toISOString())] };
   // the old one goes first: two copies of a large document may not fit
   localStorage.removeItem(OLD);
-  localStorage.setItem(DOC + key, text);
-  writeShelf(next);
-  return next;
+  try {
+    localStorage.setItem(DOC + key, text);
+    writeShelf(next);
+    return next;
+  } catch {
+    localStorage.removeItem(DOC + key);
+    localStorage.setItem(OLD, raw);
+    return shelf;
+  }
 }
 
 const newKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -100,9 +110,10 @@ export type Saved = { state: 'saved'; key: string } | { state: 'skipped' } | { s
 
 /**
  * Keep a document. With `key` it takes the place of that one. An unchanged sample is not kept, since
- * every copy of the page has it. The same document opened twice stays one entry.
+ * every copy of the page has it. The same document opened twice stays one entry. `opens`: it is also
+ * the one that comes back after a reload.
  */
-export function save(doc: OneLine, key: string | null): Saved {
+export function save(doc: OneLine, key: string | null, opens = true): Saved {
   try {
     const shelf = readShelf();
     const sample = key ? undefined : sampleLike(doc);
@@ -116,7 +127,7 @@ export function save(doc: OneLine, key: string | null): Saved {
     const used = others.reduce((sum, e) => sum + e.size, 0);
     if (used + text.length > ROOM) return { state: 'full', used, size: text.length };
     localStorage.setItem(DOC + mine, text);
-    writeShelf({ open: mine, list: [...others, entryOf(mine, doc, text, new Date().toISOString())] });
+    writeShelf({ open: opens ? mine : shelf.open, list: [...others, entryOf(mine, doc, text, new Date().toISOString())] });
     return { state: 'saved', key: mine };
   } catch {
     return { state: 'failed' };

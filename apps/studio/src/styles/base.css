@@ -100,9 +100,6 @@ kbd {
   flex: none;
   vertical-align: -1px;
 }
-.mark-space {
-  width: 10px;
-}
 .fatal {
   max-width: 460px;
   margin: 15vh auto 0;

@@ -25,8 +25,7 @@ export function SafetyText() {
   return (
     <div className="prose">
       <p>
-        Explore power paths, estimate loads and rehearse device changes in a simulation.{' '}
-        <b>The model cannot measure voltage or determine whether real work can proceed.</b>
+        Explore power paths, estimate loads and rehearse device changes in a simulation. <b>The model cannot measure voltage or determine whether real work can proceed.</b>
       </p>
       <h3>The states</h3>
       <table>
@@ -49,9 +48,7 @@ export function SafetyText() {
           ))}
         </tbody>
       </table>
-      <p>
-        The drawing uses red for live and green for de-energized in the model. Words and symbols distinguish the states alongside the colours.
-      </p>
+      <p>The drawing uses red for live and green for de-energized in the model. Words and symbols distinguish the states alongside the colours.</p>
       <h3>What the model cannot know</h3>
       <ul>
         <li>That the drawing is old, or that a line of it was read wrong.</li>
@@ -84,7 +81,10 @@ export function SafetyText() {
         <li>
           A transfer switch in manual, the breaker of a generator that is drawn closed, a static switch between two good sources and some tie schemes need a reading or a command.
         </li>
-        <li>A supply that the live feed calls de-energized while the model finds it live stays unknown until the two agree, and so does what hangs on it.</li>
+        <li>
+          What hangs on a supply that the live feed calls de-energized while the model finds it live is unknown until the two agree. The supply itself is shown live, with a
+          warning.
+        </li>
         <li>A load without a power in the one-line: nobody knows how long a battery or a tank behind it lasts, nor the power of what feeds it.</li>
       </ul>
       <p>
@@ -104,9 +104,7 @@ export function SafetyText() {
         <li>Arc flash values, when provided, come from a named study in the document. The simulation does not calculate them.</li>
         <li>A missing reading remains blank or appears as a dash.</li>
       </ul>
-      <p>
-        A procedure follows steps supplied in the document. “Matches the model” compares a step with the simulated state only.
-      </p>
+      <p>A procedure follows steps supplied in the document. “Matches the model” compares a step with the simulated state only.</p>
     </div>
   );
 }

@@ -23,8 +23,9 @@ export function Meter({ pct, name, limit }: { pct: number; name: string; limit?:
       role="meter"
       aria-label={name}
       aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(pct)}
+      aria-valuemax={top}
+      aria-valuenow={Math.min(top, Math.round(pct))}
+      aria-valuetext={`${Math.round(pct)}%`}
       data-limit={limit || undefined}
       data-over={(limit && pct > 100.5) || undefined}
     >

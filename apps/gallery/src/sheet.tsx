@@ -15,10 +15,12 @@
  */
 import { StrictMode, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { buildModel, parseOneLine, type Command, type ExternalStates, type OneLine } from '@openline3d/core';
+import { buildModel, type ExternalStates, type OneLine } from '@openline3d/core';
 import { layoutSheet, withPositions } from '@openline3d/layout';
 import { createSession, SessionProvider, startClock } from '@openline3d/session';
 import { SheetEditor, SheetView } from '@openline3d/sheet';
+import { commandsIn } from '../../studio/src/app/commands';
+import { sampleNamed } from './samples';
 
 // the studio ships the drawing font; use it here when it is installed
 const fonts = import.meta.glob<string>('../../studio/node_modules/@fontsource/ibm-plex-sans-condensed/files/ibm-plex-sans-condensed-latin-{400,600}-normal.woff2', {
@@ -29,14 +31,9 @@ const fonts = import.meta.glob<string>('../../studio/node_modules/@fontsource/ib
 const faces = Object.entries(fonts).map(([k, url]) => new FontFace('IBM Plex Sans Condensed', `url(${url})`, { weight: k.includes('-600-') ? '600' : '400' }));
 for (const f of faces) document.fonts.add(f);
 
-const files = import.meta.glob<{ default: unknown }>('../../../samples/*.json', { eager: true });
-const samples = new Map<string, OneLine>();
-for (const f of Object.values(files)) {
-  const r = parseOneLine(f.default);
-  if (r.ok) samples.set(r.doc.id, r.doc);
-}
 const q = new URLSearchParams(location.search);
-const doc = repeat(samples.get(q.get('sample') ?? 'data-hall-2n')!, Number(q.get('times') ?? 1));
+const from = q.get('sample') ?? 'data-hall-2n';
+const sample = sampleNamed(from);
 
 function repeat(d: OneLine, times: number): OneLine {
   if (times < 2) return d;
@@ -52,14 +49,12 @@ function repeat(d: OneLine, times: number): OneLine {
   };
 }
 
-function run() {
+function run(doc: OneLine) {
   const session = createSession(doc);
   const st = session.getState();
-  for (const c of (q.get('do') ?? '').split(';').filter(Boolean)) {
-    const [cmd, id, value] = c.split(':') as [string, string, string?];
-    const arg = cmd === 'utility.set' ? { on: value !== 'false' } : cmd === 'load.set' ? { kw: Number(value) } : value === undefined ? {} : { to: value };
-    const r = st.apply({ cmd, id, ...arg } as Command);
-    if (!r.ok) console.error(`${c}: ${r.reason}`);
+  for (const c of commandsIn(q.get('do'))) {
+    const r = c.ok ? st.apply(c.command) : null;
+    if (!r?.ok) console.error(c.ok ? `${c.text}: ${r!.reason}` : c.error);
   }
   if (q.get('t')) st.advance(Number(q.get('t')));
   if (q.get('feed')) {
@@ -77,7 +72,7 @@ function run() {
 }
 
 /** What an importer hands over: positions in points of a page, a picture of that page, and doubts. */
-function imported(): { doc: OneLine; underlay: { url: string; w: number; h: number } } {
+function imported(doc: OneLine): { doc: OneLine; underlay: { url: string; w: number; h: number } } {
   const model = buildModel(doc);
   const s = layoutSheet(model);
   const k = 0.6;
@@ -104,50 +99,65 @@ function imported(): { doc: OneLine; underlay: { url: string; w: number; h: numb
   };
 }
 
-function Ready() {
+/** The same path a person takes: the wheel over the item, and then the sheet slides until the item is in the middle. */
+function aim() {
+  const [zoom, at] = [Number(q.get('zoom') ?? 1), q.get('at')];
+  const host = document.querySelector<HTMLElement>('.ols')!;
+  const el = at ? host.querySelector(`[data-id=${JSON.stringify(at)}]`) : host;
+  if (!el) return console.error(`${at}: there is no such item on the sheet`);
+  const middle = (x: Element) => {
+    const r = x.getBoundingClientRect();
+    return [r.x + r.width / 2, r.y + r.height / 2] as const;
+  };
+  const wheel = (init: WheelEventInit) => {
+    const [clientX, clientY] = middle(el);
+    host.dispatchEvent(new WheelEvent('wheel', { clientX, clientY, cancelable: true, ...init }));
+  };
+  if (zoom !== 1) wheel({ deltaY: -Math.log(zoom) / 0.01, ctrlKey: true });
+  if (!at) return;
+  const [[x, y], [cx, cy]] = [middle(el), middle(host)];
+  // two fingers move sideways as well, and a wheel does not: without that the sheet would zoom
+  wheel({ deltaX: x - cx || 1e-6, deltaY: y - cy });
+}
+
+function Ready({ before }: { before?: () => void }) {
   useEffect(() => {
     let id = 0;
+    let here = true;
     void Promise.all(faces.map((f) => f.load().catch(() => null))).then(() => {
       let n = 0;
+      if (!here) return;
       id = requestAnimationFrame(function tick() {
-        if (++n < 4) id = requestAnimationFrame(tick);
+        // the sheet has its size by now, and what moves it is drawn before the picture is taken
+        if (++n === 2) before?.();
+        if (n < 6) id = requestAnimationFrame(tick);
         else Object.assign(window, { __ready: true });
       });
     });
-    return () => cancelAnimationFrame(id);
-  }, []);
+    return () => {
+      here = false;
+      cancelAnimationFrame(id);
+    };
+  }, [before]);
   return null;
 }
 
-function Live() {
-  const session = useMemo(run, []);
+function Live({ doc }: { doc: OneLine }) {
+  const session = useMemo(() => run(doc), [doc]);
   useEffect(() => {
     Object.assign(window, { __session: session });
     if (q.get('hold') !== '1') return startClock(session);
   }, [session]);
-  const zoom = Number(q.get('zoom') ?? 1);
-  useEffect(() => {
-    if (zoom === 1 && !q.get('at')) return;
-    // the same path a person takes: the wheel over the item
-    const id = setTimeout(() => {
-      const host = document.querySelector<HTMLElement>('.ols')!;
-      const el = q.get('at') ? host.querySelector(`[data-id="${q.get('at')}"]`) : host;
-      const r = el!.getBoundingClientRect();
-      const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
-      host.dispatchEvent(new WheelEvent('wheel', { deltaY: -Math.log(zoom) / 0.01, ctrlKey: true, clientX: x, clientY: y, cancelable: true }));
-    }, 60);
-    return () => clearTimeout(id);
-  }, [zoom]);
   return (
     <SessionProvider session={session}>
       <SheetView operate={q.get('operate') === '1'} controls={q.get('hud') !== '0'} motion={q.get('hold') !== '1'} style={{ height: '100%' }} />
-      <Ready />
+      <Ready before={aim} />
     </SessionProvider>
   );
 }
 
-function Edit() {
-  const start = useMemo(imported, []);
+function Edit({ doc }: { doc: OneLine }) {
+  const start = useMemo(() => imported(doc), [doc]);
   const [d, setD] = useState(start.doc);
   return (
     <>
@@ -164,4 +174,14 @@ function Edit() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode>{q.get('edit') === '1' ? <Edit /> : <Live />}</StrictMode>);
+function App() {
+  const doc = useMemo(() => sample && repeat(sample, Number(q.get('times') ?? 1)), []);
+  if (!doc) return <p style={{ padding: 60 }}>There is no sample called {from}.</p>;
+  return q.get('edit') === '1' ? <Edit doc={doc} /> : <Live doc={doc} />;
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);

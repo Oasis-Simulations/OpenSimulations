@@ -1,8 +1,8 @@
 /** The live feed of this page: what came in, when, and whether it is still worth believing. */
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import { applyAge, fitToModel, parseFeed, readingTime, takeReadings, type FeedReport, type Reading, type Session } from '@openline3d/session';
+import { applyAge, fitToModel, parseFeed, takeReadings, type FeedReport, type Reading, type Session } from '@openline3d/session';
 import { openLink, type LinkState } from './connect';
-import { checkFeedUrl, type FeedKind } from './parse';
+import { checkFeedUrl, LIMITS_S, type FeedKind } from './parse';
 
 export interface FeedConfig {
   kind: FeedKind;
@@ -19,11 +19,8 @@ export interface FeedState {
   link: LinkState | 'idle' | 'pasted' | 'embed';
   detail: string | null;
   error: string | null;
-  messages: number;
   /** ms, when the last good message came in */
   last: number | null;
-  /** ms, the oldest reading in use */
-  oldest: number | null;
   items: number;
   /** ids in the last message that the one-line does not have */
   unknownIds: string[];
@@ -45,10 +42,9 @@ export interface Feed {
   dispose(): void;
 }
 
-const IDLE = { link: 'idle', detail: null, error: null, messages: 0, last: null, oldest: null, items: 0, unknownIds: [], ignored: [], stale: 0, left: 0 } as const satisfies Omit<
-  FeedState,
-  'config'
->;
+const IDLE = { link: 'idle', detail: null, error: null, last: null, items: 0, unknownIds: [], ignored: [], stale: 0, left: 0 } as const satisfies Omit<FeedState, 'config'>;
+/** Whole seconds or parts of them, inside what the fields allow. */
+const within = (s: number, [min, max]: readonly [number, number]) => Math.min(max, Math.max(min, s || min));
 
 export function createFeed(session: Session, now: () => number = Date.now): Feed {
   const store = createStore<FeedState>()(() => ({ config: { kind: 'websocket', url: '', everyS: 5, staleS: 30, mode: 'replace' }, ...IDLE }));
@@ -71,7 +67,7 @@ export function createFeed(session: Session, now: () => number = Date.now): Feed
   const timer = setInterval(() => publish(), 1000);
   // another document: readings for the old one mean nothing any more
   const unsubscribe = session.subscribe((s, p) => {
-    if (s.model !== p.model) {
+    if (s.plant !== p.plant) {
       shown = '';
       stop();
     }
@@ -89,18 +85,15 @@ export function createFeed(session: Session, now: () => number = Date.now): Feed
     // Somebody who pastes or posts an empty message ends the feed. From a connection it may be a
     // fault at the other end, so there the readings only age.
     if (via && mode === 'replace' && !r.count) readings.clear();
-    const times = [...readings.values()].map((x) => Math.min(readingTime(x, 'position'), readingTime(x, 'state')));
-    store.setState((s) => ({
+    store.setState({
       error: null,
-      messages: s.messages + 1,
       last: received,
-      oldest: times.length ? Math.min(...times) : null,
       items: [...readings.values()].filter((x) => !x.left).length,
       left: [...readings.values()].filter((x) => x.left).length,
       unknownIds,
       ignored,
       ...(via ? { link: via, detail: null } : {}),
-    }));
+    });
     if (readings.size) publish(true);
     else if (shown) {
       shown = '';
@@ -124,7 +117,8 @@ export function createFeed(session: Session, now: () => number = Date.now): Feed
     take,
     stop,
     configure: (patch) => {
-      store.setState((s) => ({ config: { ...s.config, ...patch }, error: null }));
+      const config = { ...store.getState().config, ...patch };
+      store.setState({ config: { ...config, everyS: within(config.everyS, LIMITS_S.everyS), staleS: within(config.staleS, LIMITS_S.staleS) }, error: null });
       publish();
     },
     connect: () => {

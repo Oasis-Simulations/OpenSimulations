@@ -74,8 +74,8 @@ export function useDockHeight(tabbed: boolean, noted: boolean): number {
   return chosen ?? STANDARD + (tabbed ? 24 : 0) + (noted ? 24 : 0);
 }
 
-/** Below the panes, so that nothing here ever covers what is being looked at. With `tabbed` the item is one of the tabs. */
-export function Dock({ tabbed, tabs: allowed }: { tabbed: boolean; tabs?: readonly Tab[] }) {
+/** Below the panes, so that nothing here ever covers what is being looked at. With `tabbed` the item is one of the tabs; without `item` it is not shown. */
+export function Dock({ tabbed, tabs: allowed, item: withItem = true }: { tabbed: boolean; tabs?: readonly Tab[]; item?: boolean }) {
   const { ui } = useStudio();
   const chosen = useUi((s) => s.tab);
   const open = useUi((s) => s.dock);
@@ -85,14 +85,16 @@ export function Dock({ tabbed, tabs: allowed }: { tabbed: boolean; tabs?: readon
   const { critical, warning } = useTally();
   const has = (t: Tab) => !allowed || allowed.includes(t);
   const tabs: { id: Tab; text: string; count?: number }[] = [
-    ...(tabbed ? [{ id: 'item' as const, text: item }] : []),
+    ...(tabbed && withItem ? [{ id: 'item' as const, text: item }] : []),
     { id: 'problems' as const, text: 'Problems', count: critical + warning },
     { id: 'events' as const, text: 'Events' },
     { id: 'procedure' as const, text: 'Procedure' },
     { id: 'feed' as const, text: 'Live feed' },
     ...(building ? [{ id: 'building' as const, text: 'Building' }] : []),
   ].filter((t) => t.id === 'item' || has(t.id));
-  const tab = tabs.some((t) => t.id === chosen) ? chosen : (tabs[0]?.id ?? 'item');
+  // a click in the room asks for the item: without one, the steps stay
+  const rest = !withItem && has('procedure') ? 'procedure' : (tabs[0]?.id ?? 'item');
+  const tab = tabs.some((t) => t.id === chosen) ? chosen : rest;
   const side = tabs.length > 0;
   const step = useSession((s) => (s.procedure ? `${s.procedure.procedure.id} ${s.procedure.index}` : ''));
   const asked = useUi((s) => s.asked);
@@ -110,8 +112,8 @@ export function Dock({ tabbed, tabs: allowed }: { tabbed: boolean; tabs?: readon
     />
   );
   return (
-    <aside className="dock" data-open={open} data-side={side} data-tabbed={tabbed} aria-label="Selected item, problems, events and procedures">
-      {!tabbed && (
+    <aside className="dock" data-open={open} data-side={side} data-tabbed={tabbed || !withItem} aria-label="Selected item, problems, events and procedures">
+      {!tabbed && withItem && (
         <section className="dock-item" aria-label="Selected item">
           {open ? (
             <div className="dock-body" ref={itemBody}>

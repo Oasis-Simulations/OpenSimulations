@@ -26,16 +26,22 @@ export function settleReviewed(doc: OneLine): OneLine {
 
 /** Everything about an item that a reader can get wrong. Where it stands on the sheet is not part of it. */
 const substance = (x: object) => JSON.stringify({ ...x, pos: undefined, bar: undefined, source: undefined, confidence: undefined });
+/** What the named connections say now, to know later whether a person changed them after that. */
+export const substancesOf = (doc: OneLine, ids: readonly string[]) => new Map(doc.edges.filter((e) => ids.includes(e.id)).map((e) => [e.id, substance(e)]));
 
 /**
  * The document after a check. An uncertain item that the person changed counts as corrected.
+ * What only followed from a correction (`followed`, from `substancesOf`) was not looked at, so its question stays open.
  * `reviewed` is true only when the reader asked something and every question has an answer.
  */
-export function afterReview(read: OneLine, draft: OneLine): OneLine {
+export function afterReview(read: OneLine, draft: OneLine, followed: ReadonlyMap<string, string> = new Map()): OneLine {
   const asked = uncheckedOf(read);
   const was = new Map<string, string>([...read.nodes, ...read.edges].map((x) => [x.id, substance(x)]));
   const corrected = new Set<string>();
-  for (const x of [...draft.nodes, ...draft.edges]) if (was.has(x.id) && was.get(x.id) !== substance(x)) corrected.add(x.id);
+  for (const x of [...draft.nodes, ...draft.edges]) {
+    const now = substance(x);
+    if (was.has(x.id) && was.get(x.id) !== now && followed.get(x.id) !== now) corrected.add(x.id);
+  }
   const doc = confirmReadings(draft, corrected);
   const settled = uncheckedOf(doc).length === 0 && (asked.length > 0 || draft.origin?.reviewed === true);
   return { ...doc, origin: { kind: 'import', ...draft.origin, reviewed: settled } };

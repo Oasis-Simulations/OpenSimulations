@@ -3,17 +3,19 @@
  * `openline3d: 1`. Copy the types if you use TypeScript.
  */
 import { z } from 'zod';
-import type { ExternalStates, OneLine } from '@openline3d/core';
+import type { ExternalPatch, OneLine } from '@openline3d/core';
 import type { GroupView, NodeView, SessionState } from '@openline3d/session';
 
 export const PROTOCOL = 1;
 /** a document sent by message; larger ones belong behind `src` */
 const MAX_DOC_CHARS = 10_000_000;
 
+/** States by the id of an item. `null` takes back one field, or everything that was said of an item. */
+export type FeedStates = Record<string, Omit<ExternalPatch, 'stale' | 'times'> | null>;
 /** What the page may send. */
 export type InMessage =
   | { openline3d: 1; type: 'load'; doc: OneLine }
-  | { openline3d: 1; type: 'feed'; states: ExternalStates; merge?: boolean }
+  | { openline3d: 1; type: 'feed'; states: FeedStates; merge?: boolean }
   | { openline3d: 1; type: 'select'; id: string | null }
   | { openline3d: 1; type: 'startProcedure'; id: string };
 
@@ -70,7 +72,15 @@ export function readMessage(data: unknown): ReadResult {
     const field = String(i.path[0] ?? 'type');
     return { kind: 'bad', error: `${field}: ${TAKES[field] ?? i.message}.` };
   }
-  if (r.data.type === 'load' && JSON.stringify(r.data.doc ?? null).length > MAX_DOC_CHARS) return { kind: 'bad', error: 'doc: larger than 10 MB. Use the src parameter.' };
+  if (r.data.type === 'load') {
+    let size: number;
+    try {
+      size = JSON.stringify(r.data.doc ?? null).length;
+    } catch {
+      return { kind: 'bad', error: 'doc: must hold only what JSON can hold.' };
+    }
+    if (size > MAX_DOC_CHARS) return { kind: 'bad', error: 'doc: larger than 10 MB. Use the src parameter.' };
+  }
   return { kind: 'message', message: r.data };
 }
 

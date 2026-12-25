@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { kw, type Command, type NodeType, type OneLineNode } from '@openline3d/core';
+import { kw, type Command, type OneLineNode } from '@openline3d/core';
 import { useSession } from '@openline3d/session';
 import { useStudio } from '../app/studio';
 import { Button } from '../ui/Button';
 import { PositionMark } from '../ui/Marks';
 import { operationOf } from './commands';
-import { powerGiven } from './load';
+import { levelOf, powerGiven } from './load';
 
 /** Why the plant refused the last command to this item, from whichever pane it came. */
 function Refusal({ id }: { id: string }) {
@@ -26,10 +26,9 @@ function LoadControls({ node, send }: { node: OneLineNode; send(c: Command): voi
   const [value, setValue] = useState(set);
   useEffect(() => setValue(set), [set]);
   const rated = node.rating?.kw ?? Math.max(set, 100);
-  const max = Math.round(rated * 1.5);
+  const { max, step } = levelOf(rated);
   // nobody said how much it takes: the 0 of the plant is no reading
   const text = powerGiven(model, id, value) ? kw(value) : 'not known';
-  const step = max > 200 ? 5 : max > 40 ? 1 : 0.5;
   // the plant logs every change, so it hears about the load when the slider is let go
   const commit = () => value !== set && send({ cmd: 'load.set', id, kw: value });
   return (
@@ -63,9 +62,6 @@ function LoadControls({ node, send }: { node: OneLineNode; send(c: Command): voi
     </>
   );
 }
-
-const OPERABLE: ReadonlySet<NodeType> = new Set(['breaker', 'switch', 'fuse', 'utility', 'generator', 'ats', 'sts', 'ups', 'load']);
-export const operable = (node: OneLineNode) => OPERABLE.has(node.type);
 
 /** The state in a word, then the commands that the plant has for it. Nothing for the kinds it cannot operate. */
 export function Controls({ node }: { node: OneLineNode }) {

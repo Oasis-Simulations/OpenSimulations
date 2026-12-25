@@ -35,6 +35,23 @@ describe('a connection to a live feed', () => {
     stop();
     expect(send).not.toHaveBeenCalled();
   });
+  it('says so when the browser refuses the address at once, and does not try again', () => {
+    const made = vi.fn();
+    vi.stubGlobal(
+      'WebSocket',
+      class {
+        constructor() {
+          made();
+          throw new SyntaxError('no');
+        }
+      },
+    );
+    const states: unknown[] = [];
+    openLink({ kind: 'websocket', url: 'wss://example.com/x', everyS: 5 }, { onText: () => {}, onState: (...x) => void states.push(x) });
+    vi.advanceTimersByTime(60_000);
+    expect(made).toHaveBeenCalledTimes(1);
+    expect(states.at(-1)).toEqual(['closed', expect.stringContaining('refused this address')]);
+  });
   it('reads with GET, without a body and without cookies', async () => {
     const get = vi.fn(async (_url: string, _init?: RequestInit) => new Response('{}'));
     vi.stubGlobal('fetch', get);

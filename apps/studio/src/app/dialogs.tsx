@@ -5,11 +5,12 @@ import { ownLabels } from '../doc/labels';
 import { SAMPLE_MODELS, SAMPLES } from '../doc/samples';
 import { dateText, readOwn, ROOM, sizeText, type OwnEntry } from '../doc/storage';
 import { CONFIG_FILE } from '../embed/host-config';
-import { CONTROLS, embedUrl, iframeCode, type EmbedControl, type Panes } from '../embed/params';
+import { CONTROLS, embedUrl, iframeCode, messagesCode, type EmbedControl, type Panes } from '../embed/params';
 import { parseOrigins } from '../embed/protocol';
 import { tagOf } from '../plant/words';
 import { ToneMark } from '../ui/Marks';
 import { Button, Choice } from '../ui/Button';
+import { CopyButton } from '../ui/CopyButton';
 import { Dialog } from '../ui/Dialog';
 import { Progress } from '../building/BuildingPanel';
 import { downloadJson, editDocument, forgetDocument, notice, openDocument, openOwn, renameOwn, select, takeFiles, takeSampleFile } from './actions';
@@ -86,7 +87,7 @@ function OpenDialog({ close }: { close(): void }) {
           </Button>
         </dd>
         <dt>Picture</dt>
-        <dd>You can send a picture to the Anthropic API using your own key and model ID. The page asks before sending it.</dd>
+        <dd>You can send a picture to the Anthropic API using your own key. The page asks before sending it.</dd>
         <dt>Your files</dt>
         <dd>Nothing is uploaded, except a picture that you choose to send. Your one-lines are kept in this browser until you remove them.</dd>
       </dl>
@@ -398,12 +399,6 @@ function KeysDialog({ close }: { close(): void }) {
 
 const CONTROL_TEXT: Record<EmbedControl, string> = { item: 'Selected item', room: 'Room tools', clock: 'Clock', procedure: 'Procedures' };
 
-const MESSAGES = `const frame = document.querySelector('iframe').contentWindow;
-frame.postMessage({ openline3d: 1, type: 'select', id: 'YOUR-ID' }, 'STUDIO');
-addEventListener('message', (e) => {
-  if (e.origin === 'STUDIO' && e.data.openline3d === 1) console.log(e.data);
-});`;
-
 /** The messages in short, so that nobody has to look for a file. */
 function MessagesHelp() {
   const session = useStudio().session;
@@ -423,7 +418,7 @@ function MessagesHelp() {
         </dd>
       </dl>
       <pre className="code" tabIndex={0} aria-label="Example of the messages">
-        {MESSAGES.replaceAll('STUDIO', location.origin).replace('YOUR-ID', id)}
+        {messagesCode(id, location.origin)}
       </pre>
       <p>Wait for the message "ready" before you send anything.</p>
     </details>
@@ -438,14 +433,12 @@ function EmbedDialog({ close }: { close(): void }) {
   const [panes, setPanes] = useState<Panes>('both');
   const [controls, setControls] = useState<EmbedControl[]>(['item', 'room']);
   const [origin, setOrigin] = useState('');
-  const [copied, setCopied] = useState(false);
   const url = useMemo(() => embedUrl({ base: location.href, sample: sample?.id ?? SAMPLES[0]!.id, src, panes, controls, origin }), [sample, src, panes, controls, origin]);
   const code = iframeCode(url);
   const page = parseOrigins([origin])[0];
   /** a page that the host has to list before it gets messages */
   const other = page && page !== location.origin ? page : null;
-  const wrongPage = origin !== '' && parseOrigins([origin]).length === 0;
-  useEffect(() => setCopied(false), [code]);
+  const wrongPage = origin !== '' && !page;
   return (
     <Dialog title="Embed in another page" onClose={close} wide>
       <div className="embed-form">
@@ -486,27 +479,16 @@ function EmbedDialog({ close }: { close(): void }) {
           ))}
         </fieldset>
       </div>
-      <pre className="code" tabIndex={0} aria-label="Code to copy">
+      <pre className="code" id="embed-code" tabIndex={0} aria-label="Code to copy">
         {code}
       </pre>
       <div className="line">
-        <Button
-          kind="solid"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(code);
-              setCopied(true);
-            } catch {
-              setCopied(false);
-              getSelection()?.selectAllChildren(document.querySelector('.code')!);
-            }
-          }}
-        >
-          {copied ? 'Copied' : 'Copy the code'}
-        </Button>
-        <a href={url} target="_blank" rel="noreferrer">
-          Open it alone
-        </a>
+        <CopyButton text={code} shownIn="embed-code" name="Copy the code" disabled={wrongPage} />
+        {!wrongPage && (
+          <a href={url} target="_blank" rel="noreferrer">
+            Open it alone
+          </a>
+        )}
         {!sample && (
           <Button kind="link" onClick={() => downloadJson(studio)}>
             Download this one-line as JSON

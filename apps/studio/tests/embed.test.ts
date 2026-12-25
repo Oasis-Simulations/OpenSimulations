@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStudio } from '../src/app/studio';
 import { sampleById } from '../src/doc/samples';
 import { startBridge } from '../src/embed/bridge';
-import { embedUrl, iframeCode, isEmbed, readEmbedParams } from '../src/embed/params';
+import { embedUrl, iframeCode, isEmbed, messagesCode, readEmbedParams } from '../src/embed/params';
 import { readHostConfig } from '../src/embed/host-config';
 import { audienceOf, hears, parseOrigins, readMessage, type ItemState, type OutMessage } from '../src/embed/protocol';
 
@@ -30,6 +30,11 @@ describe('messages', () => {
     ])
       expect(readMessage(x).kind).toBe('message');
   });
+  it('answers a document that JSON cannot hold', () => {
+    const ring: Record<string, unknown> = {};
+    ring.self = ring;
+    for (const bad of [{ size: 1n }, ring]) expect(readMessage({ openline3d: 1, type: 'load', doc: bad })).toEqual({ kind: 'bad', error: expect.stringMatching(/^doc: /) });
+  });
 });
 
 describe('origins', () => {
@@ -56,7 +61,11 @@ describe('origins', () => {
     expect(readHostConfig({})).toEqual({ origins: [], wrong: null });
     expect(readHostConfig(null)).toEqual({ origins: [], wrong: null });
     for (const origins of ['https://a.com', { 0: 'https://a.com' }, null]) expect(readHostConfig({ embed: { origins } })).toMatchObject({ origins: [], wrong: expect.any(String) });
-    expect(readHostConfig({ embed: { origins: ['*', 'https://*.a.com', 'null', 7, 'https://b.com'] } }).origins).not.toContain('*');
+    for (const star of ['*', 'https://*.a.com']) {
+      const r = readHostConfig({ embed: { origins: [star, 'https://b.com'] } });
+      expect(r.origins).toEqual(['https://b.com']);
+      expect(r.wrong).toContain(`"${star}"`);
+    }
     expect(readHostConfig({ embed: { origins: ['*', 'null', 7, 'https://b.com'] } })).toMatchObject({ origins: ['https://b.com'], wrong: expect.stringContaining('"*"') });
   });
 });
@@ -80,6 +89,20 @@ describe('the address', () => {
     expect([...readEmbedParams(new URLSearchParams('embed=1&controls=none')).controls]).toEqual([]);
     // the word of earlier versions
     expect([...readEmbedParams(new URLSearchParams('embed=1&controls=inspector,clock')).controls]).toEqual(['item', 'clock']);
+  });
+  it('with a page that is no web address lets nobody listen', () => {
+    const at = (origin: string) =>
+      readEmbedParams(new URL(embedUrl({ base: 'https://x.org/', sample: 'q', src: '', panes: 'both', controls: ['item', 'room'], origin })).searchParams);
+    expect(at('example.com')).toMatchObject({ origins: [], originGiven: true });
+    expect(at('')).toMatchObject({ origins: [], originGiven: false });
+  });
+  it('comes with an example that runs, whatever the id of an item is', () => {
+    for (const id of ["O'Brien", '$&', 'a"b\\c']) {
+      const sent: unknown[] = [];
+      const page = { querySelector: () => ({ contentWindow: { postMessage: (m: unknown) => sent.push(m) } }) };
+      new Function('document', 'addEventListener', messagesCode(id, 'https://studio.org'))(page, () => {});
+      expect(sent).toEqual([{ openline3d: 1, type: 'select', id }]);
+    }
   });
   it('is escaped in the code to copy', () => {
     expect(iframeCode('https://x.org/?a=1&b=2')).toContain('src="https://x.org/?a=1&amp;b=2"');

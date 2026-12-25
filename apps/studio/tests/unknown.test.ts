@@ -1,12 +1,16 @@
 /** What the panels say of an item that the live feed does not know. A guess must never read like a state. */
 import { describe, expect, it } from 'vitest';
+import { parseOneLine } from '@openline3d/core';
 import { createSession, type Session, type SessionState } from '@openline3d/session';
-import { read } from '../../../packages/equipment/src/readout';
+import { sideOf } from '../../../packages/equipment/src/screens/head';
+import { readUps } from '../../../packages/equipment/src/screens/ups';
+import { blankDocument } from '../src/doc/blank';
 import { sampleById, SAMPLES } from '../src/doc/samples';
-import { batteryOf, maybeOnBattery, onBattery } from '../src/inspector/battery-time';
+import { batteryOf, maybeOnBattery, onBattery, timeLeft } from '../src/inspector/battery-time';
 import { operationOf } from '../src/inspector/commands';
 import { waitText } from '../src/inspector/settle';
 import { explain } from '../src/plant/reason';
+import { checkText } from '../src/procedure/check';
 
 const open = (id: string) => createSession(sampleById(id)!);
 const panel = (s: Session, id: string) => operationOf(s.getState().model, s.getState().plant, id)!;
@@ -35,6 +39,39 @@ describe('the panel of an item that nobody knows', () => {
     s.getState().advance(60);
     expect(panel(s, 'GEN-1').now).toMatch(/^Last known: /);
     expect(panel(s, 'GEN-1').offers).toEqual([]);
+  });
+  it('a generator that no doubtful transfer switch can call: the panel offers the start that the plant takes', () => {
+    const r = parseOneLine({
+      ...blankDocument(),
+      nodes: [
+        { id: 'G', type: 'generator' },
+        { id: 'M', type: 'breaker' },
+        { id: 'U', type: 'utility' },
+        { id: 'A', type: 'ats' },
+        { id: 'L', type: 'load' },
+      ],
+      edges: [
+        { from: 'G', to: 'M' },
+        { from: 'M', to: 'A', port: 'normal' },
+        { from: 'U', to: 'A', port: 'emergency' },
+        { from: 'A', to: 'L' },
+      ],
+    });
+    if (!r.ok) throw new Error('bad drawing');
+    const s = createSession(r.doc);
+    s.getState().feed({ A: { state: 'unknown' } });
+    s.getState().advance(100);
+    const start = panel(s, 'G').offers[0]!;
+    expect(start.text).toBe('Start the engine');
+    expect(s.getState().apply(start.command).ok).toBe(true);
+  });
+  it('a step of a procedure does not call the last known source the present one', () => {
+    const s = open('server-room');
+    const text = () => checkText('ATS-1', s.getState().views['ATS-1']!, 'on-normal', false, s.getState().plant.state.ats['ATS-1']!.position);
+    expect(text()).toContain('on the normal source.');
+    s.getState().feed({ UTIL: { state: 'unknown' } });
+    s.getState().advance(1);
+    expect(text()).toBe('The model shows ATS-1 in a state that nobody knows now. The step expects on the normal source.');
   });
   it('a UPS: in the list of batteries as one that may run on it', () => {
     const s = open('server-room');
@@ -104,16 +141,15 @@ describe('the battery of a UPS in its panel', () => {
         s.getState().advance(1);
         for (const u of d.nodes.filter((x) => x.type === 'ups')) {
           const state = s.getState();
-          const room = read(state, u.id, 'ups');
+          const room = readUps(state, u.id, { tag: u.id, bypass: null, volts: null });
           const mine = facts(s, u.id);
-          // The UPS can suppress the entire display when only its bypass is unknown.
-          if (room?.status === 'State not known' && state.plant.positionKnown(u.id) && state.solution.nodes[u.id].terminals.bypass.unknown) continue;
-          const fields = new Map(room?.fields);
-          const charge = fields.get('Battery') ?? '-- %';
-          const minutes = fields.get('Runtime') ?? '-- min';
-          const expected = mine.charge === null ? '-- %' : Math.round(mine.charge * 100) + ' %';
-          if (mine.is !== 'apart' && expected !== charge) wrong.push(`${d.id}, ${n?.id} unknown: ${u.id} ${expected} here, ${charge} in the room`);
-          if (minutes !== '-- min' && minutes !== mine.minutes?.toFixed(1) + ' min') wrong.push(`${d.id}, ${n?.id} unknown: ${u.id} ${mine.minutes} min here, ${minutes} in the room`);
+          // the display goes blank as a whole when only its bypass is not known; the charge is known all the same
+          if (room === 'unknown' && state.plant.positionKnown(u.id) && sideOf(state, u.id, 'bypass') === 'unknown') continue;
+          const { charge, minutes } = room === 'unknown' || room === null ? { charge: null, minutes: null } : room;
+          const expected = mine.charge === null ? null : Math.round(mine.charge * 100);
+          if (mine.is !== 'apart' && expected !== charge) wrong.push(`${d.id}, ${n?.id} unknown: ${u.id} ${expected}% here, ${charge}% in the room`);
+          if (minutes !== null && !(Math.abs(minutes - (mine.minutes ?? Infinity)) < 0.06))
+            wrong.push(`${d.id}, ${n?.id} unknown: ${u.id} ${mine.minutes} min here, ${minutes} in the room`);
         }
       }
     expect(wrong).toEqual([]);
@@ -127,6 +163,9 @@ describe('the battery of a UPS in its panel', () => {
     s.getState().advance(60);
     expect(facts(s, 'UPS-1')).toMatchObject({ is: 'joined', charge: null, typical: true });
     expect(facts(s, 'UPS-1').minutes).toBeGreaterThan(5);
+    expect(timeLeft(facts(s, 'UPS-1'))).toMatch(/^[\d.]+ min, typical$/);
+    expect(timeLeft({ minutes: 14, typical: false })).toBe('14 min');
+    expect(timeLeft({ minutes: null, typical: true })).toBe('time left not known');
     s.getState().advance(1500);
     expect(facts(s, 'UPS-1')).toMatchObject({ is: 'unknown', charge: null, minutes: null });
     expect(say(s, 'UPS-1').reason).toBe('Input has no source: E1 is open. Nobody knows whether its battery is empty by now, because the one-line does not say how long it lasts.');

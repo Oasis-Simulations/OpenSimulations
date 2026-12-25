@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSession } from '@openline3d/session';
 import { select, showTab } from '../app/actions';
 import { useFeed, useStudio, useUi } from '../app/studio';
-import { batteryOf, minutesText, onBattery } from '../inspector/battery-time';
+import { batteryOf, onBattery, timeLeft } from '../inspector/battery-time';
 import { clockText, tagOf } from '../plant/words';
 import { Choice, IconButton } from '../ui/Button';
 import { AlertMark } from '../ui/Marks';
@@ -72,13 +72,13 @@ function BatteryTime() {
   useSession((s) => s.tick);
   const s = studio.session.getState();
   const { model } = s;
-  const rows = onBattery(s.plant).map((id) => ({ id, m: batteryOf(s, id).minutes }));
+  const rows = onBattery(s.plant).map((id) => ({ id, ...batteryOf(s, id) }));
   if (!rows.length) return null;
-  const first = rows.reduce((a, b) => ((b.m ?? Infinity) < (a.m ?? Infinity) ? b : a));
+  const first = rows.reduce((a, b) => ((b.minutes ?? Infinity) < (a.minutes ?? Infinity) ? b : a));
   return (
     <button type="button" className="status-battery" title={`Show ${tagOf(model, first.id)}`} onClick={() => (select(studio, first.id), showTab(studio, 'item'))}>
       <span className="wide-only">{tagOf(model, first.id)} on battery</span>
-      <span className="narrow-only">Battery</span> <span className="num">{minutesText(first.m).replace(/^about | left$/g, '')}</span>
+      <span className="narrow-only">Battery</span> <span className="num">{timeLeft(first)}</span>
     </button>
   );
 }

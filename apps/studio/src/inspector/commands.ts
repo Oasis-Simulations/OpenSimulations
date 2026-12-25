@@ -28,17 +28,20 @@ const lastKnown = (words: string, known: boolean): string => (known ? words : `L
 const positionsOf = (model: Model, plant: Plant, ids: readonly string[]): string =>
   list(ids.map((x) => `${model.nodes.get(x)!.tag} is ${POSITION_WORDS[plant.state.switches[x]!].toLowerCase()}`));
 
-/** The transfer switches that a generator can feed. */
-function switchesBehind(model: Model, gen: string): string[] {
-  const seen = new Set([gen]);
-  const queue = [gen];
-  for (const x of queue)
-    for (const e of model.outgoing.get(x)!) {
-      if (seen.has(e.to)) continue;
-      seen.add(e.to);
-      if (model.nodes.get(e.to)!.node.type !== 'ats') queue.push(e.to);
-    }
-  return [...seen].filter((x) => model.nodes.get(x)!.node.type === 'ats');
+/** Whether the emergency side of a transfer switch is fed from a generator, with no other generator between them. */
+function callsFor(model: Model, ats: string, gen: string): boolean {
+  const seen = new Set(model.links.filter((l) => l.b === `${ats}#emergency`).map((l) => l.edge.from));
+  for (const x of seen) if (model.nodes.get(x)!.node.type !== 'generator') for (const e of model.incoming.get(x)!) seen.add(e.from);
+  return seen.has(gen);
+}
+/** Whether something calls for a generator in automatic, or null while nobody knows. The plant refuses a start and a stop by the same rule. */
+function calledFor(model: Model, plant: Plant, gen: string): boolean | null {
+  const { ats, doubt, generators } = plant.state;
+  const calls = Object.keys(ats)
+    .filter((x) => callsFor(model, x, gen))
+    .map((x) => (doubt?.ats[x] ? doubt.ats[x].calls : ats[x]!.startSignal));
+  if (!calls.length) return generators[gen]!.startSignal;
+  return calls.includes(true) || (calls.includes(null) ? null : false);
 }
 
 const NOUN: Partial<Record<NodeType, string>> = { breaker: 'breaker', switch: 'switch', fuse: 'fuse' };
@@ -99,8 +102,9 @@ export function operationOf(model: Model, plant: Plant, id: string): Operation |
       const { ids: shut, none } = plant.wayOut(id);
       const closes = `${positionsOf(model, plant, shut)}, and no controller closes ${shut.length === 1 ? 'it' : 'them'}`;
       // the plant refuses to stop a set that a transfer switch calls for, and either while nobody knows whether one does
-      const hazy = auto && switchesBehind(model, id).some((x) => s.doubt?.ats[x]?.calls === null);
-      const called = auto && g.startSignal;
+      const calls = auto && calledFor(model, plant, id);
+      const hazy = calls === null;
+      const called = calls === true;
       const turning = GEN_RUNNING.includes(g.state) || g.state === 'cranking' || g.state === 'start_delay' || g.state === 'rest';
       return {
         now: GEN_WORDS[g.state],

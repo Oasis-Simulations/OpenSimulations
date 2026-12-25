@@ -15,8 +15,8 @@ export function readHostConfig(value: unknown): { origins: string[]; wrong: stri
   const origins: string[] = [];
   const bad: string[] = [];
   for (const x of list) {
-    // a list in one text would hide a mistake, so each entry is one origin
-    const [origin] = typeof x === 'string' && !x.includes(',') ? parseOrigins([x]) : [];
+    // a list in one text would hide a mistake, so each entry is one origin. A star would match nothing
+    const [origin] = typeof x === 'string' && !/[,*]/.test(x) ? parseOrigins([x]) : [];
     if (origin) origins.push(origin);
     else bad.push(JSON.stringify(x) ?? 'nothing');
   }

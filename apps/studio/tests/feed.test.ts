@@ -21,6 +21,8 @@ describe('checkFeedUrl', () => {
     ['data:application/json,{}', 'poll', 'http:', false],
     ['https://user:pass@example.com/', 'poll', 'https:', false],
     ['example.com', 'poll', 'https:', false],
+    ['wss://example.com/states#room', 'websocket', 'https:', false],
+    ['https://example.com/states#room', 'poll', 'https:', true],
   ] as const)('%s as %s on a %s page: %s', (url, kind, page, ok) => {
     expect(checkFeedUrl(url, kind, page).ok).toBe(ok);
   });
@@ -29,6 +31,14 @@ describe('checkFeedUrl', () => {
 describe('the feed of a session', () => {
   beforeEach(() => void vi.useFakeTimers({ now: Date.parse('2026-01-15T10:00:00Z') }));
   afterEach(() => void vi.useRealTimers());
+  it('keeps its times inside what the fields allow', () => {
+    const feed = createFeed(createSession(doc));
+    const at = (everyS: number, staleS: number) => (feed.configure({ everyS, staleS }), feed.store.getState().config);
+    expect(at(3601, 86_401)).toMatchObject({ everyS: 3600, staleS: 86_400 });
+    expect(at(0, NaN)).toMatchObject({ everyS: 1, staleS: 1 });
+    expect(at(7, 45)).toMatchObject({ everyS: 7, staleS: 45 });
+    feed.dispose();
+  });
   it('shows states, lets them age, and gives the plant back', () => {
     const session = createSession(doc);
     const feed = createFeed(session);
