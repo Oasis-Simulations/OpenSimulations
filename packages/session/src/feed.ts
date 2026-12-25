@@ -109,7 +109,6 @@ export function fitToModel(model: Model, states: ExternalPatches): { states: Ext
   return { states: out, unknownIds, ignored };
 }
 
-/** One item after a message. `null` when it goes back to the model. */
 const FIELDS = ['position', 'state', 'lockCount', 'label', 'color'] as const;
 /** When each field was true, ms: the time of the sender, but never later than the message came. */
 export type Sent = Partial<Record<(typeof FIELDS)[number], number>>;

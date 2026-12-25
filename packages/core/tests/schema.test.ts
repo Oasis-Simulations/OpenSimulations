@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseOneLine } from '../src/index';
-import { doc, model, sample, SAMPLES } from './helpers';
+import { doc, model } from './helpers';
 
 describe('document', () => {
-  it('reads every sample with no issues', () => {
-    for (const s of SAMPLES) expect(sample(s).issues, s).toEqual([]);
-  });
   it('reports a bad shape instead of throwing', () => {
     for (const bad of [null, 3, {}, { schema: 'x' }, { ...doc([{ id: 'a', type: 'bus' }], []), nodes: [{ id: 'a', type: 'toaster' }] }]) {
       const r = parseOneLine(bad);

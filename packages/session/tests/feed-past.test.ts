@@ -1,11 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildModel, Plant, SWITCHING, type Command, type ExternalPatches, type OneLine, type OneLineInput } from '@openline3d/core';
-import { doc, model, sample, SAMPLES } from '../../core/tests/helpers';
+import { buildModel, Plant, SWITCHING, type Command, type ExternalPatches, type OneLine } from '@openline3d/core';
+import { doc, model, N, sample, SAMPLES } from '../../core/tests/helpers';
 import { applyAge, CATCH_UP_S, createSession, startClock, takeReadings, type Reading, type Session } from '../src/index';
 
 /** What a site did that the feed did not tell: before it began, while its line was silent, while this page slept. */
-type Nodes = OneLineInput['nodes'];
-const N = (id: string, type: Nodes[number]['type'], x: Partial<Nodes[number]> = {}) => ({ id, type, ...x }) as Nodes[number];
 /** a transfer switch with its set, and a UPS on a utility of its own with a battery for one minute */
 const small = (): OneLine =>
   model(

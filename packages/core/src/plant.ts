@@ -1018,7 +1018,7 @@ export class Plant {
 
   // ---------------------------------------------------------------- out of doubt
 
-  /** One tick more. `called`: what the sets sense in this tick. */
+  /** One tick more. */
   private countAts(): void {
     const d = this.state.doubt;
     if (!d) return;
@@ -2318,14 +2318,11 @@ export class Plant {
     const all = this.breakersOf.get(id)!;
     const free = this.freeBreakers(id);
     const watched = free.length ? free : all;
-    const pos = (): SwitchPos => {
-      if (!watched.length) return 'closed';
-      const p = watched.map((cb) => s.switches[cb]!);
-      return free.length ? (p.find((x) => x === 'open') ?? p.find((x) => x === 'closed') ?? p[0]!) : (p.find((x) => x === 'closed') ?? p[0]!);
-    };
     const cb: GeneratorBreaker = {
       get pos() {
-        return pos();
+        if (!watched.length) return 'closed';
+        const p = watched.map((x) => s.switches[x]!);
+        return free.length ? (p.find((x) => x === 'open') ?? p.find((x) => x === 'closed') ?? p[0]!) : (p.find((x) => x === 'closed') ?? p[0]!);
       },
       automatic: free.length > 0,
       close: (how) => {
@@ -2342,7 +2339,6 @@ export class Plant {
       settings: GEN_DEFAULTS,
       ratedKw: this.genKw(id),
       ratedHz: this.model.doc.hz,
-      tankL: GEN_DEFAULTS.tank_l,
       busLiveExcept: () => free.some((x) => s.switches[x] !== 'closed' && this.eyes.here.live(x, 'load')),
       log: (kind, text) => this.tell(id, kind, text),
       refused: (why) => this.tell(free[0] ?? id, 'refused', `The generator controller may not close it. ${why}`),

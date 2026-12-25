@@ -4,6 +4,10 @@ import { doc, model, sample, SAMPLES } from './helpers';
 import { dice } from './dice';
 import { breathe } from '../../../tools/testing/pace';
 
+/** where a value holds a number that JSON would write as null */
+const notFinite = (x: unknown, path = ''): string[] =>
+  typeof x === 'number' ? (Number.isFinite(x) ? [] : [path]) : x && typeof x === 'object' ? Object.entries(x).flatMap(([k, v]) => notFinite(v, `${path}.${k}`)) : [];
+
 describe('documents that look right and are not', () => {
   it('names an input that the item does not have', () => {
     for (const [type, port, has] of [
@@ -101,6 +105,12 @@ describe('2,000 documents with faults in them', () => {
       () => Array.isArray(d.interlocks) && d.interlocks.length && (pick<any>(d.interlocks)[pick(['max', 'ids'])] = pick([...junk, [node.id]])),
     ])();
   };
+  it('has a check that finds a charge that is not a number', () => {
+    const snapshot = new Plant(sample('server-room')).snapshot();
+    expect(notFinite(snapshot)).toEqual([]);
+    snapshot.ups['UPS-1']!.soc = NaN;
+    expect(notFinite(snapshot)).toEqual(['.ups.UPS-1.soc']);
+  });
   it('are refused with a reason, or run for a minute with sound numbers', async () => {
     const roll = dice(2026);
     const originals = SAMPLES.map((s) => JSON.stringify(sample(s).doc));
@@ -123,7 +133,8 @@ describe('2,000 documents with faults in them', () => {
         p.step(60);
         for (const n of Object.values(p.solution.nodes))
           if (![n.kw, n.amps, n.kva, n.pct ?? 0].every((x) => Number.isFinite(x) && x >= 0)) throw new Error(`${n.id}: ${n.kw} kW, ${n.amps} A, ${n.pct} %`);
-        expect(JSON.stringify(p.snapshot())).not.toMatch(/null,"soc|NaN/);
+        const odd = notFinite(p.snapshot());
+        if (odd.length) throw new Error(`not a number in the snapshot: ${odd.join(', ')}`);
         ran++;
       } catch (e) {
         throw new Error(`document ${i}: ${(e as Error).stack}\n${text.slice(0, 200)}`);

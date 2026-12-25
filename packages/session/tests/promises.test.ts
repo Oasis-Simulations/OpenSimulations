@@ -1,14 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as core from '@openline3d/core';
+import { SAMPLES } from '../../core/tests/helpers';
 import * as session from '../src/index';
+import { open } from './open';
 
-const SAMPLES = ['data-hall-2n', 'commercial-service', 'industrial-mv', 'server-room'];
-const open = (id: string) => {
-  const r = core.parseOneLine(JSON.parse(readFileSync(new URL(`../../../samples/${id}.json`, import.meta.url), 'utf8')));
-  if (!r.ok) throw new Error(id);
-  return session.createSession(r.doc);
-};
 const pick = (views: Readonly<Record<string, session.NodeView>>) =>
   Object.fromEntries(Object.values(views).map((v) => [v.id, [v.tone, v.lineState, v.loadState, v.position, v.kw]]));
 

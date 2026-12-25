@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseOneLine, type OneLine } from '@openline3d/core';
 import { built } from '../../core/tests/built';
 import { dice } from '../../core/tests/dice';
-import { sample, SAMPLES } from '../../core/tests/helpers';
+import { checked, sample, SAMPLES } from '../../core/tests/helpers';
 import { EVERYTHING, tally, watch, type Tally } from './two-plants';
 import { breathe } from '../../../tools/testing/pace';
 
@@ -11,11 +10,6 @@ import { breathe } from '../../../tools/testing/pace';
  * fire late, it sleeps, messages come late or not at all, and the model is reset and restored while the feed runs.
  * Whatever happens, nothing may be shown de-energized that is live on site, and nothing live that is dead there.
  */
-const checked = (doc: unknown): OneLine => {
-  const r = parseOneLine(doc);
-  if (!r.ok) throw new Error(r.issues.map((i) => i.text).join('\n'));
-  return r.doc;
-};
 const nothingWrong = (t: Tally) => {
   expect(t.falseDead.slice(0, 3)).toEqual([]);
   expect(t.falseLive.slice(0, 3)).toEqual([]);

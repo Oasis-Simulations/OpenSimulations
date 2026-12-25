@@ -100,8 +100,6 @@ export interface GeneratorIo {
   readonly ratedKw: number;
   /** 50 or 60 */
   readonly ratedHz: number;
-  /** day tank litres */
-  readonly tankL: number;
   /** True when another source holds the bus. Read when the controller needs it. */
   busLiveExcept(): boolean;
   log(kind: 'state' | 'action' | 'alarm', text: string): void;
@@ -206,6 +204,7 @@ export function stepGenerator(io: GeneratorIo, dt: number): void {
       }
       break;
     case 'start_delay':
+    case 'rest':
       if (!demand) g.state = g.mode === 'auto' ? 'auto_standby' : 'off';
       else if (g.timer <= 0) crank();
       break;
@@ -228,10 +227,6 @@ export function stepGenerator(io: GeneratorIo, dt: number): void {
       }
       break;
     }
-    case 'rest':
-      if (!demand) g.state = g.mode === 'auto' ? 'auto_standby' : 'off';
-      else if (g.timer <= 0) crank();
-      break;
     case 'warming':
       if (g.timer <= 0 && g.speed >= 1) {
         g.state = 'running_unloaded';
@@ -315,7 +310,7 @@ export function stepGenerator(io: GeneratorIo, dt: number): void {
   // never rounded: a tick is 0.00003 h, and a sum that is rounded at each of them stands still
   if (running && atSpeed > 0.33) g.hours += dt / 3600;
   g.fuelLph = running ? Math.round(interp(gc.fuel_curve_lph, loadFrac)) : 0;
-  if (g.fuelLph > 0) g.fuelPct = Math.max(0, g.fuelPct - ((g.fuelLph * dt) / 3600 / io.tankL) * 100);
+  if (g.fuelLph > 0) g.fuelPct = Math.max(0, g.fuelPct - ((g.fuelLph * dt) / 3600 / gc.tank_l) * 100);
   if (g.fuelPct <= 0 && running) shutdown(io, 'Out of fuel');
 }
 const turn = (deg: number, hz: number, dt: number) => r1(((((deg + 360 * hz * dt + 180) % 360) + 360) % 360) - 180);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ExternalPatches, OneLineInput } from '@openline3d/core';
-import { doc, model } from '../../core/tests/helpers';
+import type { ExternalPatches } from '@openline3d/core';
+import { doc, model, N } from '../../core/tests/helpers';
 import { applyAge, createSession, takeReadings, type Reading, type Session } from '../src/index';
 
 /**
@@ -8,8 +8,6 @@ import { applyAge, createSession, takeReadings, type Reading, type Session } fro
  * than what another item says. Every case goes both ways into the session: message by message, and through a page that
  * keeps the readings and hands them all over once a second.
  */
-type Nodes = OneLineInput['nodes'];
-const N = (id: string, type: Nodes[number]['type'], x: Partial<Nodes[number]> = {}) => ({ id, type, ...x }) as Nodes[number];
 const small = () =>
   model(
     doc(
@@ -80,7 +78,14 @@ describe.each(ways)('a clock that is wrong, %s', (_, run) => {
     expect(run(messages, [20, 40], bus)).toEqual([shown, shown]);
   });
   it('a reading from the future grows old like any other', () => {
-    expect(run([[0, all(3600, 'closed')]], [10, 40], main)).toEqual(run([[0, all(0, 'closed')]], [10, 40], main));
+    const aged: Ask = (s) => {
+      const { position, positionKnown, stale } = s.getState().views.M!;
+      return `${position}, ${positionKnown ? 'known' : 'not known'}, ${stale ? 'stale' : 'fresh'}`;
+    };
+    const fresh = 'closed, known, fresh';
+    // a page gives its readings an age; whoever feeds the session message by message says itself when a reading is lost
+    const later = run === page ? 'closed, not known, stale' : fresh;
+    for (const s of [3600, 0]) expect(run([[0, all(s, 'closed')]], [10, 40], aged), `${s} s`).toEqual([fresh, later]);
   });
   it('a clock that runs behind loses nothing', () => {
     const messages: Message[] = [[0, all(-20, 'closed')], ...each(20, (s) => all(s - 20, s >= 5 ? 'open' : 'closed'))];

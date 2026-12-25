@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildModel, Plant, DOUBT, issuesText, MAX_EDGES, MAX_MISTAKES, MAX_NODES, parseOneLine, uncheckedOf, type OneLine, type OneLineInput } from '../src/index';
 import { doc, model } from './helpers';
-import { SLOW } from '../../../tools/testing/pace';
+import { busy, SLOW } from '../../../tools/testing/pace';
 
 type Nodes = OneLineInput['nodes'];
 const codes = (m: ReturnType<typeof model>) => m.issues.filter((i) => i.severity !== 'info' || i.code === 'lineup-guessed' || i.code === 'stands-alone').map((i) => i.code);
@@ -221,9 +221,9 @@ describe('size', () => {
   ] as const)('reads a chain of 9,000 %s in the time of its length', (_n, type, rating, turned) => {
     // past the limit of parseOneLine, so that a square in the time shows
     const d = whole(chain(9000, type, rating, turned));
-    const t = performance.now();
+    const t = busy();
     const m = buildModel(d);
-    expect(performance.now() - t).toBeLessThan(1500 * SLOW);
+    expect(busy() - t).toBeLessThan(1500 * SLOW);
     expect(m.nodes.get('n8999')).toMatchObject({ side: 'A', depth: 9000, vLine: 480 });
   });
   it('reads 4,500 loads on one bus as fast', () => {
@@ -233,9 +233,9 @@ describe('size', () => {
       nodes.push({ id: `c${i}`, type: 'breaker' }, { id: `l${i}`, type: 'load', side: i % 2 ? 'A' : 'B', rating: { kw: 1, phases: 1 } });
       wires.push(['B', `c${i}`], [`c${i}`, `l${i}`]);
     }
-    const t = performance.now();
+    const t = busy();
     buildModel(whole(doc(nodes, wires)));
-    expect(performance.now() - t).toBeLessThan(1500 * SLOW);
+    expect(busy() - t).toBeLessThan(1500 * SLOW);
   });
   it('refuses what would freeze the page, with a number', () => {
     const r = parseOneLine(chain(MAX_NODES, 'panel'));

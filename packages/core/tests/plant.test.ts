@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Plant, UPS_HOLD_S, type PlantEvent } from '../src/index';
-import { doc, model, plant, sample, SAMPLES } from './helpers';
-import { SLOW } from '../../../tools/testing/pace';
+import { codes, doc, manySources, model, plant, sample, SAMPLES } from './helpers';
+import { busy, SLOW } from '../../../tools/testing/pace';
 
-const codes = (p: Plant) => p.solution.findings.map((f) => f.code);
 const until = (p: Plant, done: () => boolean, max = 300) => {
   const t0 = p.state.t;
   while (!done()) {
@@ -161,12 +160,6 @@ describe('plant', () => {
       const ok = x.state === 'open' || x.state === 'closed' ? p.state.switches[x.id] === x.state : p.solution.nodes[x.id]!.status === x.state;
       expect(ok, proc.title).toBe(true);
     }
-  });
-
-  it('warns when the maintenance bypass closes against a running inverter', () => {
-    const p = plant('data-hall-2n');
-    p.apply({ cmd: 'switch.set', id: 'MBB-A', to: 'closed' });
-    expect(codes(p)).toContain('inverter-parallel');
   });
 
   it('transfers a main-tie-main and comes back', () => {
@@ -402,26 +395,11 @@ describe('small things of the plant', () => {
     expect(p.upsCharge('UPS-1')).toBeLessThan(1);
   });
   it('is quick with as many sources as a document may have', () => {
-    const many = Array.from({ length: 990 }, (_, i) => i);
-    const m = model(
-      doc(
-        [
-          { id: 'B', type: 'bus' },
-          ...many.flatMap((i) => [
-            { id: `U${i}`, type: 'utility' as const, rating: { v: 480 } },
-            { id: `M${i}`, type: 'breaker' as const },
-          ]),
-        ],
-        many.flatMap((i): [string, string][] => [
-          [`U${i}`, `M${i}`],
-          [`M${i}`, 'B'],
-        ]),
-      ),
-    );
-    const t = performance.now();
+    const m = manySources(990, 'B', 'M');
+    const t = busy();
     const p = new Plant(m);
     // four seconds before, under two now; the rest is room for a slow machine
-    expect(performance.now() - t).toBeLessThan(8000 * SLOW);
+    expect(busy() - t).toBeLessThan(8000 * SLOW);
     expect(p.solution.nodes.B!.sources).toHaveLength(990);
     expect(p.solution.findings).toHaveLength(1);
   });

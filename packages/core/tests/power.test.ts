@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { batteryMinutes, normalElectrical, Plant, solve } from '../src/index';
-import { doc, model, plant, sample } from './helpers';
+import { codes, doc, model, plant, sample } from './helpers';
 
 const SQ3 = Math.sqrt(3);
-const codes = (p: Plant) => p.solution.findings.map((f) => f.code);
 
 describe('load', () => {
   const m = model(

@@ -1,13 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseOneLine, type ExpectState } from '@openline3d/core';
 import { createSession, expectation, groupView } from '../src/index';
-
-const open = (id: string) => {
-  const r = parseOneLine(JSON.parse(readFileSync(new URL(`../../../samples/${id}.json`, import.meta.url), 'utf8')));
-  if (!r.ok) throw new Error(id);
-  return createSession(r.doc);
-};
+import { open } from './open';
 
 describe('session', () => {
   it('waits after a gap in the feed, and ends that when a person takes the readings as they are', () => {

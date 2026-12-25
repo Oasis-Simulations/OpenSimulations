@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Plant, type OneLineInput, type PlantEvent } from '../src/index';
-import { doc, model, plant, sample, SAMPLES } from './helpers';
+import { codes, doc, model, plant, sample, SAMPLES } from './helpers';
 
 const watch = (p: Plant, seconds: number, each?: () => void): PlantEvent[] => {
   const seen = p.drain();
@@ -11,7 +11,6 @@ const watch = (p: Plant, seconds: number, each?: () => void): PlantEvent[] => {
   }
   return seen;
 };
-const codes = (p: Plant) => p.solution.findings.map((f) => f.code);
 /** a bus with a main from the utility and a generator breaker, in one lineup, with a transfer switch beside it that calls for the engine */
 const standby = (rest: Partial<OneLineInput> = {}) =>
   model(
@@ -149,7 +148,6 @@ describe('a set in automatic whose breaker an interlock keeps open', () => {
     expect(p.wayOut('G')).toEqual({ ids: ['GB'], none: true });
     expect(p.inAutomatic('G')).toBe(false);
     expect(p.solution.findings).toMatchObject([{ code: 'not-in-auto', ids: ['GB', 'G'], text: 'GB is open, and the interlock keeps it open. G cannot take the load through it.' }]);
-    // and that is so
     p.apply({ cmd: 'utility.set', id: 'U', on: false });
     p.step(60);
     expect(p.solution.nodes.L!.status).toBe('dead');

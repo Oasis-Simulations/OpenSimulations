@@ -1,17 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Plant, SWITCHING, type OneLineInput, type SwitchPos } from '../src/index';
-import { doc, model } from './helpers';
+import { Plant, type SwitchPos } from '../src/index';
+import { begin, doc, model, N, positions, type Node } from './helpers';
 
 /* Powers, charges and breakers of which nobody knows enough, and what may not be said about them. */
 
-type Node = OneLineInput['nodes'][number];
-const N = (id: string, type: Node['type'], x: Partial<Node> = {}) => ({ id, type, ...x }) as Node;
-const positions = (p: Plant) =>
-  Object.fromEntries([...p.model.nodes.values()].filter((n) => SWITCHING.has(n.node.type)).map((n) => [n.node.id, p.state.switches[n.node.id]!])) as Record<string, SwitchPos>;
-const begin = (p: Plant) => {
-  p.loseTrack('A feed begins');
-  p.follow(positions(p));
-};
 const word = (p: Plant, id: string, end?: string) => {
   const { terminals } = p.solution.nodes[id]!;
   const t = end ? terminals[end]! : Object.values(terminals)[0]!;
@@ -221,7 +213,14 @@ describe('the power before what is in doubt', () => {
     p.follow(positions(site));
     for (let t = 0; t < 1800; t += 5) {
       const said = kw(p, 'I1');
-      if (said !== null && word(p, 'I1') !== 'unknown') expect(said, `${t} s`).toBeCloseTo(site.solution.nodes.I1!.kw, 0);
+      if (!p.positionKnown('P2')) expect(said, `${t} s`).toBeNull();
+      else if (said !== null && word(p, 'I1') !== 'unknown') expect(said, `${t} s`).toBeCloseTo(site.solution.nodes.I1!.kw, 0);
+      if (t === 60) {
+        // P1 runs on its input again. What P2 does is still open, and the plain sum of the page is not what the site takes
+        expect(p.positionKnown('P1')).toBe(true);
+        expect(p.positionKnown('P2')).toBe(false);
+        expect(Math.abs(p.solution.nodes.I1!.kw - site.solution.nodes.I1!.kw)).toBeGreaterThan(5);
+      }
       site.step(5);
       p.step(5);
     }

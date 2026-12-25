@@ -96,7 +96,6 @@ describe('a generator of which nobody knows what it did', () => {
       settings: GEN_DEFAULTS,
       ratedKw: 500,
       ratedHz: 60,
-      tankL: GEN_DEFAULTS.tank_l,
       busLiveExcept: () => bus,
       log: () => undefined,
       refused: () => undefined,

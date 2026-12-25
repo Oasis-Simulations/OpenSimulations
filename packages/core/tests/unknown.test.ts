@@ -530,8 +530,7 @@ describe('what an automatic device did while nobody knew its supply', () => {
     const p = new Plant(sample('server-room'));
     p.apply({ cmd: 'gen.start', id: 'GEN-1' });
     p.step(60);
-    const cb = p.model.outgoing.get('GEN-1')![0]!.to;
-    p.follow({}, { stale: [Object.keys(p.state.switches).includes(cb) ? cb : 'DM'] });
+    p.follow({}, { stale: ['GCB'] });
     p.step(60);
     expect(p.state.doubt?.fuel['GEN-1']).toBeGreaterThan(0);
   });
@@ -544,7 +543,7 @@ describe('what an automatic device did while nobody knew its supply', () => {
       expect(p.positionKnown('UTIL-A'), id).toBe(false);
       expect(p.solution.nodes['GEN-A']!.status, id).toBe('unknown');
       expect(p.solution.nodes['GEN-B']!.status, id).toBe('dead');
-      expect(p.solution.nodes[id]!.terminals, id).not.toMatchObject({ out: { live: false } });
+      expect(p.solution.nodes[id]!.terminals, id).toMatchObject({ [id === 'UTIL-A' ? 'out' : 'bus']: { live: true } });
     }
   });
   it('refuses a command of which nobody knows what it would do', () => {
@@ -641,7 +640,7 @@ describe('a part of which the drawing shows no source', () => {
     look();
     // this one has a source in the drawing
     expect(p.solution.nodes.L!.status).toBe('dead');
-    expect(p.solution.nodes.Y!.terminals).not.toMatchObject({ line: { live: false } });
+    expect(p.solution.nodes.Y!.terminals).toMatchObject({ feedA: { live: true } });
     expect(Object.values(p.solution.nodes.Y!.terminals).every((t) => t.live)).toBe(true);
   });
   it('is not there in the samples', () => {

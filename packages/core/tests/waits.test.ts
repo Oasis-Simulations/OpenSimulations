@@ -1,30 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { buildModel, Plant, SWITCHING, type OneLineInput, type SwitchPos } from '../src/index';
+import { buildModel, Plant, SWITCHING } from '../src/index';
 import { built, pick } from './built';
 import { dice } from './dice';
-import { doc, model, sample, SAMPLES } from './helpers';
+import { begin, doc, model, N, positions, sample, SAMPLES } from './helpers';
 
 /*
  * What `Plant.waits` promises, held against what the plant then does while the readings stay as they are: each device
  * of `settling` is out of doubt after the seconds that it names, and each of its `items` is certain.
  */
 
-type Node = OneLineInput['nodes'][number];
-const N = (id: string, type: Node['type'], x: Partial<Node> = {}) => ({ id, type, ...x }) as Node;
-
-/** every position that the drawing has, as a feed would give it */
-const positions = (p: Plant, but: readonly string[] = []) =>
-  Object.fromEntries(
-    [...p.model.nodes.values()].filter((n) => SWITCHING.has(n.node.type) && !but.includes(n.node.id)).map((n) => [n.node.id, p.state.switches[n.node.id]!]),
-  ) as Record<string, SwitchPos>;
 const grey = (p: Plant) => Object.entries(p.solution.nodes).flatMap(([id, n]) => (Object.values(n.terminals).some((t) => t.unknown) ? [id] : []));
 const doubted = (p: Plant) => {
   const d = p.state.doubt;
   return d ? [d.ats, d.generators, d.ups, d.sts, d.breakers].flatMap((x) => Object.keys(x)).concat(d.shaken) : [];
-};
-const begin = (p: Plant, but: readonly string[] = [], reported: Record<string, 'energized' | 'dead'> = {}) => {
-  p.loseTrack('A feed begins');
-  p.follow(positions(p, but), { reported, fresh: Object.keys(reported) });
 };
 
 /** so many transfer switches one behind the other, each with a set and a load of its own */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalElectrical, solve, traceDownstream, traceUpstream, type ElectricalState } from '../src/index';
-import { doc, model, sample, SAMPLES } from './helpers';
-import { SLOW } from '../../../tools/testing/pace';
+import { doc, manySources, model, sample, SAMPLES } from './helpers';
+import { busy, SLOW } from '../../../tools/testing/pace';
 
 const radial = () =>
   model(
@@ -194,23 +194,12 @@ describe('tracing', () => {
 });
 
 describe('many sources on one bus', () => {
-  const m = model(
-    doc(
-      [
-        { id: 'BUS', type: 'bus' },
-        ...Array.from({ length: 400 }, (_, i) => [
-          { id: `U${i}`, type: 'utility' as const, rating: { v: 480 } },
-          { id: `b${i}`, type: 'breaker' as const },
-        ]).flat(),
-      ],
-      Array.from({ length: 400 }, (_, i) => [[`U${i}`, `b${i}`] as [string, string], [`b${i}`, 'BUS'] as [string, string]]).flat(),
-    ),
-  );
+  const m = manySources(400, 'BUS', 'b');
   it('get one finding, and soon', () => {
-    const t = performance.now();
+    const t = busy();
     const s = solve(m, normalElectrical(m));
     // it took 20 s with a search for each pair; the wide margin is for a busy machine
-    expect(performance.now() - t).toBeLessThan(5000 * SLOW);
+    expect(busy() - t).toBeLessThan(5000 * SLOW);
     expect(s.findings).toHaveLength(1);
     expect(s.findings[0]!.text).toBe('U0, U1, U10 and 397 more are connected in parallel at BUS.');
     expect(s.findings[0]!.ids).toHaveLength(401);

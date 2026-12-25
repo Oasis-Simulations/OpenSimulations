@@ -38,16 +38,10 @@ export interface Tally {
   checks: number;
   terminals: number;
   unknown: number;
-  runs: number;
-  /** runs that were cut off where a change came and went between two messages: no feed tells that */
-  blind: number;
   /** seconds from the last change on site until every terminal was certain, for the runs in which that came */
   settled: number[];
-  /** what stayed in doubt in the others */
-  left: Record<string, number>;
-  hours: number;
 }
-export const tally = (): Tally => ({ falseDead: [], falseLive: [], other: [], checks: 0, terminals: 0, unknown: 0, runs: 0, blind: 0, settled: [], left: {}, hours: 0 });
+export const tally = (): Tally => ({ falseDead: [], falseLive: [], other: [], checks: 0, terminals: 0, unknown: 0, settled: [] });
 
 const LIMIT_S = 30;
 type Told = { position?: string; state?: string };
@@ -74,7 +68,6 @@ export function watch(doc: OneLine, name: string, seed: number, minutes: number,
   const told = new Set(ids.filter((id) => (type(id) === 'utility' ? way.all || roll() < 0.7 : type(id) !== 'battery' && roll() < way.words)));
   const every = [...new Set([...followed, ...told])];
   if (!every.length) return;
-  t.runs++;
   /** through the readings of a page, with their age, or straight into the session */
   const page = way.silent ? roll() < 0.8 : roll() < 0.5;
   const mode = roll() < 0.5 ? 'replace' : 'merge';
@@ -462,11 +455,8 @@ export function watch(doc: OneLine, name: string, seed: number, minutes: number,
       }
     tell('all told, nothing moves');
     send();
-    t.hours += site.state.t / 3600;
-    if (blind) {
-      t.blind++;
-      return;
-    }
+    // a change came and went between two messages: no feed tells that
+    if (blind) return;
     const grey = () => Object.values(g().solution.nodes).some((n) => Object.values(n.terminals).some((e) => e.unknown));
     let end = 0;
     for (let k = 1; k <= 4000; k++) {
@@ -474,19 +464,7 @@ export function watch(doc: OneLine, name: string, seed: number, minutes: number,
       if (grey()) end = k / 10;
     }
     if (end < 400) t.settled.push(end);
-    else {
-      const d = g().plant.state.doubt;
-      const why = !d
-        ? 'no doubt'
-        : d.shaken.length
-          ? 'shaken'
-          : Object.entries(d)
-              .filter(([k, v]) => k !== 'fuel' && k !== 'charge' && Object.keys(v as object).length)
-              .map(([k]) => k)
-              .join('+') || 'charge';
-      t.left[why] = (t.left[why] ?? 0) + 1;
-      trace?.(JSON.stringify(d));
-    }
+    else trace?.(JSON.stringify(g().plant.state.doubt));
   } catch (e) {
     throw new Error(`${name}/${seed}: ${(e as Error).stack}`);
   } finally {

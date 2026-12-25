@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Plant, type Command, type FeedFacts, type NodeType, type OneLineInput, type SwitchPos } from '../src/index';
-import { doc, model, sample } from './helpers';
+import { Plant, type Command, type FeedFacts, type OneLineInput, type SwitchPos } from '../src/index';
+import { doc, model, N, sample, type Node } from './helpers';
 
 /** How a doubt ends: by time, by a command or by a reading, and what a word of the feed does to it. */
-type Node = OneLineInput['nodes'][number];
-const N = (id: string, type: NodeType, x: Partial<Node> = {}): Node => ({ id, type, ...x }) as Node;
 const plant = (nodes: Node[], edges: [string, string, string?][], rest: Partial<OneLineInput> = {}) => new Plant(model(doc(nodes, edges, rest)));
 const word = (p: Plant, id: string, end?: string) => {
   const ends = p.solution.nodes[id]!.terminals;
@@ -85,10 +83,9 @@ describe('the word "energized"', () => {
       ],
     );
     for (const id of ['B', 'F2']) {
-      const say = (M: SwitchPos, state: 'energized' | 'dead', fresh: string[]): FeedFacts => {
+      const say = (M: SwitchPos, state: 'energized' | 'dead', fresh: string[]): void => {
         const more: FeedFacts = { reported: { [id]: state }, fresh };
         p.follow({ M, F: 'closed', F2: 'open' }, more);
-        return more;
       };
       say('closed', 'energized', [id]);
       p.step(5);

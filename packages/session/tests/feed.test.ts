@@ -1,23 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { claimsSafety, isReference, looksLikeState, parseOneLine, SCHEMA_ID, STATE_COLORS, type ExternalPatches, type OneLineInput } from '@openline3d/core';
+import { claimsSafety, isReference, looksLikeState, SCHEMA_ID, STATE_COLORS, type ExternalPatches, type OneLineInput } from '@openline3d/core';
 import { applyAge, createSession, MAX_FEED_CHARS, MAX_FEED_ITEMS, newsOf, parseFeed, readingTime, takeReadings, type Reading, type Session } from '../src/index';
-import { SLOW } from '../../../tools/testing/pace';
+import { checked } from '../../core/tests/helpers';
+import { open } from './open';
+import { busy, SLOW } from '../../../tools/testing/pace';
 
-const read = (json: unknown) => {
-  const r = parseOneLine(json);
-  if (!r.ok) throw new Error(r.issues.map((i) => i.text).join('\n'));
-  return createSession(r.doc);
-};
-const open = (id: string) => read(JSON.parse(readFileSync(new URL(`../../../samples/${id}.json`, import.meta.url), 'utf8')));
+const read = (json: unknown) => createSession(checked(json));
 const make = (nodes: OneLineInput['nodes'], edges: [string, string][]) =>
   read({ schema: SCHEMA_ID, id: 't', name: 't', nodes, edges: edges.map(([from, to], i) => ({ id: `e${i}`, from, to })) });
 const tone = (s: Session, id: string) => s.getState().views[id]!.tone;
 /** Begin a feed and let every device settle, with all that the feed says as it is. */
 const begin = (s: Session, states: ExternalPatches) => {
-  const r = s.getState().feed(states);
+  s.getState().feed(states);
   s.getState().advance(120);
-  return r;
 };
 const codes = (s: Session) => s.getState().solution.findings.map((f) => f.code);
 
@@ -45,7 +41,9 @@ describe('parseFeed', () => {
     expect(parseFeed({ A: { label: 'a\u0000b' } }).ok).toBe(false);
   });
   it('has limits', () => {
-    expect(parseFeed(' '.repeat(MAX_FEED_CHARS + 1)).ok).toBe(false);
+    const long = (chars: number) => '{"A":{"state":"dead"}}'.padEnd(chars);
+    expect(parseFeed(long(MAX_FEED_CHARS))).toMatchObject({ ok: true, count: 1 });
+    expect(parseFeed(long(MAX_FEED_CHARS + 1))).toMatchObject({ ok: false, error: expect.stringMatching(/The limit is 2 million/) });
     expect(parseFeed(Object.fromEntries(Array.from({ length: MAX_FEED_ITEMS + 1 }, (_, i) => [`n${i}`, {}]))).ok).toBe(false);
   });
   it('keeps a builtin id in a parsed message and reports it as unknown', () => {
@@ -336,9 +334,9 @@ describe('a session', () => {
     const s = make(nodes, edges);
     s.getState().feed({ M3: { position: 'open' }, M4: { position: 'open' } });
     s.getState().feed({ M4: { position: 'open' } });
-    const t0 = performance.now();
+    const t0 = busy();
     for (let i = 0; i < 10; i++) s.getState().apply({ cmd: 'switch.set', id: 'F0-1', to: i % 2 ? 'closed' : 'open' });
-    const ms = (performance.now() - t0) / 10;
+    const ms = (busy() - t0) / 10;
     // a frame has 16 ms. The limit is wide, because a build machine is slow.
     expect(ms).toBeLessThan(80 * SLOW);
   });

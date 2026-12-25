@@ -718,8 +718,7 @@ function pass(model: Model, topo: Topology, st: ElectricalState, extent: Extent,
         running.add(id);
         const out = at(id, 'load');
         spread(how === 'itself' ? id : MAYBE + id, [out]);
-        if (how === 'itself') startOf.set(id, out);
-        else seeds.push(out);
+        if (how !== 'itself') seeds.push(out);
         changed = true;
       }
       // it takes whichever input is good, and one of them certainly is
@@ -742,7 +741,6 @@ function pass(model: Model, topo: Topology, st: ElectricalState, extent: Extent,
         for (const i of [bypassOf(id), at(id, 'load')]) arcs[i] = arcs[i]!.filter((a) => a.dev !== id);
         // its bypass may still be there: then it is live from that, and not from the inverter
         spread(extent === 'least' ? MAYBE + id : id, [at(id, 'load')]);
-        if (extent !== 'least') startOf.set(id, at(id, 'load'));
         changed = true;
       }
     }
@@ -1710,7 +1708,6 @@ function joinedBy(model: Model, topo: Topology, st: ElectricalState, low: Pass, 
       }
     return true;
   };
-  if (from === undefined || to === undefined) return null;
   const between = topo.switching.filter((id) => {
     const r = low.reach[topo.index.get(T(id, 'line'))!]!;
     return low.arcs[topo.index.get(T(id, 'line'))!]!.some((x) => x.dev === id) && r.has(a) && r.has(b);
