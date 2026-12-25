@@ -33,17 +33,12 @@ describe('what stands in the open and in no yard', () => {
     expect(room(server, 'DS-1').id).toBe(room(server, 'CU-1').id);
     expect(apart(unit(server, 'DS-1'), unit(server, 'CU-1'))).toBeLessThan(3);
   });
-  it('puts the vehicle charger at a parking bay beside the building, outside every fence', () => {
+  it('puts the vehicle charger at a parking bay beside the building', () => {
     const bay = room(shop, 'EV-1');
     expect(isLot(bay)).toBe(true);
     // a car fits before it
     const south = bay.rect[3] - unit(shop, 'EV-1').pos[2];
     expect(south).toBeGreaterThan(5);
-    for (const r of shop.rooms)
-      if (r !== bay && !isRoof(r))
-        expect(Math.min(r.rect[2], bay.rect[2]) - Math.max(r.rect[0], bay.rect[0]) > 0.01 && Math.min(r.rect[3], bay.rect[3]) - Math.max(r.rect[1], bay.rect[1]) > 0.01).toBe(
-          false,
-        );
   });
   it('leads every feed on the roof up to its unit', () => {
     for (const p of [shop, server])

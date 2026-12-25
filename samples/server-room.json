@@ -511,7 +511,7 @@
         {
           "id": "5",
           "target": "ROW-1",
-          "title": "The servers never lost power",
+          "title": "The servers run on source 2",
           "expect": {
             "id": "ROW-1",
             "state": "energized"

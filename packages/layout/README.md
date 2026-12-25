@@ -17,4 +17,4 @@ const room = compileRoom(model, createRegistry(openPack).catalog);
 console.log(sheet.w, sheet.h, room.units.length, room.notes);
 ```
 
-More: [Architecture](../../docs/ARCHITECTURE.md). Part of [open-line-3d](../../README.md), which draws a live one-line and its electrical room.
+More: [How a room is laid out](../../docs/ROOM-LAYOUT.md). Part of [open-line-3d](../../README.md), which draws a live one-line and its electrical room.

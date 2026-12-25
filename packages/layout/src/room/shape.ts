@@ -1,5 +1,5 @@
 import type { Condition } from './rules';
-import type { Item } from './items';
+import { median, toWorld, type Item } from './items';
 
 export interface Spot {
   item: Item;
@@ -33,6 +33,12 @@ export interface Shape {
   d: number;
   lay(w: number, d: number, mirror: boolean): Laid;
 }
+
+/** Where a pathway over these units runs: along the middle one of their top ports. */
+export const portLine = (spots: Spot[], axis: 0 | 2) =>
+  median(
+    spots.flatMap((s) => s.item.res.ports.filter((p) => p.entry === 'top').map((p) => toWorld(p.at, s.x, s.z, s.quarter)[axis])).concat(spots.map((s) => (axis === 0 ? s.x : s.z))),
+  );
 
 export function mirrored(l: Laid, w: number): Laid {
   return {

@@ -1,7 +1,7 @@
 /** What must hold for every sheet, and one-lines to try it on. */
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { buildModel, parseOneLine, SCHEMA_ID, SWITCHING, type Model, type OneLine, type OneLineInput, type SheetLayout } from '@openline3d/core';
+import { SCHEMA_ID, SWITCHING, type Model, type OneLineInput, type SheetLayout } from '@openline3d/core';
+import { model as modelOf } from '../../core/tests/helpers';
 import {
   cableNotes,
   DOUBT_R,
@@ -25,6 +25,10 @@ import {
   type PaperOptions,
 } from '../src/sheet';
 
+export { SAMPLES } from '../../core/tests/helpers';
+export { sample } from './room-cases';
+export { modelOf };
+
 type Box = readonly [number, number, number, number];
 type In = OneLineInput;
 type Node = In['nodes'][number];
@@ -36,6 +40,20 @@ const holds = (a: Box, b: Box) => a[0] <= b[0] + EPS && a[1] <= b[1] + EPS && a[
 
 const grown = ([x, y, w, h]: Box, by: number): Box => [x - by, y - by, w + 2 * by, h + 2 * by];
 
+const titlesOf = (model: Model, s: SheetLayout) =>
+  s.groups.map((g): [string, Box] => {
+    const text = groupTitle(model, g.id);
+    const at = titleSpot(s, g, text);
+    return [`title of ${g.id}`, [at.x, at.y - 8.5, textWidth(text, SHEET_TEXT.header), 10]];
+  });
+const wiresOf = (s: SheetLayout) =>
+  s.wires.flatMap((w) =>
+    w.pts.slice(1).map((b, i): [string, Box] => {
+      const a = w.pts[i]!;
+      return [w.edge, [Math.min(a[0], b[0]) - 0.5, Math.min(a[1], b[1]) - 0.5, Math.abs(a[0] - b[0]) + 1, Math.abs(a[1] - b[1]) + 1]];
+    }),
+  );
+
 /** Every broken rule, in words. An empty list is a good sheet. */
 export function faults(model: Model, s: SheetLayout, opt: { wiresClearOfLabels?: boolean; /** free space around letters, in sheet units */ air?: number } = {}): string[] {
   const out: string[] = [];
@@ -43,11 +61,7 @@ export function faults(model: Model, s: SheetLayout, opt: { wiresClearOfLabels?:
   const nodes = Object.values(s.nodes);
   const symbols: [string, Box][] = nodes.map((n) => [n.id, n.box]);
   const labels: [string, Box][] = nodes.map((n) => [`label of ${n.id}`, labelBox(n.label)]);
-  const titles: [string, Box][] = s.groups.map((g) => {
-    const text = groupTitle(model, g.id);
-    const at = titleSpot(s, g, text);
-    return [`title of ${g.id}`, [at.x, at.y - 8.5, textWidth(text, SHEET_TEXT.header), 10]];
-  });
+  const titles = titlesOf(model, s);
   if (nodes.length !== model.nodes.size) out.push(`${nodes.length} symbols for ${model.nodes.size} nodes`);
   const all = [...symbols, ...labels, ...titles];
   for (let i = 0; i < all.length; i++) {
@@ -127,12 +141,7 @@ export function faults(model: Model, s: SheetLayout, opt: { wiresClearOfLabels?:
 export function farFaults(model: Model, s: SheetLayout): string[] {
   const out: string[] = [];
   const tags = farTags(model, s);
-  const things: [string, Box][] = Object.values(s.nodes).map((n) => [n.id, inkOf(n)]);
-  for (const w of s.wires)
-    for (let i = 1; i < w.pts.length; i++) {
-      const [a, b] = [w.pts[i - 1]!, w.pts[i]!];
-      things.push([w.edge, [Math.min(a[0], b[0]) - 0.5, Math.min(a[1], b[1]) - 0.5, Math.abs(a[0] - b[0]) + 1, Math.abs(a[1] - b[1]) + 1]]);
-    }
+  const things = [...Object.values(s.nodes).map((n): [string, Box] => [n.id, inkOf(n)]), ...wiresOf(s)];
   for (const id of model.nodes.keys()) if (!tags.some((t) => t.id === id)) out.push(`${id} has no tag`);
   for (const g of s.groups) if (!!ownTag(model, g.id) !== tags.some((t) => t.id === g.id)) out.push(`the tag of ${g.id} is wrong`);
   for (const t of tags) {
@@ -164,12 +173,7 @@ function levelFaults(s: SheetLayout, tags: readonly FarTag[], from: number, scal
     words.push([`large label of ${id}`, [at[0] + (x - at[0]) * by, at[1] + (y - at[1]) * by, w * by, h * by]]);
     if (10 * by * from < 5.69) out.push(`the ratings of ${id} are too small to read`);
   }
-  const things: [string, Box][] = Object.values(s.nodes).map((n) => [n.id, inkOf(n)]);
-  for (const w of s.wires)
-    for (let i = 1; i < w.pts.length; i++) {
-      const [a, b] = [w.pts[i - 1]!, w.pts[i]!];
-      things.push([w.edge, [Math.min(a[0], b[0]) - 0.5, Math.min(a[1], b[1]) - 0.5, Math.abs(a[0] - b[0]) + 1, Math.abs(a[1] - b[1]) + 1]]);
-    }
+  const things = [...Object.values(s.nodes).map((n): [string, Box] => [n.id, inkOf(n)]), ...wiresOf(s)];
   words.forEach(([a, x], i) => {
     for (const [b, y] of [...things, ...words.slice(i + 1)]) if (hit(x, y)) out.push(`the ${a} touches ${b}`);
   });
@@ -192,16 +196,7 @@ export function noteFaults(model: Model, s: SheetLayout): string[] {
     [n.id, inkOf(n)],
     [`label of ${n.id}`, labelBox(n.label)],
   ]);
-  for (const g of s.groups) {
-    const text = groupTitle(model, g.id);
-    const at = titleSpot(s, g, text);
-    things.push([`title of ${g.id}`, [at.x, at.y - 8.5, textWidth(text, SHEET_TEXT.header), 10]]);
-  }
-  for (const w of s.wires)
-    for (let i = 1; i < w.pts.length; i++) {
-      const [a, b] = [w.pts[i - 1]!, w.pts[i]!];
-      things.push([w.edge, [Math.min(a[0], b[0]) - 0.5, Math.min(a[1], b[1]) - 0.5, Math.abs(a[0] - b[0]) + 1, Math.abs(a[1] - b[1]) + 1]]);
-    }
+  things.push(...titlesOf(model, s), ...wiresOf(s));
   mine.forEach(([own, a, x], i) => {
     if (!holds([-10, -10, s.w + 20, s.h + 20], x)) out.push(`${a} is off the sheet`);
     for (const [b, y] of things) if (b !== own && hit(x, y)) out.push(`${a} touches ${b}`);
@@ -275,17 +270,9 @@ export function sideRule(s: SheetLayout, other: (id: string) => string | null): 
   return same ? 'twin' : turned ? 'mirror' : null;
 }
 
-export const modelOf = (input: unknown): Model => {
-  const r = parseOneLine(input);
-  if (!r.ok) throw new Error(r.issues.map((i) => i.text).join('; '));
-  return buildModel(r.doc);
-};
-export const sample = (id: string): OneLine => JSON.parse(readFileSync(fileURLToPath(new URL(`../../../samples/${id}.json`, import.meta.url)), 'utf8')) as OneLine;
-export const SAMPLES = ['data-hall-2n', 'commercial-service', 'industrial-mv', 'server-room'] as const;
-
 /** One-lines of the kinds that an engineer brings along: made up, no plant of anybody. */
 export const DOCUMENTS = ['block-redundant', 'three-transfer-switches', 'small-panel', 'two-substations', 'chargers', 'fifty-hertz'] as const;
-export const document = (id: string): OneLine => JSON.parse(readFileSync(fileURLToPath(new URL(`./documents/${id}.json`, import.meta.url)), 'utf8')) as OneLine;
+export const document = (id: string): In => JSON.parse(readFileSync(new URL(`./documents/${id}.json`, import.meta.url), 'utf8')) as In;
 
 const CABLES = ['4 sets 4#600 kcmil, 1#4/0 G', '3#12, 1#12 G, 3/4 in C', '2 sets 3-1/C 500 kcmil + 1/0 G'];
 /** The same one-line with a cable on every connection outside the lineups, and every fourth reading in doubt. */
@@ -307,9 +294,8 @@ export class Draft {
   nodes: Node[] = [];
   edges: Edge[] = [];
   assemblies: NonNullable<In['assemblies']> = [];
-  n(id: string, type: Node['type'], rest: Partial<Node> = {}): string {
+  n(id: string, type: Node['type'], rest: Partial<Node> = {}) {
     this.nodes.push({ id, type, ...rest });
-    return id;
   }
   run(...ids: string[]): this {
     for (let i = 1; i < ids.length; i++) {
@@ -457,18 +443,26 @@ export function onePanel(): In {
   return s.doc('one-panel');
 }
 
+/**
+ * Draws whole numbers below `n`, the same on every run. The high bits decide: the low ones of such a
+ * series repeat after a few draws, and a product beyond 2^53 loses them.
+ */
+export function dice(seed: number): (n: number) => number {
+  let x = seed >>> 0;
+  return (n) => Math.floor(((x = (Math.imul(x, 1103515245) + 12345) >>> 0) / 2 ** 32) * n);
+}
+
 /** A plant such as people draw: sources, a lineup, a tie now and then, transfer switches, panels, starters, every kind of load. */
 export function plant(seed: number): In {
-  let x = seed * 7919 + 101;
-  const next = (n: number) => (x = (x * 1103515245 + 12345) % 2147483648) % n;
+  const next = dice(seed * 7919 + 101);
   const s = new Draft();
   const lv = { v: 480, ...(next(3) ? { phases: 3 as const, wires: 4 as const } : {}) };
   const count = 1 + next(3);
   const loads = ['pump', 'chiller', 'lighting', 'generic', 'crah'] as const;
-  const cb = (id: string, home: string | undefined, a: number) => {
+  const cb = (id: string, home: string, a: number) => {
     const spare = !next(9);
     s.n(id, 'breaker', {
-      ...(home ? { in: home } : {}),
+      in: home,
       ...(spare ? { name: 'Spare', normal: 'open' as const } : {}),
       rating: { a, poles: 3, ...(next(4) ? {} : { frameA: a * 2 }) },
     });
@@ -488,11 +482,9 @@ export function plant(seed: number): In {
     }
     for (let k = 1, n = 2 + next(8); k <= n; k++) {
       const f = `52-F${i}${k}`;
-      if (!cb(f, home, 100 * (1 + next(12)))) {
-        s.run(`MAIN BUS ${i}`, f);
-        continue;
-      }
+      const used = cb(f, home, 100 * (1 + next(12)));
       s.run(`MAIN BUS ${i}`, f);
+      if (!used) continue;
       const kind = next(5);
       if (kind === 0) {
         s.n(`LP-${i}${k}`, 'panel', { rating: { a: 225, v: 480 } });
@@ -557,8 +549,7 @@ export function shuffled(d: In, seed: number): In {
 }
 /** Any graph at all: random types, random connections, loops included. */
 export function tangle(seed: number, size: number): In {
-  let x = seed * 7919 + 17;
-  const next = (n: number) => (x = (x * 1103515245 + 12345) % 2147483648) % n;
+  const next = dice(seed * 7919 + 17);
   const types: Node['type'][] = [
     'utility',
     'generator',
@@ -605,7 +596,6 @@ export function drawn(doc: In, unit: number): In {
 }
 /** Positions that make no sense, some of them on top of each other. */
 export function scattered(doc: In, seed: number): In {
-  let x = seed * 31 + 7;
-  const next = (n: number) => (x = (x * 1103515245 + 12345) % 2147483648) % n;
+  const next = dice(seed * 31 + 7);
   return { ...doc, nodes: doc.nodes.map((n) => ({ ...n, pos: { x: next(20) * 3 - 10, y: next(20) * 3 } })) };
 }

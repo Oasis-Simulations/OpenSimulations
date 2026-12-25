@@ -82,8 +82,11 @@ export function frontNeed(it: Item, c: Condition): Depth {
 export function rearNeed(it: Item, c: Condition): Depth {
   return larger(workingDepth(it.volts, c), it.spec.clearance.rear, it);
 }
-const larger = (rule: Depth, own: number, it: Item): Depth =>
-  own > rule.depth + 0.02 ? { depth: own, rule: `Service space of the ${it.spec.title.toLowerCase()}: ${own.toFixed(2)} m, more than ${rule.rule}` } : rule;
+/** The larger of the two always counts. A difference that nobody can see in the numbers needs no words. */
+const larger = (rule: Depth, own: number, it: Item): Depth => ({
+  depth: Math.max(rule.depth, own),
+  rule: own > rule.depth + 0.02 ? `Service space of the ${it.spec.title.toLowerCase()}: ${own.toFixed(2)} m, more than ${rule.rule}` : rule.rule,
+});
 
 /** How far the working space of a narrow unit reaches past its sides. */
 export const spareSide = (it: Item) => Math.max(0, (workingWidth(it.volts, it.w) - it.w) / 2);
@@ -96,6 +99,8 @@ export function sideGap(a: Item, b: Item): number {
 export function gapIn(a: Item, b: Item): number {
   return a.spec.rearAccess !== b.spec.rearAccess ? Math.max(WALK, sideGap(a, b)) : sideGap(a, b);
 }
+/** Length of units in a row along a wall, with the gaps between them. */
+export const lengthOf = (row: Item[]) => row.reduce((n, it, i) => n + it.w + (i ? gapIn(row[i - 1]!, it) : 0), 0);
 /** Space beside the first or the last unit of a run that ends at a wall. */
 export const cornerGap = (it: Item) => Math.max(0.05, it.spec.clearance.side, spareSide(it) + 0.005, it.spec.rearAccess ? WALK : 0);
 
@@ -153,7 +158,8 @@ const standby = (it: Item) => {
 
 /**
  * A lineup with two mains stands between the transformers that feed it: the double-ended
- * substation. The three form one block, and no row may end inside it. Everything else is a block of one.
+ * substation. The three form one block, and no row may end inside it. Everything else is a block of one,
+ * also a second lineup on a transformer that already stands beside another one.
  */
 export function doubleEnded(order: Item[], flow: Flow): Item[][] {
   let out = order.map((it) => [it]);
@@ -164,6 +170,7 @@ export function doubleEnded(order: Item[], flow: Flow): Item[][] {
     // on a wall they hang wherever there is room
     if ([gear, ...feeds].some((it) => it.wall)) continue;
     if (feeds.length !== 2 || first!.length !== 1 || second!.length !== 1) continue;
+    if (!feeds.every((it) => out.some((b) => b.length === 1 && b[0] === it))) continue;
     out = out.filter((b) => !feeds.includes(b[0]!));
     out.splice(
       out.findIndex((b) => b[0] === gear),
@@ -232,7 +239,6 @@ export function walkOrder(items: Item[], flow: Flow, bySide: boolean): Item[] {
   while (out.length < items.length) {
     // a loop has no first unit: start it at the one nearest the source
     const it = ready.pop() ?? rest.find((x) => !done.has(x.key))!;
-    if (done.has(it.key)) continue;
     done.add(it.key);
     out.push(it);
     const freed: Item[] = [];

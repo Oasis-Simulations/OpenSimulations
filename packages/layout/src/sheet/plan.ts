@@ -52,14 +52,12 @@ export interface Bar {
   section: Block;
   /** text block that sits on the left end of a bus, or beside the right end of a panel */
   noteW: number;
-  noteLines: number;
   noteLeaf: Leaf | null;
   panel: boolean;
 }
 
 export interface Port {
   key: string;
-  edges: string[];
   dx: number;
 }
 export interface Part {
@@ -71,7 +69,6 @@ export interface Part {
   tops: Port[];
   bots: Port[];
   lines: string[];
-  labelW: number;
   bar?: Bar;
   /** battery string beside a UPS, nearest item first */
   string?: { ids: string[]; edges: string[]; cells: number[]; dir: 'left' | 'right' };
@@ -396,7 +393,6 @@ export function makePlan(model: Model): Plan {
   };
   for (const id of vis) homeOf(id);
 
-  const chainOf = new Map<string, Block>();
   const parts = new Map<string, Part>();
   const at = (id: string) => ({ node: id, key: K(id), comp: compOf.get(id)!, side: side.get(id) ?? 0 });
   const makePart = (id: string, parent: Block): Part => {
@@ -404,11 +400,9 @@ export function makePlan(model: Model): Plan {
     const o = orient.get(id) ?? 'down';
     const lines = labelLines(model, info(id).node);
     const labelW = Math.ceil(linesWidth(lines));
-    let [hw, hh] = halfOf(model, id) as [number, number];
     const tall = (lines.length * TEXT.line) / 2;
     const below = (s === 'load' || s === 'motor') && !outs.get(id)!.length;
-    const feeds = ins.get(id)!.length;
-    if (s === 'load' && feeds > 1) [hw, hh] = [10 * feeds + 5, 15];
+    const [hw, hh] = halfOf(model, id, ins.get(id)!.length);
     let box: [number, number, number, number];
     const string = strings.get(id);
     let cells: number[] = [];
@@ -421,7 +415,7 @@ export function makePlan(model: Model): Plan {
       box[2] = Math.max(box[2], 14 + 3 * TEXT.line);
     }
     box = box.map((v) => 5 * Math.ceil(v / 5 - 1e-6)) as typeof box;
-    const p: Part = { id, sym: s, leaf: leaf('node', rank.get(id)!, parent, box, at(id)), orient: o, tops: [], bots: [], lines, labelW };
+    const p: Part = { id, sym: s, leaf: leaf('node', rank.get(id)!, parent, box, at(id)), orient: o, tops: [], bots: [], lines };
     if (string) p.string = { ...string, cells, dir: 'left' };
     parts.set(id, p);
     return p;
@@ -459,12 +453,12 @@ export function makePlan(model: Model): Plan {
     members.forEach((m) => taken.add(m));
     const hh = HALF[sym.get(id)!][1];
     const barLeaf = leaf('bar', r, s, [0, 0, hh, hh], at(id));
-    const bar: Bar = { id, leaf: barLeaf, section: s, noteW: labelW + 4, noteLines: lines.length, noteLeaf: null, panel };
+    const bar: Bar = { id, leaf: barLeaf, section: s, noteW: labelW + 4, noteLeaf: null, panel };
     s.bar = bar;
     if (panel) barLeaf.up = barLeaf.dn = Math.max(hh, 5 * Math.ceil((lines.length * TEXT.line) / 10));
     else if (mains.length) bar.noteLeaf = leaf('note', r - 1, s, [0, 5 * Math.ceil((labelW + 4) / 5), 0, 0], { key: -1, comp: s.comp, side: s.side });
     else barLeaf.up = 5 + lines.length * TEXT.line;
-    parts.set(id, { id, sym: sym.get(id)!, leaf: barLeaf, orient: 'down', tops: [], bots: [], lines, labelW, bar });
+    parts.set(id, { id, sym: sym.get(id)!, leaf: barLeaf, orient: 'down', tops: [], bots: [], lines, bar });
     for (const m of members) makePart(m, s);
     return s;
   };
@@ -478,12 +472,10 @@ export function makePlan(model: Model): Plan {
     if (mineTies.length !== 1) continue;
     const parent = homeOf(id);
     const c = block('chain', id, parent, K(id));
-    c.comp = compOf.get(id)!;
     parent.kids.push(c);
     let cur = id;
     let from: Tie | null = null;
     for (;;) {
-      chainOf.set(cur, c);
       makeSection(cur, c);
       const t: Tie | undefined = links.get(cur)!.find((x) => x !== from);
       if (!t) break;
@@ -493,7 +485,7 @@ export function makePlan(model: Model): Plan {
         const labelW = Math.ceil(linesWidth(lines));
         const half = 5 * Math.ceil(Math.max(halfOf(model, d)[1] + 5, labelW / 2 + 4) / 5);
         const lf = leaf('tie', rank.get(d)!, c, [half, half, 14 + lines.length * TEXT.line, 10], at(d));
-        parts.set(d, { id: d, sym: sym.get(d)!, leaf: lf, orient: 'down', tops: [], bots: [], lines, labelW });
+        parts.set(d, { id: d, sym: sym.get(d)!, leaf: lf, orient: 'down', tops: [], bots: [], lines });
       }
       from = t;
       cur = t.a === cur ? t.b : t.a;
@@ -518,11 +510,10 @@ export function makePlan(model: Model): Plan {
   // ---------------------------------------------------------------- ports, lanes and pieces
   const pieces: Piece[] = [];
   const route = new Map<string, Piece[]>();
-  const port = (p: Part, s: Side, key: string, edge: string): Port => {
+  const port = (p: Part, s: Side, key: string): Port => {
     const list = s === 'top' ? p.tops : p.bots;
     let q = list.find((x) => x.key === key);
-    if (!q) list.push((q = { key, edges: [], dx: 0 }));
-    q.edges.push(edge);
+    if (!q) list.push((q = { key, dx: 0 }));
     return q;
   };
   const endOf = (e: OneLineEdge, id: string, isFrom: boolean, other: string): End => {
@@ -534,7 +525,7 @@ export function makePlan(model: Model): Plan {
     const key = isFrom ? 'out' : terminal.get(e.id)!;
     const source = type(id) === 'utility' || type(id) === 'generator' || type(id) === 'battery';
     const s: Side = p.orient === 'side' ? 'top' : source ? 'bot' : isFrom === (p.orient === 'down') ? 'bot' : 'top';
-    return { leaf: p.leaf, side: s, part: p, port: port(p, s, source ? 'out' : key, e.id) };
+    return { leaf: p.leaf, side: s, part: p, port: port(p, s, source ? 'out' : key) };
   };
   for (const e of edges) {
     if (strings.size && hidden.has(e.from)) continue;

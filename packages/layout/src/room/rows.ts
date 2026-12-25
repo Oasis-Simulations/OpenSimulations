@@ -4,9 +4,9 @@
  * with row 1, and so on. The last row stands against the south wall when it faces north.
  * Because both ends stay free, every aisle has two ways out and doors fit in the corners.
  */
-import { frontNeed, gapIn, median, rearNeed, sideGap, standoff, toWorld, type Item } from './items';
+import { frontNeed, gapIn, lengthOf, rearNeed, sideGap, standoff, type Item } from './items';
 import { END_AISLE, GATE_WAY, HALF_WALL, MOVE_AISLE, WALK, YARD_EDGE, YARD_SETBACK } from './rules';
-import { mirrored, pareto, type Laid, type Line, type Shape, type Spot } from './shape';
+import { mirrored, pareto, portLine, type Laid, type Line, type Shape, type Spot } from './shape';
 
 /** Room in front of floor gear beyond the working space, so that people can pass and carts can turn. */
 const COMFORT = 0.45;
@@ -15,7 +15,6 @@ const MAX_ROWS = 10;
 const GOOD_ASPECT = 2.5;
 const LONG_ASPECT = 3.4;
 
-const lengthOf = (row: Item[]) => row.reduce((n, it, i) => n + it.w + (i ? gapIn(row[i - 1]!, it) : 0), 0);
 const extended = (row: Item[], len: number, block: Item[]) => len + lengthOf(block) + (row.length ? gapIn(row[row.length - 1]!, block[0]!) : 0);
 
 /** Split the blocks of `floor` into at most `n` runs no longer than `cap`, and put wall units where a wall is free. */
@@ -101,18 +100,16 @@ function stack(rows: Item[][]): Stack {
   return { rows, backs, depth: z, aisles };
 }
 
-const portLine = (spots: Spot[], axis: 0 | 2) =>
-  median(
-    spots.flatMap((s) => s.item.res.ports.filter((p) => p.entry === 'top').map((p) => toWorld(p.at, s.x, s.z, s.quarter)[axis])).concat(spots.map((s) => (axis === 0 ? s.x : s.z))),
-  );
-
 /** Arrange floor units and wall units of one indoor room. Both lists are in walking order; the units of a block stay side by side. */
 export function rowShapes(floor: Item[][], wall: Item[], move: boolean): Shape[] {
   const all = [...floor.flat(), ...wall];
   const beside = maxOf(all, (it) => it.spec.clearance.side);
   const ends: [number, number] = [Math.max(beside, move ? MOVE_AISLE : END_AISLE), Math.max(beside, END_AISLE)];
-  // long enough for one row in any order
-  const total = all.reduce((n, it) => n + it.w + Math.max(WALK, it.spec.clearance.side, 0.5), 1);
+  // long enough for one row, also when one unit asks for so much beside it that it sets the gap on both sides
+  const total = Math.max(
+    all.reduce((n, it) => n + it.w + Math.max(WALK, it.spec.clearance.side, 0.5), 1),
+    lengthOf(all),
+  );
   const widest = maxOf(all, (it) => it.w);
   const out: (Shape & { rows: number })[] = [];
   const seen = new Set<string>();

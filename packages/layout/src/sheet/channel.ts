@@ -39,7 +39,7 @@ export function routeChannel(nets: readonly Net[], pitch = 10): Routed {
   for (const n of nets) for (const x of [...n.top, ...n.bot]) used.add(x);
 
   let order: number[] | null = null;
-  for (let guard = 0; guard <= nets.length && !order; guard++) {
+  while (!order) {
     const cyc = sortRuns(runs);
     if (Array.isArray(cyc)) order = cyc;
     else {
@@ -52,7 +52,6 @@ export function routeChannel(nets: readonly Net[], pitch = 10): Routed {
       runs = runs.flatMap((q, i) => (i === cyc.stuck ? [run(q.net, 1, q.top, [x]), run(q.net, 2, [x], q.bot)] : [q]));
     }
   }
-  order ??= runs.map((_, i) => i);
   const track = new Array<number>(runs.length).fill(0);
   let tracks = 0;
   order.forEach((i, k) => {
@@ -101,7 +100,7 @@ function sortRuns(runs: readonly Run[]): number[] | { stuck: number } {
     if (best < 0) {
       // a splittable run in the loop: the widest gives the most room
       const cand = [...left].filter((i) => runs[i]!.part === 0).sort((a, b) => runs[b]!.hi - runs[b]!.lo - (runs[a]!.hi - runs[a]!.lo) || a - b);
-      return { stuck: cand[0] ?? [...left][0]! };
+      return { stuck: cand[0]! };
     }
     left.delete(best);
     order.push(best);

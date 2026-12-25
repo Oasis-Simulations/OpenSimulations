@@ -41,13 +41,10 @@ export function assignPorts(p: Plan, upsSpan: Map<string, number>): void {
       continue;
     }
     if (sym === 'ats' || sym === 'sts') {
-      // a transfer switch keeps both its poles, also when only one is wired
-      if (tops.length === 1) tops[0]!.dx = -20;
-      else {
-        // and the first source is on the left of every one of them, also where that crosses two wires
-        tops.sort((a, b) => Number(LAST.has(a.key)) - Number(LAST.has(b.key)));
-        tops.forEach((q, i) => (q.dx = -20 + 40 * i));
-      }
+      // a transfer switch keeps both its poles, also when only one is wired, and the first source is
+      // on the left of every one of them, also where that crosses two wires
+      tops.sort((a, b) => Number(LAST.has(a.key)) - Number(LAST.has(b.key)));
+      tops.forEach((q, i) => (q.dx = -20 + 40 * i));
     } else if (sym === 'ups') {
       const s = upsSpan.get(part.id) ?? 80;
       tops.forEach((q, i) => (q.dx = tops.length === 1 ? 0 : tops.length === 2 ? -s / 2 + s * i : -s / 2 + (s / 2) * i));

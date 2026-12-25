@@ -40,12 +40,14 @@ export function listUnits(source: Model): UnitRequest[] {
     const base: EquipKind = a.kind === 'paralleling-switchgear' ? (a.volts > MV_LIMIT ? 'mv-switchgear' : 'lv-switchgear') : a.kind;
     add(a.id, base, ids, { ...a, buses, devices });
   }
-  const neighbours = (id: string) => [...model.incoming.get(id)!.map((e) => e.from), ...model.outgoing.get(id)!.map((e) => e.to)];
-  // breakers that come mounted on their equipment
+  const neighbours = (id: string) => [...new Set([...model.incoming.get(id)!.map((e) => e.from), ...model.outgoing.get(id)!.map((e) => e.to)])];
+  // breakers that come mounted on their equipment; one between two such units is mounted on neither
+  const carries = (id: string) => (type(id) === 'generator' || type(id) === 'battery') && !model.nodes.get(id)!.assembly;
+  const mounted = (id: string) => inOrder(neighbours(id).filter((d) => loose(d) && neighbours(d).filter(carries).length === 1));
   for (const { node } of model.nodes.values()) {
     if (taken.has(node.id)) continue;
-    if (node.type === 'generator') add(node.id, 'generator', [node.id, ...inOrder(neighbours(node.id).filter(loose))]);
-    else if (node.type === 'battery') add(node.id, 'battery-cabinet', [node.id, ...inOrder(neighbours(node.id).filter(loose))]);
+    if (node.type === 'generator') add(node.id, 'generator', [node.id, ...mounted(node.id)]);
+    else if (node.type === 'battery') add(node.id, 'battery-cabinet', [node.id, ...mounted(node.id)]);
   }
   for (const { node } of model.nodes.values()) {
     if (taken.has(node.id) || SWITCHING.has(node.type)) continue;

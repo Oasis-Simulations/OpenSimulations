@@ -18,6 +18,13 @@ export const footprint = (u: Pick<PlacedUnit, 'pos' | 'size' | 'rotY'>): Rect =>
   return [u.pos[0] - w / 2, u.pos[2] - d / 2, u.pos[0] + w / 2, u.pos[2] + d / 2];
 };
 export const overlaps = (a: Rect, b: Rect, by = 0) => a[0] < b[2] - by && b[0] < a[2] - by && a[1] < b[3] - by && b[1] < a[3] - by;
+/** The smallest rectangle around all of them. */
+export const extent = (rs: Rect[]): Rect => [
+  Math.min(...rs.map((r) => r[0])),
+  Math.min(...rs.map((r) => r[1])),
+  Math.max(...rs.map((r) => r[2])),
+  Math.max(...rs.map((r) => r[3])),
+];
 
 /** Has an enclosure wide enough and a rating high enough for an entrance at each end. */
 export const wideGear = (it: Item) => it.live && it.w > LARGE_WIDTH && (it.amps >= LARGE_AMPS || it.volts > 1000);
@@ -164,8 +171,10 @@ export function placeDoors(b: Building, units: PlacedUnit[], doorsAt: Map<string
   if (!b.corridors.length && inside.length === 2) {
     const [a, c] = [...inside].sort((p, q) => p.rect[0] - q.rect[0]) as [Site, Site];
     const z = (Math.max(a.rect[1], c.rect[1]) + Math.min(a.rect[3], c.rect[3])) / 2;
-    // both rooms have a way out of their own, so this door is only there when nothing stands before it
-    put('z', a.rect[2], a.rect[1], a.rect[3], z, [DOOR.width], () => [a.draft.id, c.draft.id], false, WAY);
+    // both rooms have a way out of their own, so this door is only there when nothing stands before it,
+    // and never between two sides, which the wall keeps apart
+    const apart = a.draft.side && c.draft.side && a.draft.side !== c.draft.side;
+    if (!apart) put('z', a.rect[2], a.rect[1], a.rect[3], z, [DOOR.width], () => [a.draft.id, c.draft.id], false, WAY);
   }
   for (const c of b.corridors) {
     const mid = (c.rect[1] + c.rect[3]) / 2;

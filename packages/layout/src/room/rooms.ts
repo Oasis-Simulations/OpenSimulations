@@ -52,10 +52,13 @@ const NAME: Record<Job, string> = {
   parking: 'Parking',
 };
 const JOB_ORDER: Job[] = ['mv', 'elec', 'ups', 'battery', 'hall', 'mech', 'general', 'utility', 'generator', 'roof', 'parking'];
+/** These ids belong to the corridors, which come later. */
+const CORRIDOR = /^corridor(-\d+)?$/;
 /** Wall units one room can take before its walls get too long. */
 const WALL_UNITS = 24;
 
-export function draftRooms(items: Item[], flow: Flow): { rooms: RoomDraft[]; sides: string[]; notes: PlanNote[] } {
+/** With `onRoof` false everything stays below, whatever the drawing says. */
+export function draftRooms(items: Item[], flow: Flow, onRoof = true): { rooms: RoomDraft[]; sides: string[]; notes: PlanNote[] } {
   const notes: PlanNote[] = [];
   const count = (base: string, side?: string | null) => items.filter((it) => it.req.base === base && (side === undefined || it.side === side)).length;
   const racks = count('rack-row');
@@ -63,7 +66,7 @@ export function draftRooms(items: Item[], flow: Flow): { rooms: RoomDraft[]; sid
   const pumps = count('pump');
   const hallThere = racks > 0;
 
-  const roof = roofItems(items, flow);
+  const roof = onRoof ? roofItems(items, flow) : new Set<string>();
 
   const jobOf = (it: Item): Job => {
     if (roof.has(it.key)) return 'roof';
@@ -159,7 +162,7 @@ export function draftRooms(items: Item[], flow: Flow): { rooms: RoomDraft[]; sid
     const g = groups.get(k) ?? groups.set(k, { job: j, side, text, items: [] }).get(k)!;
     g.items.push(it);
   }
-  for (const [k, g] of [...groups]) {
+  for (const g of [...groups.values()]) {
     if (!g.text) continue;
     // the pole line and a utility transformer stay outside whatever the text says
     const poles = g.items.filter((it) => it.req.base === 'utility-service');
@@ -176,7 +179,6 @@ export function draftRooms(items: Item[], flow: Flow): { rooms: RoomDraft[]; sid
     g.job = top;
     const s = [...new Set(g.items.map((it) => it.side))];
     g.side = s.length === 1 ? s[0]! : null;
-    if (!g.items.length) groups.delete(k);
     if (inside && g.items.some((it) => it.outdoor))
       notes.push({
         id: 'outdoor-gear-indoors',
@@ -199,6 +201,7 @@ export function draftRooms(items: Item[], flow: Flow): { rooms: RoomDraft[]; sid
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '') || 'room';
+    if (CORRIDOR.test(id)) id = `room-${id}`;
     while (ids.has(id)) id += '-2';
     ids.add(id);
     const mirror = apart && g.side !== null && sides.indexOf(g.side) >= half;
@@ -218,7 +221,7 @@ export function draftRooms(items: Item[], flow: Flow): { rooms: RoomDraft[]; sid
   };
   for (const [, g] of [...groups].sort((a, b) => JOB_ORDER.indexOf(a[1].job) - JOB_ORDER.indexOf(b[1].job) || (a[0] < b[0] ? -1 : 1))) {
     const wall = walkOrder(g.items, flow, true).filter((it) => it.wall);
-    if (g.job === 'hall' || wall.length <= WALL_UNITS || g.items.every((it) => it.outdoor)) {
+    if (g.job === 'hall' || g.job === 'roof' || wall.length <= WALL_UNITS || g.items.every((it) => it.outdoor)) {
       add(g, g.items, '');
       continue;
     }
@@ -237,7 +240,9 @@ export function draftRooms(items: Item[], flow: Flow): { rooms: RoomDraft[]; sid
       units: [],
     });
   }
-  return { rooms: rooms.sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : 1)), sides: apart ? sides : [], notes };
+  // a room that the drawing names can hold both sides after all
+  const own = apart ? sides.filter((s) => rooms.some((r) => r.job === 'elec' && r.side === s)) : [];
+  return { rooms: rooms.sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : 1)), sides: own.length > 1 ? own : [], notes };
 }
 
 function shapesOf(job: Job, items: Item[], outdoor: boolean, flow: Flow, sides: string[]): Shape[] {
@@ -257,10 +262,9 @@ function shapesOf(job: Job, items: Item[], outdoor: boolean, flow: Flow, sides: 
     return yardShapes([poles, rest].filter((r) => r.length));
   }
   if (job === 'hall' || items.some((it) => it.req.base === 'rack-row')) {
-    const half = sides.length / 2;
     const all = [...new Set(items.map((it) => it.side).filter((s): s is string => !!s))].sort(byTag);
     const list = sides.length > 1 ? sides : all.length > 1 ? all : [];
-    const at = list.length ? (it: Item) => (it.side && list.includes(it.side) ? (list.indexOf(it.side) >= (list === sides ? half : list.length / 2) ? 1 : 0) : null) : () => null;
+    const at = (it: Item) => (it.side && list.includes(it.side) ? Number(list.indexOf(it.side) >= list.length / 2) : null);
     return hallShapes(walkOrder(items, flow, true), at);
   }
   const ordered = doubleEnded(walkOrder(items, flow, job === 'mech' || job === 'general'), flow);

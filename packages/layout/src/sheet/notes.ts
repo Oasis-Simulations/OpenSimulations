@@ -76,14 +76,19 @@ function thingsOf(model: Model, layout: SheetLayout): Things {
   return { fixed, wires };
 }
 
-const cables = new WeakMap<SheetLayout, CableNotes>();
-export function cableNotes(model: Model, layout: SheetLayout): CableNotes {
-  const known = cables.get(layout);
-  if (known) return known;
+/** Work something out once for a model and its layout. The same layout can serve another model, with other readings. */
+function once<T extends object>(work: (model: Model, layout: SheetLayout) => T): (model: Model, layout: SheetLayout) => T {
+  const known = new WeakMap<Model, WeakMap<SheetLayout, T>>();
+  return (model, layout) => {
+    const mine = known.get(model) ?? known.set(model, new WeakMap()).get(model)!;
+    return mine.get(layout) ?? mine.set(layout, work(model, layout)).get(layout)!;
+  };
+}
+
+export const cableNotes = once((model: Model, layout: SheetLayout): CableNotes => {
   const notes: CableNote[] = [];
   const listed: string[] = [];
   const out: CableNotes = { notes, listed };
-  cables.set(layout, out);
   const all = layout.wires.flatMap((w) => {
     const text = cableText(model, w.edge);
     return text ? [{ ...w, text }] : [];
@@ -135,7 +140,7 @@ export function cableNotes(model: Model, layout: SheetLayout): CableNotes {
     else listed.push(w.edge);
   }
   return out;
-}
+});
 
 export interface DoubtSpot {
   kind: 'node' | 'edge';
@@ -143,13 +148,9 @@ export interface DoubtSpot {
   x: number;
   y: number;
 }
-const doubts = new WeakMap<SheetLayout, DoubtSpot[]>();
 /** Where the question mark of each unchecked reading stands: at a corner of its symbol, or beside its wire. */
-export function doubtSpots(model: Model, layout: SheetLayout): DoubtSpot[] {
-  const known = doubts.get(layout);
-  if (known) return known;
+export const doubtSpots = once((model: Model, layout: SheetLayout): DoubtSpot[] => {
   const out: DoubtSpot[] = [];
-  doubts.set(layout, out);
   if (!model.unchecked.length) return out;
   const things = thingsOf(model, layout);
   const notes = cableNotes(model, layout).notes;
@@ -182,7 +183,10 @@ export function doubtSpots(model: Model, layout: SheetLayout): DoubtSpot[] {
           [x + w + d + 5, y + h / 2],
         );
     } else {
-      const runs = segments(wires.get(u.id)!).sort((p, q) => len(q) - len(p));
+      const pts = wires.get(u.id)!;
+      const runs = segments(pts).sort((p, q) => len(q) - len(p));
+      // two symbols that touch share one point and have no wire between them: beside that point then
+      if (!runs.length) for (const d of [1.5, 12, 30]) spots.push([pts[0]![0] - r - d, pts[0]![1]], [pts[0]![0] + r + d, pts[0]![1]]);
       // beside the wire: on it, the line would run through the mark
       for (const [a, b] of runs)
         for (const f of [0.5, 0.35, 0.65, 0.2, 0.8])
@@ -192,5 +196,5 @@ export function doubtSpots(model: Model, layout: SheetLayout): DoubtSpot[] {
     out.push({ kind: u.kind, id: u.id, x, y });
   }
   return out;
-}
+});
 const len = ([a, b]: readonly [V2, V2]) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);

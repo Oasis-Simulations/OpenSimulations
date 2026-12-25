@@ -1,5 +1,6 @@
 /** Checks on a room plan that hold for every one-line. Each returns what is wrong, as text. */
 import { isLot, isRoof } from '../src/index';
+import { extent } from '../src/room/doors';
 import { type Catalog, type Door, type Model, type PlacedUnit, type RoomPlan, type V3 } from '@openline3d/core';
 import { makeItems } from '../src/room/items';
 
@@ -48,9 +49,8 @@ export function checkClearance(p: RoomPlan, need: Clearances): string[] {
   return out;
 }
 
-export function checkSpace(p: RoomPlan, need: Clearances = new Map()): string[] {
+export function checkSpace(p: RoomPlan, need: Clearances): string[] {
   const out: string[] = [];
-  const rear = new Map([...need].map(([k, c]) => [k, c.rear]));
   const boxes = p.units.map((u) => ({ u, r: box(u) }));
   const rooms = new Map(p.rooms.map((r) => [r.id, r]));
   boxes.forEach((a, i) => {
@@ -76,10 +76,11 @@ export function checkSpace(p: RoomPlan, need: Clearances = new Map()): string[] 
     const room = rooms.get(u.room)!.rect;
     const back = Math.min(...[r[0] - room[0], r[1] - room[1], room[2] - r[2], room[3] - r[3]].map((v) => Math.abs(v - 0.1)));
     // it hangs on the wall, or as far before it as it asks for
-    if (back > (rear.get(u.key) ?? 0) + EPS) out.push(`${u.key} does not touch a wall`);
+    if (back > need.get(u.key)!.rear + EPS) out.push(`${u.key} does not touch a wall`);
   }
   p.rooms.forEach((a, i) => {
     for (const b of p.rooms.slice(i + 1)) if (hit(a.rect, b.rect) && isRoof(a) === isRoof(b)) out.push(`${a.id} overlaps ${b.id}`);
+    if (isRoof(a) && !inside(a.rect, extent(p.rooms.filter((r) => !r.outdoor).map((r) => r.rect)))) out.push(`${a.id} reaches past the building`);
     if (isRoof(a)) for (const b of p.rooms) if (!b.outdoor && a.floorY < b.ceilingY + 0.3) out.push(`the roof lies under the ceiling of ${b.id}`);
     if (!a.outdoor && (a.ceilingY < 3.6 - EPS || a.ceilingY > 7)) out.push(`${a.id} has a ceiling of ${a.ceilingY}`);
   });
@@ -231,17 +232,15 @@ export function checkRoutes(p: RoomPlan, m: Model): string[] {
           const walls = alongX ? [x0, x1] : [z0, z1];
           const at = alongX ? s[2] : s[0];
           const [w0, w1] = alongX ? [z0, z1] : [x0, x1];
-          const own = alongX ? [z0, z1] : [x0, x1];
+          const [from, to] = alongX ? [seg[0], seg[2]] : [seg[1], seg[3]];
           for (const w of walls) {
-            const [from, to] = alongX ? [seg[0], seg[2]] : [seg[1], seg[3]];
             if (from < w - 0.05 && to > w + 0.05 && at > w0 + 0.001 && at < w1 - 0.001) {
               if (at < w0 + 0.1 || at > w1 - 0.1) out.push(`route ${r.edge} meets a corner of ${room.id}`);
               if (lo < 2.1) out.push(`route ${r.edge} passes a wall of ${room.id} at ${lo} m`);
             }
           }
-          const [r0, r1] = alongX ? [x0, x1] : [z0, z1];
-          const [q0, q1] = alongX ? [seg[0], seg[2]] : [seg[1], seg[3]];
-          if (own.some((w) => Math.abs(w - at) < 0.09) && Math.min(q1, r1) - Math.max(q0, r0) > 0.3) out.push(`route ${r.edge} runs inside a wall of ${room.id}`);
+          if ([w0, w1].some((w) => Math.abs(w - at) < 0.09) && Math.min(to, walls[1]!) - Math.max(from, walls[0]!) > 0.3)
+            out.push(`route ${r.edge} runs inside a wall of ${room.id}`);
         }
     }
   }

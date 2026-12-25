@@ -2,9 +2,9 @@
  * The data hall: rack rows front to front across cold aisles, power units and air handlers on the
  * walls at the row ends (A on one side, B on the other), so that air returns along the hot aisles.
  */
-import { cornerGap, frontNeed, gapIn, median, standoff, toWorld, type Item } from './items';
+import { cornerGap, frontNeed, gapIn, lengthOf, standoff, type Item } from './items';
 import { COLD_AISLE, GEAR_AISLE, HALF_WALL, HOT_AISLE } from './rules';
-import { mirrored, pareto, type Laid, type Line, type Shape, type Spot } from './shape';
+import { mirrored, pareto, portLine, type Laid, type Line, type Shape, type Spot } from './shape';
 
 const CROSS = 1.2;
 /** Set on a unit that people also work on from behind. */
@@ -12,7 +12,6 @@ const behind = (it: Item) => (it.spec.rearAccess ? { rear: 2 as const } : {});
 /** What a unit at a wall takes of the floor, the space behind it included. */
 const reach = (it: Item) => standoff(it) + it.d;
 const max = (v: number[], floor = 0) => v.reduce((a, b) => Math.max(a, b), floor);
-const runOf = (items: Item[]) => items.reduce((n, it, i) => n + it.w + (i ? gapIn(items[i - 1]!, it) : 0), 0);
 
 export function hallShapes(items: Item[], sideOf: (it: Item) => number | null): Shape[] {
   const racks = items.filter((it) => it.req.base === 'rack-row');
@@ -66,7 +65,7 @@ export function hallShapes(items: Item[], sideOf: (it: Item) => number | null): 
       const hang = (it: Item) => {
         const k = sideOf(it) ?? (run[0]! <= run[1]! ? 0 : 1);
         lists[k]!.push(it);
-        run[k] = runOf(order(lists[k]!));
+        run[k] = lengthOf(order(lists[k]!));
       };
       around.filter((it) => it.req.base === 'crah').forEach(hang);
       const power = around.filter((it) => it.req.base !== 'crah');
@@ -75,7 +74,7 @@ export function hallShapes(items: Item[], sideOf: (it: Item) => number | null): 
         for (const k of [0, 1]) {
           // the power units of one side stay together
           const own = power.filter((it) => (sideOf(it) ?? 0) === k);
-          if (runOf(order([...lists[k]!, ...own])) <= cap) lists[k]!.push(...own);
+          if (lengthOf(order([...lists[k]!, ...own])) <= cap) lists[k]!.push(...own);
           else over[k]!.push(...own);
         }
       if (extra && !over[0].length && !over[1].length) continue;
@@ -105,13 +104,13 @@ export function hallShapes(items: Item[], sideOf: (it: Item) => number | null): 
           : 0,
       ) as [number, number];
       const corners = 2 * max([...lists[0], ...lists[1]].map(cornerGap), 0.05);
-      const d = Math.max(stackDepth + southDepth + northDepth, max([runOf(order(lists[0])), runOf(order(lists[1]))]) + 2 * HALF_WALL + corners);
+      const d = Math.max(stackDepth + southDepth + northDepth, max([lengthOf(order(lists[0])), lengthOf(order(lists[1]))]) + 2 * HALF_WALL + corners);
       const corner = [0, 1].map((k) => deep[k]! + aisle[k]!);
       // the middle of the north wall stays free for the doors to the corridor
       const wallRun = Math.max(
         ...ends.map(([west, east], e) => {
           const [a, b] = [west!.at(-1), east!.at(-1)];
-          return a || b ? runOf(west!) + runOf(east!) + Math.max(e ? 2.6 : 0.5, a && b ? gapIn(a, b) : 0) : 0;
+          return a || b ? lengthOf(west!) + lengthOf(east!) + Math.max(e ? 2.6 : 0.5, a && b ? gapIn(a, b) : 0) : 0;
         }),
       );
       // units on the end walls keep out of the corners in front of the side walls
@@ -137,7 +136,7 @@ export function hallShapes(items: Item[], sideOf: (it: Item) => number | null): 
           });
           for (let r = 0; r < per && racks.length; r++) {
             const row = spots.filter((s) => grid.some((g) => g[r] === s.item));
-            lines.push({ o: 'x', c: portAt(row, 2), a: HALF_WALL, b: W - HALF_WALL, for: row.map((s) => s.item) });
+            lines.push({ o: 'x', c: portLine(row, 2), a: HALF_WALL, b: W - HALF_WALL, for: row.map((s) => s.item) });
           }
           for (const k of [0, 1] as const) {
             const { north, mid, south: end } = strip(lists[k]);
@@ -165,7 +164,7 @@ export function hallShapes(items: Item[], sideOf: (it: Item) => number | null): 
             if (mid.length) {
               const before = north.length ? gapIn(north[north.length - 1]!, mid[0]!) : 0;
               const after = end.length ? gapIn(end[0]!, mid[mid.length - 1]!) : 0;
-              let m = a + before + (b - after - (a + before) - runOf(mid)) / 2;
+              let m = a + before + (b - after - (a + before) - lengthOf(mid)) / 2;
               mid.forEach((it, i) => {
                 m += i ? gapIn(mid[i - 1]!, it) : 0;
                 put(it, m);
@@ -173,7 +172,7 @@ export function hallShapes(items: Item[], sideOf: (it: Item) => number | null): 
               });
             }
             spots.push(...wall);
-            const c = wall.length ? portAt(wall, 0) : k ? W - HALF_WALL - 0.6 : HALF_WALL + 0.6;
+            const c = wall.length ? portLine(wall, 0) : k ? W - HALF_WALL - 0.6 : HALF_WALL + 0.6;
             lines.push({ o: 'z', c, a: HALF_WALL, b: D - HALF_WALL, for: wall.map((s) => s.item) });
           }
           ends.forEach((groups, e) => {
@@ -181,7 +180,7 @@ export function hallShapes(items: Item[], sideOf: (it: Item) => number | null): 
             // one side from the west corner, the other from the east corner, mirrored
             groups.forEach((own, k) => {
               const alone = !e && !groups[1 - k]!.length;
-              const at0 = alone ? (W - runOf(own)) / 2 : HALF_WALL + corner[k]! + dx;
+              const at0 = alone ? (W - lengthOf(own)) / 2 : HALF_WALL + corner[k]! + dx;
               let at = 0;
               own.forEach((it, i) => {
                 at += (i ? gapIn(own[i - 1]!, it) : 0) + it.w / 2;
@@ -198,7 +197,7 @@ export function hallShapes(items: Item[], sideOf: (it: Item) => number | null): 
             });
             if (!row.length) return;
             spots.push(...row);
-            lines.push({ o: 'x', c: portAt(row, 2), a: HALF_WALL, b: W - HALF_WALL, for: row.map((r) => r.item) });
+            lines.push({ o: 'x', c: portLine(row, 2), a: HALF_WALL, b: W - HALF_WALL, for: row.map((r) => r.item) });
           });
           const l: Laid = { spots, lines, doorsAt: northDepth ? [W / 2 - 1, way] : [HALF_WALL + deep[0]! + 1.15, W - HALF_WALL - deep[1]! - 1.15] };
           return mirror ? mirrored(l, W) : l;
@@ -208,9 +207,3 @@ export function hallShapes(items: Item[], sideOf: (it: Item) => number | null): 
   }
   return pareto(out);
 }
-
-const portAt = (spots: Spot[], axis: 0 | 2) =>
-  median([
-    ...spots.flatMap((s) => s.item.res.ports.filter((p) => p.entry === 'top').map((p) => toWorld(p.at, s.x, s.z, s.quarter)[axis])),
-    ...spots.map((s) => (axis ? s.z : s.x)),
-  ]);

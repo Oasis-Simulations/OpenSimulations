@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { Catalog, OneLineInput, RoomPlan, UnitContext, UnitSpec } from '@openline3d/core';
 import { openCatalog } from '@openline3d/equipment/catalog.ts';
 import { compileRoom, planSvg } from '../src/index';
-import { big, CASES, european, hospital, mainTieMain, modelOf, named, oddCatalog, radial, sample, twoN } from './room-cases';
+import { big, CASES, Draft, european, hospital, mainTieMain, modelOf, named, oddCatalog, radial, sample, twoN } from './room-cases';
 import { box, checkClearance, checkDoors, checkRoutes, checkSpace, checkUnits, checkWalk, clearancesOf } from './room-check';
-import { SLOW } from '../../../tools/testing/pace';
+import { SAMPLES } from '../../core/tests/helpers';
+import { busy, SLOW } from '../../../tools/testing/pace';
 
 const problems = (doc: OneLineInput, catalog = openCatalog) => {
   const m = modelOf(doc);
@@ -77,7 +78,7 @@ describe('the same one-line gives the same room', () => {
   });
 });
 
-const plan = (doc: OneLineInput): RoomPlan => compileRoom(modelOf(doc), openCatalog);
+const plan = (doc: OneLineInput) => compileRoom(modelOf(doc), openCatalog);
 const room = (p: RoomPlan, unit: string) => p.rooms.find((r) => r.id === p.units.find((u) => u.key === unit)!.room)!;
 
 describe('the data hall sample', () => {
@@ -172,6 +173,159 @@ describe('rooms by size and by name', () => {
   });
 });
 
+/** Switches of 30 A on a wall, each in the room that is named for it. */
+const switches = (...rooms: (string | undefined)[]) => {
+  const s = new Draft('switches');
+  rooms.forEach((room, i) => s.node(`S${i}`, 'switch', { rating: { v: 480, a: 30 }, ...(room ? { room } : {}) }));
+  return s;
+};
+const dry = { rating: { v: 480, vSecondary: 208, kva: 500 } };
+/** Two dry transformers on each of two sides. */
+const twoSides = (room?: string) => {
+  const s = new Draft('two-sides');
+  for (const side of ['A', 'B']) for (const i of [1, 2]) s.node(`T${i}-${side}`, 'transformer', { ...dry, side, ...(room ? { room } : {}) });
+  return s.doc();
+};
+/** The open catalogue, with something else in the resolved units of one kind. */
+const changed = (kind: string, more: (ctx: UnitContext, c: UnitSpec['clearance']) => UnitSpec['clearance']): Catalog => {
+  const spec = openCatalog[kind]!;
+  return {
+    ...openCatalog,
+    [kind]: {
+      ...spec,
+      resolve: (ctx: UnitContext) => {
+        const r = spec.resolve(ctx);
+        return { ...r, clearance: more(ctx, r.clearance ?? spec.clearance) };
+      },
+    },
+  };
+};
+
+describe('plants that are put together in another way', () => {
+  it.each([
+    ['both transformers', ['TA', 'TB']],
+    ['one transformer', ['TA', 'TC']],
+  ])('keeps two lineups with two mains that share %s', (_name, second) => {
+    const s = new Draft('shared');
+    for (const [id, side] of [
+      ['TA', 'A'],
+      ['TB', 'B'],
+      ['TC', 'B'],
+    ] as const)
+      if (id !== 'TC' || second.includes('TC')) s.node(id, 'transformer', { ...dry, side });
+    for (const [i, feeds] of [['TA', 'TB'], second].entries()) {
+      s.assemblies.push({ id: `SB${i}`, kind: 'switchboard', rating: { v: 208, a: 1200 } });
+      feeds.forEach((t, k) => {
+        s.node(`BUS${i}${k}`, 'bus', { in: `SB${i}`, side: 'AB'[k]!, rating: { v: 208, a: 1200 } });
+        s.run(t, `BUS${i}${k}`);
+      });
+    }
+    expect(problems(s.doc())).toEqual([]);
+  });
+  it('finds a length for units of which one asks for far more beside it than the others', () => {
+    const s = new Draft('wide-middle');
+    for (const id of ['A', 'B', 'C']) s.node(id, 'transformer', dry);
+    expect(
+      problems(
+        s.doc(),
+        changed('dry-transformer', (ctx, c) => ({ ...c, side: ctx.ids[0] === 'B' ? 4 : 0.2 })),
+      ),
+    ).toEqual([]);
+  });
+  it('keeps the least space in front of a unit to the millimetre', () => {
+    const p = compileRoom(
+      modelOf(switches(undefined).doc()),
+      changed('disconnect', (_ctx, c) => ({ ...c, front: 1.08 })),
+    );
+    expect(p.clear.find((c) => c.unit === 'S0' && c.face === 'front')!.depth).toBe(1.08);
+  });
+  it('tells a room that the drawing calls a corridor from the corridor of the building', () => {
+    const doc = switches('Corridor', 'B', 'C', 'Corridor 2').doc();
+    expect(problems(doc)).toEqual([]);
+    expect(room(plan(doc), 'S0').name).toBe('Corridor');
+  });
+});
+
+describe('the strip on the roof', () => {
+  const rooftop = (below: number, above: number) => {
+    const s = switches(...Array.from({ length: below + above }, () => undefined));
+    s.nodes.slice(below).forEach((n) => (n.params = { where: 'roof' }));
+    return s.doc();
+  };
+  it.each([
+    [1, 12],
+    [6, 17],
+    [1, 25],
+  ])('gives way when the building of %i units is too small for the %i on it, with a note', (below, above) => {
+    const doc = rooftop(below, above);
+    expect(problems(doc)).toEqual([]);
+    const { notes, rooms } = plan(doc);
+    expect(rooms.filter((r) => r.outdoor)).toEqual([]);
+    expect(notes.find((n) => n.id === 'roof-units-below')!.units).toHaveLength(above);
+  });
+  it('stays one strip, however many units it holds', () => {
+    const doc = twoN(6);
+    for (let i = 0; i < 26; i++) doc.nodes.push({ id: `RT${i}`, type: 'switch', rating: { v: 480, a: 30 }, params: { where: 'roof' } });
+    expect(problems(doc)).toEqual([]);
+    const p = plan(doc);
+    expect(new Set(p.units.filter((u) => u.key.startsWith('RT')).map((u) => u.room))).toEqual(new Set(['roof']));
+  });
+});
+
+describe('two sides', () => {
+  it('have a wall without a door between their rooms', () => {
+    const p = plan(twoSides());
+    expect(problems(twoSides())).toEqual([]);
+    expect(p.rooms.map((r) => r.side)).toEqual(['A', 'B']);
+    expect(p.doors.filter((d) => !d.between.includes(null))).toEqual([]);
+    expect(p.notes.some((n) => n.id === 'side-wall')).toBe(true);
+  });
+  it('have no wall between them in a room that the drawing names for both', () => {
+    const p = plan(twoSides('Common'));
+    expect(p.rooms).toHaveLength(1);
+    expect(p.notes.filter((n) => n.id === 'side-wall')).toEqual([]);
+  });
+  it('leave the door between two ordinary rooms where it is', () => {
+    expect(plan(switches('X', 'Y').doc()).doors.filter((d) => !d.between.includes(null))).toHaveLength(1);
+  });
+  it('have trays at heights of their own, four sides as well', () => {
+    const s = new Draft('four');
+    for (const side of ['A', 'B', 'C', 'D']) {
+      for (const k of [1, 2]) s.node(`${side}${k}`, 'switch', { side, rating: { v: 480, a: 30 } });
+      s.run(`${side}1`, `${side}2`);
+    }
+    expect(problems(s.doc())).toEqual([]);
+    const tops = plan(s.doc()).routes.map((r) => Math.max(...r.pts.map((q) => q[1])));
+    expect(new Set(tops).size).toBe(4);
+  });
+});
+
+describe('busways', () => {
+  it.each([
+    ['the room next door', ['X', 'Y']],
+    ['a room across the corridor', ['X', 'Y', 'Z', 'W']],
+  ])('go to %s when the drawing asks for one', (_name, rooms) => {
+    const s = switches(...rooms, ...rooms);
+    for (let i = 1; i < rooms.length; i++) s.edges.push({ id: `B${i}`, from: 'S0', to: `S${i}`, kind: 'busway' });
+    s.edges.push({ id: 'IN', from: 'S0', to: `S${rooms.length}`, kind: 'busway' }, { id: 'T', from: 'S1', to: `S${rooms.length}` });
+    expect(problems(s.doc())).toEqual([]);
+    const p = plan(s.doc());
+    expect(p.routes.filter((r) => r.kind === 'busway').map((r) => r.edge)).toEqual([...rooms.slice(1).map((_, i) => `B${i + 1}`), 'IN']);
+    expect(p.routes.find((r) => r.edge === 'T')!.kind).toBe('tray');
+  });
+  it('come without being asked for only when both ends are known to carry 3000 A', () => {
+    const kind = (a?: number) => {
+      const s = new Draft('amps');
+      s.lineup('ONE', 'switchboard', 480, 4000);
+      s.assemblies.push({ id: 'TWO', kind: 'switchboard' });
+      s.node('TWO-BUS', 'bus', { in: 'TWO', rating: { v: 480, ...(a ? { a } : {}) } });
+      s.run('ONE-BUS', 'TWO-BUS');
+      return plan(s.doc()).routes[0]!.kind;
+    };
+    expect([kind(), kind(2500), kind(4000)]).toEqual(['tray', 'tray', 'busway']);
+  });
+});
+
 describe('what the notes say', () => {
   const notes = (doc: OneLineInput) => compileRoom(modelOf(doc), openCatalog).notes;
   const note = (doc: OneLineInput, id: string) => notes(doc).filter((n) => n.id === id);
@@ -209,13 +363,12 @@ describe('what the notes say', () => {
 });
 
 describe('the way out of a data hall', () => {
-  it.each([4, 6])('has doors on two walls with %i UPS a side', (n) => {
-    const p = plan(twoN(n));
-    const hall = p.rooms.find((r) => r.use === 'data-hall')!;
-    expect(new Set(p.doors.filter((d) => d.between.includes(hall.id)).map((d) => `${d.along}${d.at[d.along === 'x' ? 1 : 0]}`)).size).toBeGreaterThanOrEqual(2);
-  });
-  it('holds for a hall between two corridors', () => {
-    const p = plan(big());
+  it.each([
+    ['4 UPS a side', twoN(4)],
+    ['6 UPS a side', twoN(6)],
+    ['a corridor on either side of it', big()],
+  ])('has doors on two walls with %s', (_name, doc) => {
+    const p = plan(doc);
     const hall = p.rooms.find((r) => r.use === 'data-hall')!;
     expect(new Set(p.doors.filter((d) => d.between.includes(hall.id)).map((d) => `${d.along}${d.at[d.along === 'x' ? 1 : 0]}`)).size).toBeGreaterThanOrEqual(2);
   });
@@ -223,7 +376,7 @@ describe('the way out of a data hall', () => {
 
 describe('plan drawing', () => {
   it('is well formed, and names every unit', () => {
-    for (const id of ['data-hall-2n', 'commercial-service', 'industrial-mv', 'server-room']) {
+    for (const id of SAMPLES) {
       const p = plan(sample(id));
       const svg = planSvg(p);
       expect(svg).not.toMatch(/NaN|undefined|Infinity/);
@@ -238,9 +391,9 @@ describe('speed', () => {
     const m = modelOf(doc);
     compileRoom(m, openCatalog);
     const runs = [0, 1, 2, 3, 4].map(() => {
-      const t = performance.now();
+      const t = busy();
       compileRoom(m, openCatalog);
-      return performance.now() - t;
+      return busy() - t;
     });
     return Math.min(...runs);
   };

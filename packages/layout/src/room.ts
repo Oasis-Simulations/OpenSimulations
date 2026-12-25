@@ -7,7 +7,7 @@
  */
 import type { Catalog, ClearZone, Model, PlacedUnit, PlanRoom, RoomPlan } from '@openline3d/core';
 import { compose, ROOF } from './room/building';
-import { isLarge, placeDoors, wideGear } from './room/doors';
+import { extent, placeDoors, wideGear } from './room/doors';
 import { flowOf, frontNeed, makeItems, rearNeed, toWorld } from './room/items';
 import { assumptions, type PlanNote } from './room/notes';
 import { DECK, OVER } from './room/open';
@@ -32,8 +32,14 @@ const HIGH_CEILING = 6;
 export function compileRoom(model: Model, catalog: Catalog): BuiltRoom {
   const items = makeItems(model, catalog);
   const flow = flowOf(model, items);
-  const { rooms: drafts, sides, notes } = draftRooms(items, flow);
-  const building = compose(drafts, flow);
+  let draft = draftRooms(items, flow);
+  let building = compose(draft.rooms, flow);
+  if (!building) {
+    // the roof is too small for what the drawing puts there: it stays below, and a note says so
+    draft = draftRooms(items, flow, false);
+    building = compose(draft.rooms, flow)!;
+  }
+  const { rooms: drafts, sides, notes } = draft;
 
   // the middle of the building is the middle of the world
   const all = [...building.sites.map((s) => s.rect), ...building.corridors.map((c) => c.rect)];
@@ -118,10 +124,7 @@ export function compileRoom(model: Model, catalog: Catalog): BuiltRoom {
     });
 
   const short = new Set(notes.filter((n) => n.id === 'one-entrance' || n.id === 'no-door').flatMap((n) => n.units));
-  const twoWays = inside
-    .filter(isLarge)
-    .flatMap((s) => s.draft.items.filter(wideGear))
-    .filter((it) => !short.has(it.key));
+  const twoWays = inside.flatMap((s) => s.draft.items.filter(wideGear)).filter((it) => !short.has(it.key));
 
   const box = extent(rooms.map((r) => r.rect));
   return {
@@ -140,13 +143,6 @@ export function compileRoom(model: Model, catalog: Catalog): BuiltRoom {
 /** A ceiling in steps of 5 cm. */
 const up = (v: number) => Math.ceil(v * 20 - 1e-6) / 20;
 const inOrder = (notes: PlanNote[]) => [...notes].sort((a, b) => Number(a.severity === 'info') - Number(b.severity === 'info'));
-
-const extent = (rs: [number, number, number, number][]): [number, number, number, number] => [
-  Math.min(...rs.map((r) => r[0])),
-  Math.min(...rs.map((r) => r[1])),
-  Math.max(...rs.map((r) => r[2])),
-  Math.max(...rs.map((r) => r[3])),
-];
 
 function placed(s: Spot, room: RoomDraft): PlacedUnit {
   const { item: it } = s;

@@ -22,6 +22,8 @@ const EDGE = HALF_WALL + 0.05;
 /** Conductors beside a unit: half of the least gap between two units. */
 const BY = 0.075;
 const DUCT = 0.9;
+/** From busway to busway side by side, a little more than one is wide. */
+const BUSWAY_PITCH = 0.35;
 
 export interface RouteInput {
   model: Model;
@@ -75,7 +77,8 @@ export function placeRoutes({ model, building, units, laid, doors, deckAt }: Rou
     const onRoof = [a, b].some((u) => siteOf.get(u.key)!.band === ROOF);
     const outA = siteOf.get(a.key)!.band < 0;
     const outB = siteOf.get(b.key)!.band < 0;
-    const amps = Math.min(...[l.edge.from, l.edge.to].map((id) => ampsOf(model, id)).filter((v) => v > 0), Infinity);
+    // an end without a known current is no reason for a busway
+    const amps = Math.min(ampsOf(model, l.edge.from), ampsOf(model, l.edge.to));
     const sameRoom = a.room === b.room;
     const how =
       a === b
@@ -84,18 +87,22 @@ export function placeRoutes({ model, building, units, laid, doors, deckAt }: Rou
           ? 'roof'
           : outA || outB || (A.entry === 'bottom' && B.entry === 'bottom' && sameRoom)
             ? 'ground'
-            : l.edge.kind === 'busway' || (sameRoom && amps >= BUSWAY_AMPS && amps < Infinity && !!(a.assembly || b.assembly))
+            : l.edge.kind === 'busway' || (sameRoom && amps >= BUSWAY_AMPS && !!(a.assembly || b.assembly))
               ? 'busway'
               : 'tray';
     const na = model.nodes.get(l.edge.from)!;
     return { edge: l.edge.id, a, b, pa: A.at, pb: B.at, ea: A.entry, eb: B.entry, side: na.side ?? model.nodes.get(l.edge.to)!.side, how };
   });
-  const sides = [...new Set(jobs.filter((j) => j.how === 'tray').map((j) => j.side ?? ''))].sort((p, q) => Number(!p) - Number(!q) || (p < q ? -1 : 1));
+  const sidesOf = (list: Job[]) => [...new Set(list.map((j) => j.side ?? ''))].sort((p, q) => Number(!p) - Number(!q) || (p < q ? -1 : 1));
+  const inTrays = jobs.filter((j) => j.how === 'tray');
+  const sides = sidesOf(inTrays);
+  /** busways to another room, which follow the pathways as trays do */
+  const farBus = jobs.filter((j) => j.how === 'busway' && j.a.room !== j.b.room);
   const busLevel = jobs.some((j) => j.how === 'busway') ? base : 0;
   const tray0 = base + (busLevel ? 0.45 : 0);
   const sideAt = (s: string | null) => Math.max(0, sides.indexOf(s ?? ''));
-  const levelOf = (s: string | null) => tray0 + LEVEL * (sideAt(s) % 3);
-  const service = tray0 + LEVEL * Math.min(3, Math.max(1, sides.length));
+  const levelOf = (s: string | null) => tray0 + LEVEL * sideAt(s);
+  const service = tray0 + LEVEL * Math.max(1, sides.length);
 
   // ------------------------------------------------ the pathway grid
   const lines: PLine[] = [];
@@ -172,15 +179,15 @@ export function placeRoutes({ model, building, units, laid, doors, deckAt }: Rou
 
   // ------------------------------------------------ paths
   const legs = new Map<string, Leg[]>();
-  for (const j of jobs) {
-    if (j.how !== 'tray') continue;
+  for (const j of [...inTrays, ...farBus]) {
     const la = lineOf.get(j.a.key);
     const lb = lineOf.get(j.b.key);
     if (!la || !lb) continue;
     const p = grid.path(la, at(j.pa, la), lb, at(j.pb, lb), j.side);
     if (p) legs.set(j.edge, p);
   }
-  const lanes = assignLanes(jobs, legs, levelOf, sides);
+  const lanes = assignLanes(inTrays, legs, levelOf, sides);
+  const busLanes = assignLanes(farBus, legs, () => busLevel, sidesOf(farBus), BUSWAY_PITCH);
 
   // ------------------------------------------------ points
   const boxes = units.map((u) => ({ u, r: footprint(u) }));
@@ -300,12 +307,13 @@ export function placeRoutes({ model, building, units, laid, doors, deckAt }: Rou
       return done(kind, [...from, [to[to.length - 1]![0], y, from[from.length - 1]![2]], ...to.reverse()]);
     };
     if (j.how === 'busway' && j.a.room === j.b.room) return bus(busLevel);
-    const y = levelOf(j.side);
-    if (!path) return direct(y, 'tray');
+    const kind = j.how === 'busway' ? 'busway' : 'tray';
+    const y = kind === 'busway' ? busLevel : levelOf(j.side);
+    if (!path) return direct(y, kind);
     top = Math.max(top, y);
     const from = riseA(y);
     const to = riseB(y);
-    const cs = path.map((l) => lanes.at(l.line, j.edge));
+    const cs = path.map((l) => (kind === 'busway' ? busLanes : lanes).at(l.line, j.edge));
     const pts: V3[] = [...from];
     const P = from[from.length - 1]!;
     const Q = to[to.length - 1]!;
@@ -314,7 +322,8 @@ export function placeRoutes({ model, building, units, laid, doors, deckAt }: Rou
     const n = path.length - 1;
     pts.push(path[n]!.line.o === 'x' ? [Q[0], y, cs[n]!] : [cs[n]!, y, Q[2]]);
     pts.push(...to.reverse());
-    return done(j.how === 'busway' ? 'busway' : 'tray', pts);
+    if (kind === 'busway') for (let i = from.length; i <= pts.length - to.length; i++) busways.push([pts[i - 1]!, pts[i]!]);
+    return done(kind, pts);
   };
 
   // ------------------------------------------------ up to the roof
@@ -364,7 +373,8 @@ export function placeRoutes({ model, building, units, laid, doors, deckAt }: Rou
   }
 
   const roofJobs = jobs.filter((j) => j.how === 'roof');
-  const routes = jobs.filter((j) => j.how !== 'roof').map(route);
+  // busways to another room first: those inside a room find a way around them
+  const routes = [...farBus, ...jobs.filter((j) => j.how !== 'roof' && !farBus.includes(j))].map(route);
   if (units.some(isUp)) {
     if (roofJobs.some((j) => !isUp(j.a) || !isUp(j.b))) top = Math.max(top, service + 0.24);
     deck = deckAt(r3(top));

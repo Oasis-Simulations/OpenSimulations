@@ -74,6 +74,20 @@ const rowOf = (n: SheetNode) => {
 };
 const push = <T>(m: Map<string, T[]>, k: string, v: T) => (m.get(k) ?? m.set(k, []).get(k)!).push(v);
 
+/** Enlarge whole rows step by step, all of them in turn. A row stops at the last size that every item in it has room for. */
+function growRows<K extends string, T extends Record<K, number>>(rows: Iterable<T[]>, key: K, from: number, most: number, step: number, free: (t: T) => boolean): void {
+  const set = (row: T[], v: number) => row.forEach((t) => (t[key] = v as T[K]));
+  const open = new Set(rows);
+  for (let v = from; v <= most && open.size; v += step)
+    for (const row of [...open]) {
+      const was = row[0]![key];
+      set(row, v);
+      if (row.every(free)) continue;
+      set(row, was);
+      open.delete(row);
+    }
+}
+
 export function farTags(model: Model, layout: SheetLayout): FarTag[] {
   const things = inkRects(layout);
   const tags: FarTag[] = [];
@@ -108,15 +122,7 @@ export function farTags(model: Model, layout: SheetLayout): FarTag[] {
     if (b[0] < -8 || b[1] < -8 || b[0] + b[2] > layout.w + 8 || b[1] + b[3] > layout.h + 8) return false;
     return !near.get(t)!.things.some((o) => meet(b, o, 0)) && !near.get(t)!.tags.some((o) => meet(b, farBox(o), 2));
   };
-  const open = new Set(rows.values());
-  for (let size = LEAST + 0.5; size <= MOST && open.size; size += 0.5)
-    for (const row of [...open]) {
-      const was = row[0]!.size;
-      for (const t of row) t.size = size;
-      if (row.every(free)) continue;
-      for (const t of row) t.size = was;
-      open.delete(row);
-    }
+  growRows(rows.values(), 'size', LEAST + 0.5, MOST, 0.5, free);
   return tags;
 }
 
@@ -174,15 +180,7 @@ export function farLabels(layout: SheetLayout, tags: readonly FarTag[]): FarLabe
     if (b[0] < -8 || b[0] + b[2] > layout.w + 8 || b[1] < -8 || b[1] + b[3] > layout.h + 8) return false;
     return !near.get(t)!.things.some((o) => meet(b, o, 0)) && !near.get(t)!.texts.some((o) => meet(b, box(o), 1.5));
   };
-  const open = new Set(rows.values());
-  for (let by = 1.05; by <= GROW && open.size; by += 0.05)
-    for (const row of [...open]) {
-      const was = row[0]!.by;
-      for (const t of row) t.by = by;
-      if (row.every(free)) continue;
-      for (const t of row) t.by = was;
-      open.delete(row);
-    }
+  growRows(rows.values(), 'by', 1.05, GROW, 0.05, free);
   const rated = all.filter((t) => t.n.label.lines.length > 1);
   const levels: FarLabels['levels'] = [];
   // the scale at which most ratings can be read, then two more on the way to the plain labels

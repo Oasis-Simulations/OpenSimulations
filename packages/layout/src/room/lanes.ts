@@ -11,7 +11,7 @@ const WIDTHS = [0.15, 0.3, 0.45, 0.6, 0.75, 0.9];
  * Give every conductor its own place across the tray, and turn used stretches into tray segments.
  * Trays of different sides over the same line hang next to each other, not one above the other.
  */
-export function assignLanes(jobs: { edge: string; side: string | null }[], legs: Map<string, Leg[]>, levelOf: (s: string | null) => number, sides: string[]) {
+export function assignLanes(jobs: { edge: string; side: string | null }[], legs: Map<string, Leg[]>, levelOf: (s: string | null) => number, sides: string[], pitch = PITCH) {
   interface Use {
     edge: string;
     lo: number;
@@ -48,8 +48,8 @@ export function assignLanes(jobs: { edge: string; side: string | null }[], legs:
           u.lane = lane;
         }
         const n = ends.length;
-        const width = WIDTHS.find((w) => w >= n * PITCH + 0.05) ?? 0.9;
-        return { side: s, list, n, width, pitch: Math.min(PITCH, (width - 0.06) / n) };
+        const width = WIDTHS.find((w) => w >= n * pitch + 0.05) ?? 0.9;
+        return { side: s, list, n, width, pitch: Math.min(pitch, (width - 0.06) / n) };
       });
     const total = groups.reduce((n, x) => n + x.width, 0) + BESIDE * (groups.length - 1);
     const room = line.max - line.min;

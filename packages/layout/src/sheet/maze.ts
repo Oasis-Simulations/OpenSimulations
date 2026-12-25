@@ -96,12 +96,10 @@ export class Maze {
       const y = (i - x) / nx;
       const g = cost[st]!;
       if (f > g + dist(x, y) + 1e-9) continue;
-      if (i === goal) {
-        // arriving across the terminal costs a bend, which was already paid on the turn
-        if (d === enter || (d + 2) % 4 !== enter) {
-          end = st;
-          break;
-        }
+      // arriving across the terminal costs a bend, which was already paid on the turn
+      if (i === goal && (d + 2) % 4 !== enter) {
+        end = st;
+        break;
       }
       for (let k = 0; k < 4; k++) {
         if (k === (d + 2) % 4) continue;
@@ -147,6 +145,7 @@ export class Maze {
       const [a, b] = [pts[k - 1]!, pts[k]!];
       const flat = a[1] === b[1];
       const n = Math.round((Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1])) / GRID);
+      // both ends included, so a corner belongs to the wire in both directions
       for (let s = 0; s <= n; s++) {
         const f = n ? s / n : 0;
         const x = Math.round((a[0] + (b[0] - a[0]) * f - this.x0) / GRID);
@@ -154,14 +153,6 @@ export class Maze {
         if (x < 0 || y < 0 || x >= this.nx || y >= this.ny) continue;
         (flat ? this.hor : this.ver)[y * this.nx + x] = net;
       }
-    }
-    // corners belong to the wire in both directions
-    for (let k = 1; k < pts.length - 1; k++) {
-      const [a, b, c] = [pts[k - 1]!, pts[k]!, pts[k + 1]!];
-      if ((a[0] === b[0] && b[0] === c[0]) || (a[1] === b[1] && b[1] === c[1])) continue;
-      const i = Math.round((b[1] - this.y0) / GRID) * this.nx + Math.round((b[0] - this.x0) / GRID);
-      this.hor[i] = net;
-      this.ver[i] = net;
     }
   }
 }

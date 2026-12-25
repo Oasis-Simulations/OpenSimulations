@@ -81,7 +81,7 @@ function place(model: Model, scale: number, opt: DrawingOptions): Map<string, It
   for (const id of ids) {
     const n = model.nodes.get(id)!.node;
     const sym = symbolOf(model, n);
-    const [hw, hh] = halfOf(model, id);
+    const [hw, hh] = halfOf(model, id, model.incoming.get(id)!.length);
     items.set(id, { id, sym, x: snap(n.pos!.x * scale), y: snap(n.pos!.y * scale), dir: 'down', hw, hh });
   }
   for (const it of items.values()) {
@@ -98,9 +98,6 @@ function place(model: Model, scale: number, opt: DrawingOptions): Map<string, It
     } else if (it.sym === 'panel') {
       it.hw = Math.max(20, 10 * Math.ceil((5 * (near(it.id, 'in').length + near(it.id, 'out').length) + 10) / 10));
       it.bar = { half: it.hw, dir: 'h' };
-    } else if (it.sym === 'load' && model.incoming.get(it.id)!.length > 1) {
-      it.hw = 10 * model.incoming.get(it.id)!.length + 5;
-      it.hh = 15;
     }
   }
   const toward = (from: Item, to: Item): V2 => {
@@ -174,7 +171,6 @@ function stretch(model: Model, items: Item[], near: (id: string, way: 'in' | 'ou
 function wire(model: Model, items: Map<string, Item>, opt: DrawingOptions): SheetLayout {
   const ids = [...items.keys()];
   // ------------------------------------------------------------ terminals
-  const box = area;
   // over a scan nothing is on a grid, and rounding would only bend straight wires
   const loose = !!opt.exact && !onGrid([...items.values()]);
   const terminal = new Map(model.links.map((l) => [l.edge.id, l.b.slice(l.b.lastIndexOf('#') + 1)]));
@@ -264,7 +260,7 @@ function wire(model: Model, items: Map<string, Item>, opt: DrawingOptions): Shee
   }
 
   // ------------------------------------------------------------ labels, then wires around them
-  const boxes = [...items.values()].map(box);
+  const boxes = [...items.values()].map(area);
   const lane = [...taps.values()].map(
     (t): Box => (t.out % 2 ? [t.at[0] - 2, t.out === 1 ? t.at[1] : t.at[1] - 20, 4, 20] : [t.out === 0 ? t.at[0] : t.at[0] - 20, t.at[1] - 2, 20, 4]),
   );
@@ -280,7 +276,7 @@ function wire(model: Model, items: Map<string, Item>, opt: DrawingOptions): Shee
     const lines = labelLines(model, model.nodes.get(it.id)!.node);
     const label = findSpot(it, lines, boxes, texts, lane, direct);
     texts.push(labelBox(label));
-    nodes[it.id] = { id: it.id, symbol: it.sym, x: it.x, y: it.y, dir: it.dir, box: box(it), ...(it.bar ? { bar: it.bar } : {}), taps: {}, label };
+    nodes[it.id] = { id: it.id, symbol: it.sym, x: it.x, y: it.y, dir: it.dir, box: area(it), ...(it.bar ? { bar: it.bar } : {}), taps: {}, label };
   }
   const every = [...boxes, ...texts];
   const x0 = Math.min(...every.map((b) => b[0])) - 60;

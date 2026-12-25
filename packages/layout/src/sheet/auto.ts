@@ -212,9 +212,8 @@ function draw(p: Plan, placed: Placed): SheetLayout {
       });
       continue;
     }
-    let [hw, hh] = halfOf(model, id) as [number, number];
+    let [hw, hh] = halfOf(model, id, part.tops.length);
     if (part.orient === 'side') [hw, hh] = [hh, hw];
-    if (sym === 'load' && part.tops.length > 1) [hw, hh] = [10 * part.tops.length + 5, 15];
     if (sym === 'ups' && part.tops.length > 1) hw = Math.max(hw, part.tops[part.tops.length - 1]!.dx + 20);
     const below = ((sym === 'load' || sym === 'motor') && !part.bots.length) || part.orient === 'side';
     put({
@@ -233,11 +232,6 @@ function draw(p: Plan, placed: Placed): SheetLayout {
 
   // ------------------------------------------------------------ wires
   const wires = new Map<string, V2[]>();
-  const land = (me: End, x: number): V2 => {
-    const n = nodes[me.part!.id]!;
-    const v: V2 = [x, me.side === 'top' ? n.box[1] : n.box[1] + n.box[3]];
-    return v;
-  };
   for (const [edge, list] of p.route) {
     const first = list[0]!;
     const last = list[list.length - 1]!;
@@ -248,7 +242,7 @@ function draw(p: Plan, placed: Placed): SheetLayout {
     for (const q of list) for (const [x, yy] of hop.get(q)!) pts.push([x + MARGIN, yy]);
     const end = (me: End, x: number, head: boolean, id: string) => {
       const n = nodes[id]!;
-      let tap = land(me, x + MARGIN);
+      let tap: V2 = [x + MARGIN, me.side === 'top' ? n.box[1] : n.box[1] + n.box[3]];
       if (me.part!.orient === 'side') {
         // down to the level of the device, then in from the side
         const s = x + MARGIN < n.x ? -1 : 1;
@@ -382,7 +376,7 @@ export function tidy(pts: readonly V2[]): V2[] {
   return out;
 }
 
-/** Keys in document order, whole numbers, and nothing left of the sheet. */
+/** Nodes, wires and enclosures sorted by id, so that the order in the document leaves no trace. */
 export function finish(
   model: Model,
   w: number,

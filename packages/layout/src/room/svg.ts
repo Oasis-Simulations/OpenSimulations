@@ -1,6 +1,6 @@
 /** The room plan as a dimensioned floor plan drawing. North of the plan is up. */
 import type { Door, PlacedUnit, PlanRoom, RoomPlan, RoomUse, V3 } from '@openline3d/core';
-import { footprint, overlaps } from './doors';
+import { extent, footprint, overlaps } from './doors';
 import { isLot, isRoof } from './open';
 import { WALL } from './rules';
 
@@ -238,7 +238,6 @@ export function planSvg(plan: RoomPlan, options: PlanSvgOptions = {}): string {
   return out.join('\n');
 }
 
-const extent = (rs: Rect[]): Rect => [Math.min(...rs.map((r) => r[0])), Math.min(...rs.map((r) => r[1])), Math.max(...rs.map((r) => r[2])), Math.max(...rs.map((r) => r[3]))];
 /** Grow a rectangle; with `alongX` only across x, for a segment that already has its length. */
 function grow(r: Rect, by: number, alongX?: boolean): Rect {
   if (alongX === undefined) return [r[0] - by, r[1] - by, r[2] + by, r[3] + by];

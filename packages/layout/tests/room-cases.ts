@@ -1,18 +1,9 @@
 /** One-lines of many shapes, and a catalogue with awkward sizes, for the room tests. */
 import { readFileSync } from 'node:fs';
-import {
-  buildModel,
-  catalogOf,
-  EQUIP_KINDS,
-  parseOneLine,
-  type Catalog,
-  type Model,
-  type OneLineInput,
-  type ResolvedUnit,
-  type UnitContext,
-  type UnitPort,
-  type UnitSpec,
-} from '@openline3d/core';
+import { catalogOf, EQUIP_KINDS, type Catalog, type OneLineInput, type ResolvedUnit, type UnitContext, type UnitPort, type UnitSpec } from '@openline3d/core';
+import { SAMPLES } from '../../core/tests/helpers';
+
+export { model as modelOf } from '../../core/tests/helpers';
 
 type Node = OneLineInput['nodes'][number];
 type Edge = OneLineInput['edges'][number];
@@ -25,7 +16,6 @@ export class Draft {
   constructor(readonly id: string) {}
   node(id: string, type: Node['type'], rest: Omit<Node, 'id' | 'type'> = {}) {
     this.nodes.push({ id, type, ...rest });
-    return id;
   }
   lineup(id: string, kind: Asm['kind'], v: number, a: number, side?: string) {
     this.assemblies.push({ id, kind, rating: { v, a }, ...(side ? { side } : {}) });
@@ -33,7 +23,7 @@ export class Draft {
     return `${id}-BUS`;
   }
   breaker(id: string, into: string, a: number, role: Node['role'] = 'feeder', side?: string) {
-    return this.node(id, 'breaker', { in: into, role, rating: { a }, ...(side ? { side } : {}) });
+    this.node(id, 'breaker', { in: into, role, rating: { a }, ...(side ? { side } : {}) });
   }
   run(...ids: string[]) {
     for (let i = 1; i < ids.length; i++) {
@@ -48,11 +38,7 @@ export class Draft {
   }
 }
 
-export function modelOf(doc: unknown): Model {
-  const r = parseOneLine(doc);
-  if (!r.ok) throw new Error(r.issues.map((i) => i.text).join('; '));
-  return buildModel(r.doc);
-}
+/** A fresh copy of the document, so that a test may change it. */
 export const sample = (id: string): OneLineInput => JSON.parse(readFileSync(new URL(`../../../samples/${id}.json`, import.meta.url), 'utf8')) as OneLineInput;
 
 const LOADS = ['generic', 'pump', 'lighting', 'motor', 'ev-charger'] as const;
@@ -270,10 +256,7 @@ export function big(): OneLineInput {
 }
 
 export const CASES: [string, () => OneLineInput][] = [
-  ['data-hall-2n', () => sample('data-hall-2n')],
-  ['commercial-service', () => sample('commercial-service')],
-  ['industrial-mv', () => sample('industrial-mv')],
-  ['server-room', () => sample('server-room')],
+  ...SAMPLES.map((id): [string, () => OneLineInput] => [id, () => sample(id)]),
   ...[1, 2, 3, 5, 8, 13, 24, 25, 40, 60].map((n): [string, () => OneLineInput] => [`radial ${n}`, () => radial(n)]),
   ...[1, 2, 3, 4, 5, 6].map((n): [string, () => OneLineInput] => [`2N with ${n} UPS`, () => twoN(n)]),
   ['three sides', () => twoN(2, ['A', 'B', 'C'])],

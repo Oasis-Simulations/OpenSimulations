@@ -43,7 +43,7 @@ export const atBay = (it: Item) => it.outdoor && it.req.base === 'load-box' && !
 /** Two switches in a row, with room for the hand between them. */
 const gapOf = (a: Item, b: Item) => Math.max(0.35, sideGap(a, b));
 
-/** Rows along the back edge of the roof, all facing south. */
+/** Rows along the back edge of the roof, all facing south, each as narrow as it can be. */
 export function roofShapes(items: Item[]): Shape[] {
   const out: Shape[] = [];
   // the parapet side of a unit is as good as a wall to it
@@ -64,10 +64,8 @@ export function roofShapes(items: Item[]): Shape[] {
       });
       z += deep + Math.max(...row.map((it) => frontNeed(it, 2).depth), ...row.map((it) => it.spec.clearance.rear)) + 0.05;
     }
-    const need = Math.max(...rows.map(long)) + 2 * beside;
-    const w = Math.max(3, need);
-    const dx = (w - need) / 2;
-    out.push({ w, d: z, lay: () => ({ spots: spots.map((s) => ({ ...s, x: s.x + dx })), lines: [], doorsAt: [] }) });
+    const w = Math.max(...rows.map(long)) + 2 * beside;
+    out.push({ w, d: z, lay: (W) => ({ spots: spots.map((s) => ({ ...s, x: s.x + (W - w) / 2 })), lines: [], doorsAt: [] }) });
   }
   return out;
 }

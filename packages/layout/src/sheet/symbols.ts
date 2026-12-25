@@ -1,18 +1,5 @@
 /** Which symbol stands for a node, how large it is and what its label says. */
-import {
-  ASSEMBLY_NAMES,
-  isDrawout,
-  kva,
-  kw,
-  MV_LIMIT,
-  SWITCHING,
-  volts,
-  type AssemblyKind,
-  type Model,
-  type OneLineNode,
-  type OneLineRating,
-  type SheetSymbol,
-} from '@openline3d/core';
+import { isDrawout, kva, kw, MV_LIMIT, SWITCHING, volts, type AssemblyKind, type Model, type OneLineNode, type OneLineRating, type SheetSymbol } from '@openline3d/core';
 
 /** Everything that the sheet can draw. Finer than `SheetSymbol`: what looks different has a name of its own. */
 export const GLYPHS = [
@@ -79,7 +66,11 @@ export const HALF: Readonly<Record<Glyph, readonly [number, number]>> = {
   'dual-load': [25, 15],
   motor: [15, 15],
 };
-export const halfOf = (model: Model, id: string): readonly [number, number] => HALF[glyphOf(model, id)];
+/** The same for one node. A load grows with its inputs when there are several of them. */
+export function halfOf(model: Model, id: string, inputs = 1): readonly [number, number] {
+  const g = glyphOf(model, id);
+  return inputs > 1 && (g === 'load' || g === 'dual-load') ? [10 * inputs + 5, 15] : HALF[g];
+}
 
 export const isBar = (s: SheetSymbol) => s === 'bus' || s === 'panel';
 
@@ -223,7 +214,7 @@ export function ownTag(model: Model, id: string): string | null {
 export function groupTitle(model: Model, id: string): string {
   const a = model.assemblies.get(id);
   if (!a) return id;
-  const kind = SHORT_KIND[a.kind] ?? ASSEMBLY_NAMES[a.kind].toUpperCase();
+  const kind = SHORT_KIND[a.kind];
   const tag = ownTag(model, id);
   const r = lineupRating(model, id);
   const rating = [r.ka && `${plain(r.ka)} kA`, r.phases && `${r.phases}PH`, r.wires && `${r.wires}W`].filter(Boolean).join(', ');

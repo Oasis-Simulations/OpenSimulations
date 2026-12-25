@@ -16,11 +16,9 @@ class Sheet {
   assemblies: Asm[] = [];
   node(id: string, type: Node['type'], rest: Omit<Node, 'id' | 'type'> = {}) {
     this.nodes.push({ id, type, ...rest });
-    return id;
   }
   asm(id: string, kind: Asm['kind'], rest: Omit<Asm, 'id' | 'kind'> = {}) {
     this.assemblies.push({ id, kind, ...rest });
-    return id;
   }
   /** Connect ids in order, supply first. `to:port` lands on a named input. */
   run(...ids: string[]) {
@@ -35,7 +33,7 @@ class Sheet {
   }
   breaker(id: string, into: string, a: number, rest: Omit<Node, 'id' | 'type'> = {}) {
     const { rating, ...more } = rest;
-    return this.node(id, 'breaker', { in: into, rating: { a, poles: 3, ...rating }, ...more });
+    this.node(id, 'breaker', { in: into, rating: { a, poles: 3, ...rating }, ...more });
   }
 }
 
@@ -459,7 +457,7 @@ function serverRoom(): OneLineInput {
           {
             id: '5',
             target: 'ROW-1',
-            title: 'The servers never lost power',
+            title: 'The servers run on source 2',
             expect: { id: 'ROW-1', state: 'energized' },
             also: [
               { id: 'STS-1', state: 'on-source-2' },

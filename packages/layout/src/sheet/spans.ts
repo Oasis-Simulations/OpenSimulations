@@ -14,7 +14,6 @@ export function solveSpans(n: number, spans: readonly Span[], start?: ArrayLike<
   if (!n) return [];
   const x = new Array<number>(n).fill(0);
   if (start) for (let i = 0; i < n; i++) x[i] = start[i] ?? 0;
-  // drop weaker duplicates, keep their weight
   const m = spans.length;
   const pull = new Array<number>(n).fill(0);
   const out: number[][] = Array.from({ length: n }, () => []);

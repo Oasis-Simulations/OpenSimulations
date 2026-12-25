@@ -123,7 +123,8 @@ function arrange(rooms: RoomDraft[], pairs: number): { cost: number; bands: Room
   return win;
 }
 
-export function compose(drafts: RoomDraft[], flow: Flow): Building {
+/** Null when the units of the roof need more room than the building has above it. */
+export function compose(drafts: RoomDraft[], flow: Flow): Building | null {
   const indoor = drafts.filter((r) => !r.outdoor);
   const yards = drafts.filter((r) => r.outdoor && r.job !== 'roof' && r.job !== 'parking');
   const sites: Site[] = [];
@@ -159,7 +160,7 @@ export function compose(drafts: RoomDraft[], flow: Flow): Building {
 
   if (yards.length) placeYards(yards, sites, shell, flow);
   for (const r of drafts) if (r.job === 'parking') placeLot(r, sites, shell);
-  for (const r of drafts) if (r.job === 'roof') placeRoof(r, sites, shell!, flow);
+  for (const r of drafts) if (r.job === 'roof' && !placeRoof(r, sites, shell!, flow)) return null;
   return { sites, corridors, shell };
 }
 
@@ -228,16 +229,24 @@ function placeLot(lot: RoomDraft, sites: Site[], shell: Building['shell']) {
   sites.push({ draft: lot, shape, band: LOT, rect: [x, z - shape.d, x + shape.w, z] });
 }
 
-/** The strip lies on the north wall, over the gear that feeds it, where its pipes meet no wall below. */
-function placeRoof(roof: RoomDraft, sites: Site[], shell: NonNullable<Building['shell']>, flow: Flow) {
+/** Width of a strip that holds next to nothing. */
+const STRIP = 3;
+/**
+ * The strip lies on the north wall, over the gear that feeds it, where its pipes meet no wall below.
+ * False when no arrangement of it stays on the building.
+ */
+function placeRoof(roof: RoomDraft, sites: Site[], shell: NonNullable<Building['shell']>, flow: Flow): boolean {
   const room = shell[2] - 0.4;
-  const shape = [...roof.shapes].sort((a, b) => Number(a.w > room) - Number(b.w > room) || a.d - b.d || a.w - b.w)[0]!;
+  const wide = (s: Shape) => Math.max(s.w, Math.min(STRIP, room));
+  const shape = roof.shapes.filter((s) => s.w <= room && s.d <= shell[3]).sort((a, b) => a.d - b.d || wide(a) - wide(b))[0];
+  if (!shape) return false;
+  const w = wide(shape);
   const own = new Set(roof.items.map((it) => it.key));
   const feeds = new Set(roof.items.flatMap((it) => [...flow.up.get(it.key)!]).filter((k) => !own.has(k)));
   const from = sites.filter((s) => s.band >= 0 && s.draft.items.some((it) => feeds.has(it.key))).map((s) => (s.rect[0] + s.rect[2]) / 2);
   const mid = from.length ? from.reduce((a, b) => a + b, 0) / from.length : shell[2] / 2;
   const walls = sites.filter((s) => s.band >= 0).flatMap((s) => [s.rect[0], s.rect[2]]);
-  const pipes = shape.lay(shape.w, shape.d, false).spots.flatMap((s) => s.item.res.ports.map((p) => toWorld(p.at, s.x, s.z, s.quarter)[0]));
+  const pipes = shape.lay(w, shape.d, false).spots.flatMap((s) => s.item.res.ports.map((p) => toWorld(p.at, s.x, s.z, s.quarter)[0]));
   // from above the strip would lie before tall gear at the north wall
   const tall = sites
     .filter((s) => s.band === 0)
@@ -248,12 +257,13 @@ function placeRoof(roof: RoomDraft, sites: Site[], shell: NonNullable<Building['
         .spots.filter((p) => p.item.h > 1.5 && p.z < shape.d)
         .map((p) => [x0 + p.x - (p.quarter % 2 ? p.item.d : p.item.w) / 2, x0 + p.x + (p.quarter % 2 ? p.item.d : p.item.w) / 2] as const);
     });
-  const hi = Math.max(0.2, shell[2] - shape.w - 0.2);
+  const hi = Math.max(0.2, shell[2] - w - 0.2);
   let win = { x: 0.2, cost: Infinity };
   for (let x = 0.2; x <= hi + 1e-6; x += 0.1) {
-    const over = tall.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, x + shape.w) - Math.max(a, x)), 0);
-    const cost = Math.abs(x + shape.w / 2 - mid) + 1.6 * over + 5 * pipes.filter((p) => walls.some((w) => Math.abs(w - x - p) < 0.25)).length;
+    const over = tall.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, x + w) - Math.max(a, x)), 0);
+    const cost = Math.abs(x + w / 2 - mid) + 1.6 * over + 5 * pipes.filter((p) => walls.some((w) => Math.abs(w - x - p) < 0.25)).length;
     if (cost < win.cost - 1e-9) win = { x, cost };
   }
-  sites.push({ draft: roof, shape, band: ROOF, rect: [win.x, 0, win.x + shape.w, shape.d] });
+  sites.push({ draft: roof, shape, band: ROOF, rect: [win.x, 0, win.x + w, shape.d] });
+  return true;
 }

@@ -343,7 +343,6 @@ export function orderPlan(p: Plan): void {
   trips = 60;
   improve(Math.ceil(budget / 2), ...anyway);
   if (one.best <= best) load(one.kids);
-  best = cost();
 
   // ------------------------------------------------------------ one rule for the whole of a side
   if (p.twins.length) {
@@ -393,7 +392,7 @@ export function orderPlan(p: Plan): void {
       }
     load(winner);
   }
-  cost();
+  measure();
 }
 
 /** A rounded side keeps items that belong to one system together. */

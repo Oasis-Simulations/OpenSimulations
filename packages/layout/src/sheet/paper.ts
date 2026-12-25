@@ -99,6 +99,7 @@ interface Row {
   ink: Ink[];
 }
 const text = (s: string, x: number, y: number, size: number, more: { bold?: boolean; soft?: boolean; note?: boolean } = {}): Ink => ({ t: 'text', s, x, y, size, ...more });
+const rule = (a: V2, b: V2, heavy = false): Ink => ({ t: 'rule', ...(heavy ? { heavy } : {}), pts: [a, b] });
 const moved = (i: Ink, dx: number, dy: number): Ink => (i.t === 'rule' ? { ...i, pts: i.pts.map(([x, y]): V2 => [x + dx, y + dy]) } : { ...i, x: i.x + dx, y: i.y + dy });
 
 function legend(model: Model, live: boolean, width: number): Row[] {
@@ -204,46 +205,16 @@ function titleBlock(model: Model, w: number, live: boolean): { h: number; ink(h:
       const mid = foot - MIDDLE;
       const by = [d?.by, d?.date].filter(Boolean).join(', ');
       return [
-        ...(open
-          ? [
-              fitted(uncheckedWords(open), 10, 17, 11, w - 20, { bold: true }),
-              ...check.map((l, i) => text(l, 10, 28 + i * 10, 8)),
-              {
-                t: 'rule' as const,
-                pts: [
-                  [0, notice],
-                  [w, notice],
-                ] as V2[],
-              },
-            ]
-          : []),
+        ...(open ? [fitted(uncheckedWords(open), 10, 17, 11, w - 20, { bold: true }), ...check.map((l, i) => text(l, 10, 28 + i * 10, 8)), rule([0, notice], [w, notice])] : []),
         text('PROJECT', 10, notice + 14, 7, { soft: true }),
         ...name.map((l, i) => text(l, 10, notice + 30 + i * 16, 14, { bold: true })),
         ...made.map((l, i) => text(l, 10, mid - 6 - (made.length - 1 - i) * 9, 7, { soft: true })),
-        {
-          t: 'rule',
-          pts: [
-            [0, mid],
-            [w, mid],
-          ],
-        },
+        rule([0, mid], [w, mid]),
         text('DRAWING', 10, mid + 12, 7, { soft: true }),
         fitted('ELECTRICAL ONE-LINE DIAGRAM', 10, mid + 27, 11, w - 20, { bold: true }),
         ...(by ? [fitted(by, 10, mid + 40, 9, w - 20)] : []),
-        {
-          t: 'rule',
-          pts: [
-            [0, foot],
-            [w, foot],
-          ],
-        },
-        {
-          t: 'rule',
-          pts: [
-            [w - 60, foot],
-            [w - 60, h],
-          ],
-        },
+        rule([0, foot], [w, foot]),
+        rule([w - 60, foot], [w - 60, h]),
         text('SHEET', 10, foot + 12, 7, { soft: true }),
         fitted(d?.number ?? '-', 10, foot + 32, 20, w - 80, { bold: true }),
         text('REV', w - 50, foot + 12, 7, { soft: true }),
@@ -270,48 +241,23 @@ export function paperOf(model: Model, layout: SheetLayout, opt: PaperOptions): P
     inner = [-PAD - (free[0] - need[0]) / 2, -PAD - (free[1] - need[1]) / 2, free[0] + SIDE, free[1]];
     const [x, y] = [inner[0] + free[0], inner[1]];
     strip = [x, y, SIDE, free[1]];
-    ink.push({
-      t: 'rule',
-      heavy: true,
-      pts: [
-        [x, y],
-        [x, y + free[1]],
-      ],
-    });
+    ink.push(rule([x, y], [x, y + free[1]], true));
     ink.push(...key.ink.map((i) => moved(i, x + 10, y + 8)));
     if (notes) {
       const ny = y + 16 + key.h;
-      ink.push(
-        {
-          t: 'rule',
-          pts: [
-            [x, ny],
-            [x + SIDE, ny],
-          ],
-        },
-        ...notes.ink.map((i) => moved(i, x + 10, ny + 8)),
-      );
+      ink.push(rule([x, ny], [x + SIDE, ny]), ...notes.ink.map((i) => moved(i, x + 10, ny + 8)));
     }
     const ty = y + free[1] - title.h;
-    ink.push(
-      {
-        t: 'rule',
-        heavy: true,
-        pts: [
-          [x, ty],
-          [x + SIDE, ty],
-        ],
-      },
-      ...title.ink(title.h).map((i) => moved(i, x, ty)),
-    );
+    ink.push(rule([x, ty], [x + SIDE, ty], true), ...title.ink(title.h).map((i) => moved(i, x, ty)));
   } else {
-    const w = Math.max(need[0], fw, 640);
     const title = titleBlock(model, TITLE, opt.live);
     const keys = legend(model, opt.live, COL - 14);
-    // the lowest strip in which everything finds a column
     let h = Math.max(110, title.h);
     let key = flow('LEGEND', keys, h - 14, COL);
     let notes = besides(model, layout, NOTES - 20, h - 14, NOTES);
+    // one column of each has to fit, however high the strip is
+    const w = Math.max(need[0], fw, 640, 20 + COL + (notes ? NOTES : 0) + TITLE);
+    // the lowest strip in which everything finds a column
     while (20 + key.cols * COL + (notes ? notes.cols * NOTES : 0) + TITLE > w && h < 4000) {
       h += 10;
       key = flow('LEGEND', keys, h - 14, COL);
@@ -322,39 +268,13 @@ export function paperOf(model: Model, layout: SheetLayout, opt: PaperOptions): P
     inner = [-PAD - (w - need[0]) / 2, -PAD - (free - need[1]) / 2, w, free + h];
     const [x, y] = [inner[0], inner[1] + free];
     strip = [x, y, w, h];
-    ink.push({
-      t: 'rule',
-      heavy: true,
-      pts: [
-        [x, y],
-        [x + w, y],
-      ],
-    });
+    ink.push(rule([x, y], [x + w, y], true));
     ink.push(...key.ink.map((i) => moved(i, x + 10, y + 8)));
     if (notes) {
       const nx = x + 10 + key.cols * COL;
-      ink.push(
-        {
-          t: 'rule',
-          pts: [
-            [nx, y],
-            [nx, y + h],
-          ],
-        },
-        ...notes.ink.map((i) => moved(i, nx + 10, y + 8)),
-      );
+      ink.push(rule([nx, y], [nx, y + h]), ...notes.ink.map((i) => moved(i, nx + 10, y + 8)));
     }
-    ink.push(
-      {
-        t: 'rule',
-        heavy: true,
-        pts: [
-          [x + w - TITLE, y],
-          [x + w - TITLE, y + h],
-        ],
-      },
-      ...title.ink(h).map((i) => moved(i, x + w - TITLE, y)),
-    );
+    ink.push(rule([x + w - TITLE, y], [x + w - TITLE, y + h], true), ...title.ink(h).map((i) => moved(i, x + w - TITLE, y)));
   }
   return { inner, area: [0, 0, layout.w, layout.h], strip, place, ink };
 }
