@@ -5,5 +5,5 @@ import { Model } from './Model';
 export const openPack: EquipmentPack = {
   id: 'open',
   name: 'Open equipment',
-  units: Object.values(openCatalog).map(spec => ({spec, Model})),
+  units: Object.values(openCatalog).map((spec) => ({ spec, Model })),
 };

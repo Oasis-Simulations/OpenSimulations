@@ -11,7 +11,7 @@ export interface OpenEnd {
 export function openEnds(model: Model, unit: Pick<PlacedUnit, 'kind' | 'ids' | 'size'>): OpenEnd[] {
   if (!model.nodes.has(unit.ids[0]!)) return [];
   for (const asset of files.values()) {
-    if (asset.kind === unit.kind && asset.shape.size.every((n,i) => Math.abs(n-unit.size[i]!) < .002)) return asset.ends;
+    if (asset.kind === unit.kind && asset.shape.size.every((n, i) => Math.abs(n - unit.size[i]!) < 0.002)) return asset.ends;
   }
   return [];
 }

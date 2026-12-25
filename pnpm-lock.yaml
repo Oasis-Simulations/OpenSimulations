@@ -491,9 +491,6 @@ importers:
       '@openline3d/session':
         specifier: workspace:*
         version: link:../session
-      '@react-three/drei':
-        specifier: 10.7.7
-        version: 10.7.7(@react-three/fiber@9.6.1(@types/react@19.2.2)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(three@0.185.1))(@types/react@19.2.2)(@types/three@0.185.1)(react-dom@19.2.0(react@19.2.0))(react@19.2.0)(three@0.185.1)
     devDependencies:
       '@react-three/fiber':
         specifier: 9.6.1

@@ -1,6 +1,7 @@
 import { use, useMemo } from 'react';
 import * as THREE from 'three';
 import { assetUrl } from './assets';
+import { tiled } from './cache';
 
 // Textures that come as files (CC0, see assets/textures/LICENSE.txt).
 
@@ -25,7 +26,13 @@ export function loadSurface(path: string, sort: Sort): Promise<THREE.Texture> {
   let p = files.get(url);
   if (!p) {
     p = new THREE.TextureLoader().loadAsync(url).catch((error: unknown) => {
-      for (const f of listeners) f(url, error);
+      for (const f of listeners)
+        try {
+          f(url, error);
+        } catch (fault) {
+          // the plain surface and the other listeners still get their turn
+          console.error(fault);
+        }
       const t = new THREE.DataTexture(new Uint8Array([...PLAIN[sort], 255]), 1, 1);
       t.needsUpdate = true;
       return t;
@@ -39,12 +46,10 @@ export function loadSurface(path: string, sort: Sort): Promise<THREE.Texture> {
 function useSurface(path: string, sort: Sort, repeatX: number, repeatY: number): THREE.Texture {
   const file = use(loadSurface(path, sort));
   return useMemo(() => {
-    const t = file.clone();
+    const t = tiled(file, repeatX, repeatY);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(repeatX, repeatY);
     t.anisotropy = 4;
     if (sort === 'color') t.colorSpace = THREE.SRGBColorSpace;
-    t.needsUpdate = true;
     return t;
   }, [file, sort, repeatX, repeatY]);
 }

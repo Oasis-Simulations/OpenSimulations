@@ -8,5 +8,5 @@ export { onMissingFile, useConcreteFloorTextures, useMetalDetailTextures, useSea
 export * from './finishes';
 export * from './floors';
 export * from './paint';
-export { applyPerforationLod, applyWorldUv } from './shading';
+export { applyPerforationLod, applyPunched, applyWorldUv } from './shading';
 export * from './walls';

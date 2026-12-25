@@ -19,6 +19,22 @@ describe('texture files', () => {
     await loadSurface('textures/lost/color.jpg', 'color');
     expect(heard).toHaveLength(1);
   });
+  it('still hands out the plain surface, and tells the others, when a listener throws', async () => {
+    vi.spyOn(THREE.TextureLoader.prototype, 'loadAsync').mockRejectedValue(new Error('404'));
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const heard: string[] = [];
+    const ends = [
+      onMissingFile(() => {
+        throw new Error('listener');
+      }),
+      onMissingFile((file) => heard.push(file)),
+    ];
+    const t = await loadSurface('textures/lost/roughness.jpg', 'roughness');
+    expect((t as THREE.DataTexture).isDataTexture).toBe(true);
+    expect(heard).toEqual(['/textures/lost/roughness.jpg']);
+    expect(said).toHaveBeenCalledTimes(1);
+    for (const end of ends) end();
+  });
   it('hands out the file when it is there', async () => {
     const file = new THREE.Texture();
     vi.spyOn(THREE.TextureLoader.prototype, 'loadAsync').mockResolvedValue(file as Awaited<ReturnType<THREE.TextureLoader['loadAsync']>>);

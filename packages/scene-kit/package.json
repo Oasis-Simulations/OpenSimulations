@@ -36,8 +36,7 @@
   },
   "dependencies": {
     "@openline3d/core": "workspace:*",
-    "@openline3d/session": "workspace:*",
-    "@react-three/drei": "10.7.7"
+    "@openline3d/session": "workspace:*"
   },
   "peerDependencies": {
     "@react-three/fiber": "^9.4.0",
