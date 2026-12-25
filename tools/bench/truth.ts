@@ -10,7 +10,7 @@
  *   ?JB load 280 390                    may be found or not; counts neither way
  *   MAIN > BUS > F1,F2                  connections, from the source to the load
  */
-import type { Issue, OneLine, OneLineNode } from '../../packages/core/src/index';
+import { DOUBT, type Issue, type OneLine, type OneLineNode } from '../../packages/core/src/index';
 
 export interface TruthItem {
   id: string;
@@ -38,8 +38,10 @@ export function parseTruth(text: string): Truth {
       const m = /^file\s+(.+?)(?:\s+(\d+))?$/.exec(line)!;
       out.file = m[1]!;
       if (m[2]) out.page = Number(m[2]);
-    } else if (line.startsWith('tol ')) out.tol = Number(line.slice(4));
-    else if (line.includes('>')) {
+    } else if (line.startsWith('tol ')) {
+      out.tol = Number(line.slice(4));
+      if (!Number.isFinite(out.tol) || out.tol < 0) bad('the tolerance is not a number from 0 up');
+    } else if (line.includes('>')) {
       const steps = line.split('>').map((s) =>
         s
           .split(',')
@@ -52,7 +54,9 @@ export function parseTruth(text: string): Truth {
       const m = /^(\??)(\S+)\s+(\S+)\s+(-?[\d.]+)\s+(-?[\d.]+)$/.exec(line);
       if (!m) return bad('not understood');
       if (out.items.has(m[2]!)) bad('this name is used twice');
-      out.items.set(m[2]!, { id: m[2]!, types: m[3]!.split('|'), at: [Number(m[4]), Number(m[5])], optional: !!m[1] });
+      const at: [number, number] = [Number(m[4]), Number(m[5])];
+      if (!at.every(Number.isFinite)) bad('a coordinate is not a number');
+      out.items.set(m[2]!, { id: m[2]!, types: m[3]!.split('|'), at, optional: !!m[1] });
     }
   });
   if (!out.file) throw new Error('No file is named.');
@@ -120,8 +124,6 @@ export const add = (a: Score, b: Score): Score => {
 
 /** issues that say something was missed next to the item they name */
 const GAP: ReadonlySet<string> = new Set(['dead-end', 'mixed-feeders', 'missed-text', 'not-connected', 'no-source-found', 'missed-symbol']);
-/** Below this the check screen puts a question mark on a reading. The same number as DOUBT in the studio. */
-const DOUBT = 0.8;
 
 export function score(t: Truth, doc: OneLine, issues: readonly Issue[]): Score {
   // a place where wires meet is not a symbol, and a missing tag is no doubt about the item
@@ -131,6 +133,7 @@ export function score(t: Truth, doc: OneLine, issues: readonly Issue[]): Score {
   const gaps = issues.filter((i) => GAP.has(i.code)).flatMap((i) => i.ids);
   const texts = issues.filter((i) => i.code === 'missed-text' || i.code === 'missed-symbol').flatMap((i) => i.ids);
   const detail: string[] = [];
+  // below DOUBT the check screen puts a question mark on a reading
   const shaky = new Set(doc.nodes.filter((n) => (n.source?.confidence ?? 1) < DOUBT).map((n) => n.id));
   const marked = (id: string) => doubted.has(id) || shaky.has(id);
   const sure = new Map(doc.edges.map((e) => [`${e.from}>${e.to}`, e.confidence ?? 1]));

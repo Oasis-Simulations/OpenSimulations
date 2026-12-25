@@ -34,6 +34,26 @@ describe('licences of a build', () => {
     expect(check([install('bare', {}, null)], 'bare')).toMatch(/no licence text/);
     expect(check([install('stray')], 'good')).toMatch(/not in the lock file/);
   });
+  it('finds a package in the lock file by its whole name', () => {
+    for (const other of ['other-stray', '@s/stray', 'stray-other']) expect(check([install('stray')], other), other).toMatch(/not in the lock file/);
+    expect(look([install('stray')], { lock: '  stray@1.0.0-beta:\n', inside: {} }).faults.join()).toMatch(/not in the lock file/);
+    for (const [name, key] of [
+      ['plain', 'plain@1.0.0:'],
+      ['plain', 'plain@1.0.0(react@19.0.0):'],
+      ['@s/scoped', "'@s/scoped@1.0.0':"],
+      ['@s/scoped', "'@s/scoped@1.0.0(@types/react@19.0.0)(react@19.0.0)':"],
+    ])
+      expect(look([install(name)], { lock: `snapshots:\n\n  ${key}\n`, inside: {} }).faults, key).toEqual([]);
+  });
+  it('holds a library inside a package to the same rules as the package', () => {
+    const faults = (x, licence) =>
+      look([install('host', {}, licence)], { lock: lock('host'), inside: { host: { version: '1.0.0', holds: [{ name: 'held', home: 'x', ...x }] } } }).faults;
+    expect(faults({ licence: 'MIT', sameTextAs: 'host' })).toEqual([]);
+    expect(faults({ licence: 'UNLICENSED', sameTextAs: 'host' })).toEqual([expect.stringMatching(/^held, inside host@1\.0\.0 has the licence UNLICENSED/)]);
+    expect(faults({ sameTextAs: 'host' })).toEqual([expect.stringMatching(/^held, inside host@1\.0\.0 names no licence/)]);
+    expect(faults({ licence: 'MIT' })).toEqual([expect.stringMatching(/^held, inside host@1\.0\.0 brings no licence text/)]);
+    expect(faults({ licence: 'MIT', sameTextAs: 'host' }, ' ')).toContainEqual(expect.stringMatching(/^held, inside host@1\.0\.0 brings no licence text/));
+  });
   it('stops when a package with other libraries inside has a new version', () => {
     const inside = { good: { version: '0.9.0', holds: [] } };
     expect(look([install('good')], { lock: lock('good'), inside }).faults.join()).toMatch(/written for 0.9.0/);

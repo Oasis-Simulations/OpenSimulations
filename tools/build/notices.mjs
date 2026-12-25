@@ -33,6 +33,11 @@ const textIn = (dir) => {
   const name = readdirSync(dir).find((f) => /^(licen[cs]e|copying)([.-].*)?$/i.test(f));
   return name ? readText(join(dir, name)).trim() : null;
 };
+/** A text that a person put beside this file, for a package that brings none. */
+const keptFile = (name) => `${name.replace('/', '+')}.txt`;
+const kept = (name) => (existsSync(join(HERE, keptFile(name))) ? readText(join(HERE, keptFile(name))).trim() : null);
+/** Every `name@version` that the lock file has as a key, with or without the peers behind it. */
+const lockedIds = (lock) => new Set([...lock.matchAll(/^ {2}(?:\? )?'?(@?[^@'\s]+@[^(':\s]+)/gm)].map((m) => m[1]));
 /** Where the source is. package.json has it as an address, as `owner/name`, or not at all. */
 export function homeOf(p) {
   const text = (typeof p.repository === 'string' ? p.repository : p.repository?.url) ?? p.homepage ?? `https://www.npmjs.com/package/${p.name}`;
@@ -49,22 +54,27 @@ export function homeOf(p) {
 export function describe(dirs, { lock = readText(at('pnpm-lock.yaml')), inside = readJson(join(HERE, 'inside.json')) } = {}) {
   const entries = [];
   const faults = [];
+  const locked = lockedIds(lock);
+  /** the same rules for a package and for a library that is compiled into one */
+  const take = (entry) => {
+    const { id, name, licence, text } = entry;
+    if (!licence) faults.push(`${id} names no licence`);
+    else if (!allowed(licence)) faults.push(`${id} has the licence ${licence}, which is not on the list in tools/build/notices.mjs`);
+    if (!text) faults.push(`${id} brings no licence text. Put the text from its source into tools/build/licences/${keptFile(name)}`);
+    entries.push(entry);
+  };
   for (const dir of [...dirs].sort()) {
     const p = readJson(join(dir, 'package.json'));
     const id = `${p.name}@${p.version}`;
     if (entries.some((e) => e.id === id)) continue;
     const licence = typeof p.license === 'string' ? p.license : p.license?.type;
-    const text = textIn(dir) ?? (existsSync(join(HERE, `${p.name.replace('/', '+')}.txt`)) ? readText(join(HERE, `${p.name.replace('/', '+')}.txt`)).trim() : null);
-    if (!lock.includes(`${id}'`) && !lock.includes(`${id}:`) && !lock.includes(`${id}(`)) faults.push(`${id} is in the build but not in the lock file`);
-    if (!licence) faults.push(`${id} names no licence`);
-    else if (!allowed(licence)) faults.push(`${id} has the licence ${licence}, which is not on the list in tools/build/notices.mjs`);
-    if (!text) faults.push(`${id} brings no licence text. Put the text from its source into tools/build/licences/${p.name.replace('/', '+')}.txt`);
+    const text = textIn(dir) ?? kept(p.name);
+    if (!locked.has(id)) faults.push(`${id} is in the build but not in the lock file`);
     const more = inside[p.name];
-    entries.push({ id, name: p.name, licence, text, home: more?.home ?? homeOf(p) });
+    take({ id, name: p.name, licence, text, home: more?.home ?? homeOf(p) });
     if (!more) continue;
     if (more.version !== p.version) faults.push(`${id}: tools/build/licences/inside.json was written for ${more.version}. Look at what the new version has compiled in`);
-    for (const x of more.holds)
-      entries.push({ id: `${x.name}, inside ${id}`, name: x.name, licence: x.licence, home: x.home, text: x.sameTextAs ? text : readText(join(HERE, `${x.name}.txt`)).trim() });
+    for (const x of more.holds) take({ id: `${x.name}, inside ${id}`, name: x.name, licence: x.licence, home: x.home, text: x.sameTextAs ? text : kept(x.name) });
   }
   return { entries: entries.sort((a, b) => a.id.localeCompare(b.id, 'en')), faults };
 }
