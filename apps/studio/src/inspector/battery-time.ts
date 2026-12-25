@@ -1,5 +1,6 @@
 /** What a panel may say about a battery, and the time in words. The numbers are the plant's own; the rule is the one of the displays in the room. */
-import { SWITCHING, type Model, type Plant } from '@openline3d/core';
+import type { Plant } from '@openline3d/core';
+import { banksOf, joined, type Bank } from '@openline3d/equipment/shared/critical/banks';
 import type { SessionState } from '@openline3d/session';
 
 /** Units that carry their load from a battery now. One of which nobody knows what it does is not among them. */
@@ -7,34 +8,6 @@ export const onBattery = (plant: Plant): string[] => Object.entries(plant.state.
 /** Units that may do so: nobody knows, and their input is not there for certain. */
 export const maybeOnBattery = (plant: Plant): string[] =>
   Object.entries(plant.state.ups).flatMap(([id, u]) => (u.want !== 'off' && !plant.positionKnown(id) && plant.solution.nodes[id]!.senses?.input !== true ? [id] : []));
-
-interface Bank {
-  id: string;
-  /** every breaker between it and the UPS */
-  path: readonly string[];
-}
-const banks = new WeakMap<Model, Map<string, Bank[]>>();
-/** The batteries behind each UPS, past breakers and DC buses. A UPS with its battery inside has none. */
-function banksOf(model: Model): Map<string, Bank[]> {
-  const had = banks.get(model);
-  if (had) return had;
-  const all = new Map<string, Bank[]>();
-  const walk = (id: string, path: readonly string[], seen: ReadonlySet<string>): Bank[] => {
-    const { type } = model.nodes.get(id)!.node;
-    if (type === 'battery') return [{ id, path }];
-    if (seen.has(id) || (type !== 'bus' && !SWITCHING.has(type))) return [];
-    const on = SWITCHING.has(type) ? [...path, id] : path;
-    return model.incoming.get(id)!.flatMap((e) => walk(e.from, on, new Set([...seen, id])));
-  };
-  for (const { node } of model.nodes.values())
-    if (node.type === 'ups')
-      all.set(
-        node.id,
-        model.links.filter((l) => l.b === `${node.id}#dc`).flatMap((l) => walk(l.edge.from, [], new Set())),
-      );
-  banks.set(model, all);
-  return all;
-}
 
 export interface BatteryFacts {
   /** `apart`: a breaker on the way is known to be open. `unknown`: nobody knows whether it can give power, or how full it is */
@@ -68,7 +41,16 @@ export function batteryOf({ model, plant, views }: Pick<SessionState, 'model' | 
   const tied = mine.filter((b) => !shut(b).length);
   const known =
     (!ups || (plant.positionKnown(ups) && views[ups]!.tone !== 'unknown')) &&
-    (mine.length ? tied.every((b) => sure(b.id) && b.path.every((x) => plant.positionKnown(x))) : sure(id));
+    (mine.length
+      ? tied.every(
+          (b) =>
+            sure(b.id) &&
+            joined(
+              tied.flatMap((x) => (x.id === b.id ? [x.path] : [])),
+              plant,
+            ),
+        )
+      : sure(id));
   if (!known) return { is: 'unknown', open, charge: null, minutes: null, typical };
   return { is: 'joined', open, charge: charge(id, isUps ? plant.upsCharge(id) : plant.state.soc[id]), minutes: ups ? plant.batteryMinutes(id) : null, typical };
 }
