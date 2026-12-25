@@ -1,5 +1,5 @@
 /** The paper of the live sheet: border with zones, legend, notes and title block. */
-import { memo, useMemo } from 'react';
+import { memo } from 'react';
 import type { Model, SheetLayout } from '@openline3d/core';
 import { HALF, paperOf, type Ink, type Paper } from '@openline3d/layout';
 import { chevrons, Doubt, OffNormal } from './marks';
@@ -38,7 +38,9 @@ export const Frame = memo(function Frame({ page: p }: { page: Page }) {
       <g className="ols-whole">
         <Sheet paper={p.page} />
         <path className="ols-border" d={p.paper.place === 'side' ? `M${sx} ${sy}v${sh}` : `M${sx} ${sy}h${sw}`} />
-        <Inked ink={p.paper.ink} />
+        {p.paper.ink.map((i, n) => (
+          <Item key={n} i={i} />
+        ))}
       </g>
     </g>
   );
@@ -84,9 +86,6 @@ function Sheet({ paper }: { paper: Rect }) {
   );
 }
 
-function Inked({ ink }: { ink: readonly Ink[] }) {
-  return useMemo(() => ink.map((i, n) => <Item key={n} i={i} />), [ink]);
-}
 const TWO: Tap[] = [
   { port: 'feedA', at: -10, tone: 'ols-e-live' },
   { port: 'feedB', at: 10, tone: 'ols-e-live' },

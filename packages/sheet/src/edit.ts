@@ -13,6 +13,7 @@ import {
   type OneLineNode,
   type NodeType,
   type PortName,
+  type Unchecked,
   toldApart,
 } from '@openline3d/core';
 import { layoutSheet, withPositions } from '@openline3d/layout';
@@ -31,7 +32,7 @@ export const PORT_NAMES: Readonly<Record<PortName, string>> = {
   feedB: 'Feed B',
 };
 export const portsOf = (t: NodeType): readonly PortName[] => PORTS_OF[t] ?? [];
-const SOURCE: ReadonlySet<NodeType> = new Set<NodeType>(['utility', 'generator', 'battery']);
+export const SOURCE: ReadonlySet<NodeType> = new Set<NodeType>(['utility', 'generator', 'battery']);
 
 const PREFIX: Readonly<Record<NodeType, string>> = {
   utility: 'UTIL',
@@ -50,13 +51,13 @@ const PREFIX: Readonly<Record<NodeType, string>> = {
   load: 'LOAD',
 };
 
-function unused(prefix: string, taken: Iterable<string>): string {
-  const all = new Set(taken);
+/** An id that no item, lineup or wire has: a selection knows them by their id alone. */
+function unused(doc: OneLine, prefix: string, taken: readonly string[] = []): string {
+  const all = new Set([...[...doc.nodes, ...doc.assemblies, ...doc.edges].map((x) => x.id), ...taken]);
   let i = 1;
   while (all.has(`${prefix}-${i}`)) i++;
   return `${prefix}-${i}`;
 }
-const nodeIds = (doc: OneLine) => [...doc.nodes, ...doc.assemblies].map((n) => n.id);
 
 /** An object without the keys that hold nothing, or nothing at all when it is empty. */
 function tight<T extends object>(o: T): T | undefined {
@@ -78,7 +79,11 @@ export function placed(doc: OneLine): OneLine {
 }
 
 export function addNode(doc: OneLine, type: NodeType, pos: { x: number; y: number }, barHalf: number): { doc: OneLine; id: string } {
-  const id = unused(PREFIX[type], [...nodeIds(doc), ...doc.nodes.flatMap((n) => (n.tag ? [n.tag] : []))]);
+  const id = unused(
+    doc,
+    PREFIX[type],
+    doc.nodes.flatMap((n) => (n.tag ? [n.tag] : [])),
+  );
   const node: OneLineNode = {
     id,
     type,
@@ -95,23 +100,19 @@ export function moveNodes(doc: OneLine, ids: ReadonlySet<string>, dx: number, dy
   return { ...doc, nodes: doc.nodes.map((n) => (ids.has(n.id) && n.pos ? { ...n, pos: { x: n.pos.x + dx, y: n.pos.y + dy } } : n)) };
 }
 
-/** The input a new wire should land on when nobody chose one. */
-export function freePort(doc: OneLine, to: string, from?: string): PortName | undefined {
-  const type = doc.nodes.find((n) => n.id === to)?.type;
-  if (!type) return undefined;
-  const into = doc.edges.filter((e) => e.to === to);
-  // a load with one feed does not name it; the first of its feeds is feed A
-  const used = new Set(into.map((e, i) => e.port ?? (type === 'load' ? portsOf(type)[i] : undefined)));
-  const free = portsOf(type).filter((p) => !used.has(p));
-  if (type === 'ups' && from) {
-    const dc = leadsToBattery(doc, from);
-    return free.find((p) => (p === 'dc') === dc);
-  }
-  return free[0];
-}
-function leadsToBattery(doc: OneLine, id: string): boolean {
-  const type = (x: string) => doc.nodes.find((n) => n.id === x)?.type;
-  return type(id) === 'battery' || doc.edges.some((e) => e.to === id && type(e.from) === 'battery');
+/** The input of `to` that each of its wires lands on, also where the document names none. */
+const inputsOf = (doc: OneLine, to: string) => new Map(buildModel(doc).links.flatMap((l) => (l.edge.to === to ? [[l.edge.id, l.b.slice(l.b.lastIndexOf('#') + 1)]] : [])));
+
+/** The input a new wire should land on when nobody chose one: where the model puts it, if that is free. */
+export function freePort(doc: OneLine, to: string, from: string): PortName | undefined {
+  const ports = portsOf(doc.nodes.find((n) => n.id === to)!.type);
+  if (!ports.length) return undefined;
+  const used = new Set(inputsOf(doc, to).values());
+  if (ports.every((p) => used.has(p))) return undefined;
+  const id = unused(doc, 'W');
+  const all = inputsOf({ ...doc, edges: [...doc.edges, { id, from, to }] }, to);
+  const own = all.get(id);
+  return [...all.values()].filter((p) => p === own).length === 1 ? ports.find((p) => p === own) : undefined;
 }
 
 export type Joined = { ok: true; doc: OneLine; id: string } | { ok: false; reason: string };
@@ -119,6 +120,7 @@ export type Joined = { ok: true; doc: OneLine; id: string } | { ok: false; reaso
 export function connect(doc: OneLine, from: string, to: string, port?: PortName): Joined {
   const get = (id: string) => doc.nodes.find((n) => n.id === id)!;
   const name = (id: string) => get(id).tag ?? id;
+  if (!get(from) || !get(to)) return { ok: false, reason: 'One of the two items is no longer on the drawing' };
   if (from === to) return { ok: false, reason: 'A connection needs two items' };
   let [a, b, p] = [from, to, port];
   if (SOURCE.has(get(b).type) || get(a).type === 'load') [a, b, p] = [b, a, undefined];
@@ -126,13 +128,11 @@ export function connect(doc: OneLine, from: string, to: string, port?: PortName)
   if (get(a).type === 'load') return { ok: false, reason: `${name(a)} and ${name(b)} are both loads` };
   if (doc.edges.some((e) => (e.from === a && e.to === b) || (e.from === b && e.to === a))) return { ok: false, reason: `${name(a)} and ${name(b)} are already connected` };
   const ports = portsOf(get(b).type);
-  const land = p && ports.includes(p) ? p : freePort(doc, b, a);
-  if (ports.length && get(b).type !== 'load' && (!land || doc.edges.some((e) => e.to === b && e.port === land)))
+  const chosen = p && ports.includes(p) ? p : undefined;
+  const land = chosen ?? freePort(doc, b, a);
+  if (ports.length && get(b).type !== 'load' && (!land || (chosen && [...inputsOf(doc, b).values()].includes(chosen))))
     return { ok: false, reason: `${name(b)} has no free input${land ? ` at ${PORT_NAMES[land].toLowerCase()}` : ''}` };
-  const id = unused(
-    'W',
-    doc.edges.map((e) => e.id),
-  );
+  const id = unused(doc, 'W');
   const only = get(b).type === 'load' && !doc.edges.some((e) => e.to === b);
   return { ok: true, id, doc: { ...doc, edges: [...doc.edges, { id, from: a, to: b, ...(land && !only ? { port: land } : {}) }] } };
 }
@@ -188,6 +188,31 @@ export function patchNodes(doc: OneLine, ids: ReadonlySet<string>, patch: NodePa
   };
 }
 
+/** Set or clear the winding connection of transformers. Whatever else is known of each stays. */
+export function setWindings(doc: OneLine, ids: ReadonlySet<string>, windings: string | undefined): OneLine {
+  return {
+    ...doc,
+    nodes: doc.nodes.map((n) => {
+      if (!ids.has(n.id)) return n;
+      const { windings: _, ...rest } = n.params ?? {};
+      const params = windings ? { ...rest, windings } : rest;
+      return tight({ ...n, params: Object.keys(params).length ? params : undefined })!;
+    }),
+  };
+}
+
+/** Why an item cannot become this type: a rule names it as a device that opens and closes. */
+export function typeKept(doc: OneLine, id: string, type: NodeType): string | null {
+  const n = doc.nodes.find((x) => x.id === id)!;
+  if (SWITCHING.has(type) || !SWITCHING.has(n.type)) return null;
+  const rules = [
+    ...doc.interlocks.filter((k) => k.ids.includes(id)).map((k) => `interlock ${k.id}`),
+    ...doc.automation.filter((a) => [...a.mains, a.tie].includes(id)).map((a) => `automation ${a.id}`),
+  ];
+  if (!rules.length) return null;
+  return `${n.tag ?? id} is named in ${rules.join(' and ')}, so it has to stay a breaker, a switch or a fuse`;
+}
+
 export function setType(doc: OneLine, id: string, type: NodeType, barHalf: number): OneLine {
   const ports = portsOf(type);
   let k = 0;
@@ -218,7 +243,7 @@ export function setLineup(doc: OneLine, ids: ReadonlySet<string>, lineup: string
   return prune({ ...doc, nodes: doc.nodes.map((n) => (ids.has(n.id) ? tight({ ...n, in: lineup ?? undefined })! : n)) }, doc);
 }
 export function newLineup(doc: OneLine, ids: ReadonlySet<string>, kind: AssemblyKind = 'switchboard'): { doc: OneLine; id: string } {
-  const id = unused('LINEUP', nodeIds(doc));
+  const id = unused(doc, 'LINEUP');
   return { id, doc: setLineup({ ...doc, assemblies: [...doc.assemblies, { id, kind }] }, ids, id) };
 }
 export function patchLineup(doc: OneLine, id: string, patch: { tag?: string; kind?: AssemblyKind }): OneLine {
@@ -250,13 +275,7 @@ export function lineUp(doc: OneLine, ids: ReadonlySet<string>, axis: 'x' | 'y'):
   return { ...doc, nodes: doc.nodes.map((n) => (ids.has(n.id) && n.pos ? { ...n, pos: { ...n.pos, [axis]: mid } } : n)) };
 }
 
-export interface Doubt {
-  kind: 'node' | 'edge';
-  id: string;
-  confidence: number;
-  /** what the reader saw */
-  text: string | null;
-}
+export interface Doubt extends Unchecked {}
 /** What the importer was not sure of, in reading order. */
 export function doubts(doc: OneLine): Doubt[] {
   const at = new Map(doc.nodes.map((n) => [n.id, n.pos ?? { x: 0, y: 0 }]));

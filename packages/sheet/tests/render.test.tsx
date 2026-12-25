@@ -1,31 +1,31 @@
-import { readFileSync } from 'node:fs';
 import { buildModel, parseOneLine, SWITCHING, type OneLine } from '@openline3d/core';
 import { FAR_PX, farBox, farLabels, farTags, labelBox, layoutSheet, READ } from '@openline3d/layout';
 import { createSession, SessionProvider } from '@openline3d/session';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { document, DOCUMENTS, fourteenFeeders, onePanel, plant, sixSets } from '../../layout/tests/sheet-rules';
-import { nodeName, SheetEditor, SheetView } from '../src/index';
+import { document, DOCUMENTS, fourteenFeeders, onePanel, plant, SAMPLES, sixSets } from '../../layout/tests/sheet-rules';
+import { nodeName, SheetEditor, SheetView, SymbolArt } from '../src/index';
 import { pageOf } from '../src/Frame';
 import { OFF_W } from '../src/marks';
 import { farWords, hidden, marksOf, nearWords, wireBox } from '../src/parts';
 import { firstView, slideTo, type Eye, type Rect } from '../src/viewport';
+import { load } from './samples';
 
-const load = (name: string): OneLine => {
-  const r = parseOneLine(JSON.parse(readFileSync(new URL(`../../../samples/${name}.json`, import.meta.url), 'utf8')));
-  if (!r.ok) throw new Error(r.issues[0]!.text);
-  return r.doc;
-};
 const alone = (() => {
   const r = parseOneLine({ schema: 'open-line-3d/1', id: 'one', name: 'One', nodes: [{ id: 'U', type: 'utility' }], edges: [] });
   if (!r.ok) throw new Error('bad test document');
   return r.doc;
 })();
-const live = (doc: OneLine) => {
+const view = (doc: OneLine, work?: (s: ReturnType<typeof createSession>['getState']) => void, operate = true) => {
   const session = createSession(doc);
+  if (work) {
+    work(session.getState);
+    // on a server React asks for the first state of the store; here the picture is of the present one
+    session.getInitialState = session.getState;
+  }
   return renderToString(
     <SessionProvider session={session}>
-      <SheetView operate />
+      <SheetView operate={operate} />
     </SessionProvider>,
   );
 };
@@ -37,22 +37,22 @@ const edgesOutside = ([x, y, w, h]: Rect, eye: Eye, right: number, foot: number)
     .map(([edge]) => edge);
 
 describe('the live sheet', () => {
-  it.each(['data-hall-2n', 'commercial-service', 'industrial-mv', 'server-room'])('draws every item of %s with a name', (name) => {
+  it.each(SAMPLES)('draws every item of %s with a name', (name) => {
     const doc = load(name);
-    const html = live(doc);
+    const html = view(doc);
     for (const n of doc.nodes) expect(html.includes(`data-id="${n.id}"`), n.id).toBe(true);
     expect(html.match(/class="ols-node /g)!.length).toBe(doc.nodes.length);
     expect(html.includes('Sample drawing')).toBe(true);
   });
   it('gives every wire an id, so that a click can select it', () => {
     const doc = load('server-room');
-    const html = live(doc);
+    const html = view(doc);
     expect(html.match(/class="ols-run"/g)!.length).toBe(doc.edges.length);
     for (const e of doc.edges) expect(html.includes(`data-id="${e.id.replaceAll('>', '&gt;')}"`), e.id).toBe(true);
   });
   it('says position, state, current and what another system reported', () => {
     const doc = load('industrial-mv');
-    expect(/aria-label="Breaker 52-M1( [^",]+)?, closed, live, [\d,]+ A"/.test(live(doc))).toBe(true);
+    expect(/aria-label="Breaker 52-M1( [^",]+)?, closed, live, [\d,]+ A"/.test(view(doc))).toBe(true);
     const s = createSession(doc);
     const name = (id: string) => nodeName(s.getState().views[id]!);
     s.getState().apply({ cmd: 'switch.set', id: 'LF11', to: 'open' });
@@ -61,21 +61,10 @@ describe('the live sheet', () => {
     s.getState().feed({ LF11: { lockCount: 3, label: 'JOB 4471' } });
     expect(name('LF11')).toContain('3 locks reported by another system, JOB 4471');
   });
-  it('draws a one-line with one item', () => expect(live(alone).includes('data-id="U"')).toBe(true));
+  it('draws a one-line with one item', () => expect(view(alone).includes('data-id="U"')).toBe(true));
 });
 
 describe('what the live sheet must show', () => {
-  const view = (doc: OneLine, work: (s: ReturnType<typeof createSession>['getState']) => void = () => undefined, operate = true) => {
-    const session = createSession(doc);
-    work(session.getState);
-    // on a server React asks for the first state of the store; here the picture is of the present one
-    session.getInitialState = session.getState;
-    return renderToString(
-      <SessionProvider session={session}>
-        <SheetView operate={operate} />
-      </SessionProvider>,
-    );
-  };
   /** the markup of one item, up to the next one */
   const item = (html: string, id: string) => {
     const from = html.indexOf(`data-id="${id}"`);
@@ -97,11 +86,7 @@ describe('what the live sheet must show', () => {
     expect(item(after, '52-T')).not.toContain('class="ols-off"');
   });
   it('never covers a symbol, a bus or a word with the mark of an off-normal device or a lock', () => {
-    const docs: unknown[] = [
-      ...['data-hall-2n', 'commercial-service', 'industrial-mv', 'server-room'].map(load),
-      fourteenFeeders(),
-      ...Array.from({ length: 12 }, (_, i) => plant(i)),
-    ];
+    const docs: unknown[] = [...SAMPLES.map(load), fourteenFeeders(), ...Array.from({ length: 12 }, (_, i) => plant(i))];
     const bad: string[] = [];
     for (const d of docs) {
       const r = parseOneLine(d);
@@ -129,10 +114,9 @@ describe('what the live sheet must show', () => {
     // the breaker above is open, the bus is dead, and nothing in the lineup is live
     const dead = view(doc, (s) => void s().apply({ cmd: 'switch.set', id: 'LF11', to: 'open' }));
     expect(group(dead, 'MCC-1')).toBe('dead');
-    expect(group(dead, 'USS')).not.toBe('dead');
+    expect(group(dead, 'USS')).toBe('live');
     const unknown = view(doc, (s) => void s().feed({ LF11: { position: 'open' }, 'MCC-1-BUS': { state: 'unknown' } }));
-    expect(group(unknown, 'MCC-1')).not.toBe('dead');
-    expect(group(unknown, 'MCC-1')).not.toBe('live');
+    expect(group(unknown, 'MCC-1')).toBe('unknown');
   });
   it('never draws what is unknown as de-energized', () => {
     const doc = load('industrial-mv');
@@ -199,6 +183,16 @@ describe('what the live sheet must show', () => {
     // a thyristor is 5 wide on each side of 20, a letter 2.5
     for (const [x] of letters) expect(20 - Math.abs(x as number)).toBeGreaterThanOrEqual(8.5);
   });
+  it('draws a UPS that is only fed through its bypass without a line to the rectifier', () => {
+    const art = (...ports: string[]) =>
+      renderToString(
+        <SymbolArt symbol="ups" dir="down" hw={60} hh={35} position="closed" ins={ports.map((port) => ({ port, at: 0, tone: `on-${port}` }))} source={null} upsMode="bypass" />,
+      );
+    const paths = (html: string, tone: string) => [...html.matchAll(new RegExp(`class="on-${tone}" d="([^"]+)"`, 'g'))].map((m) => m[1]);
+    expect(paths(art('bypass'), 'bypass')).toEqual(['M0 -35V-17']);
+    // one feed for both: the bypass branches off inside
+    expect(paths(art('input'), 'input')).toEqual(['M0 -35V-29H-30V-24', 'M0 -29H30V-17']);
+  });
   it('marks what was read with doubt and never checked', () => {
     const d = load('server-room');
     const doc: OneLine = { ...d, nodes: d.nodes.map((n) => (n.id === 'DM' ? { ...n, source: { confidence: 0.5 } } : n)) };
@@ -221,7 +215,7 @@ describe('what the live sheet must show', () => {
 
 describe('the first view', () => {
   const docs: [string, unknown][] = [
-    ...['data-hall-2n', 'commercial-service', 'industrial-mv', 'server-room'].map((id): [string, unknown] => [id, load(id)]),
+    ...SAMPLES.map((id): [string, unknown] => [id, load(id)]),
     ...DOCUMENTS.map((id): [string, unknown] => [id, document(id)]),
     ['six sets', sixSets()],
     ['fourteen feeders', fourteenFeeders()],
@@ -303,11 +297,11 @@ describe('the first view', () => {
     expect(slideTo(eye, [0, 20, 900, 4], 400, 400)).toBe(eye);
   });
   it('writes N.O. beside every normally open device, for near and for far', () => {
-    for (const id of ['data-hall-2n', 'commercial-service', 'industrial-mv', 'server-room']) {
+    for (const id of SAMPLES) {
       const doc = load(id);
       const open = doc.nodes.filter((n) => SWITCHING.has(n.type) && n.normal === 'open').length;
       expect(open, id).toBeGreaterThan(0);
-      const html = live(doc);
+      const html = view(doc);
       expect(html.match(/class="ols-far ols-far-no"[^>]*>N\.O\.</g), id).toHaveLength(open);
       expect(html.match(/class="ols-rating ols-no"/g), id).toHaveLength(open);
     }
@@ -316,7 +310,7 @@ describe('the first view', () => {
 
 describe('the editor', () => {
   const edit = (doc: OneLine) => renderToString(<SheetEditor doc={doc} onChange={() => undefined} />);
-  it.each(['data-hall-2n', 'commercial-service', 'industrial-mv', 'server-room'])('opens %s without positions', (name) => {
+  it.each(SAMPLES)('opens %s without positions', (name) => {
     const doc = load(name);
     expect(edit(doc).match(/data-id="/g)!.length).toBe(doc.nodes.length);
   });

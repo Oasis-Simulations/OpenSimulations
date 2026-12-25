@@ -1,15 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { buildModel, NODE_TYPES, parseOneLine, type OneLine } from '@openline3d/core';
 import { layoutSheet, windingsOf, wrap } from '@openline3d/layout';
 import { describe, expect, it } from 'vitest';
 import * as edit from '../src/edit';
 import { chevrons } from '../src/marks';
+import { load } from './samples';
 
-const load = (name: string): OneLine => {
-  const r = parseOneLine(JSON.parse(readFileSync(new URL(`../../../samples/${name}.json`, import.meta.url), 'utf8')));
-  if (!r.ok) throw new Error(r.issues[0]!.text);
-  return r.doc;
-};
 const hall = edit.placed(load('data-hall-2n'));
 const plant = edit.placed(load('industrial-mv'));
 const ok = (doc: OneLine) => {
@@ -86,6 +81,53 @@ describe('adding and connecting', () => {
     expect(doc.edges.at(-1)!.port).toBe('feedB');
     expect(buildModel(ok(doc)).terminals.get(a.id)).toHaveLength(2);
   });
+  it('takes an input for used where the model lands a wire that names none', () => {
+    const own = { ...plant, edges: plant.edges.filter((e) => e.from !== 'MC21' && e.from !== 'MC22') };
+    for (const [type, ports] of [
+      ['ats', ['normal', 'emergency']],
+      ['sts', ['s1', 's2']],
+      ['ups', ['input', 'bypass']],
+    ] as const) {
+      const t = edit.addNode(own, type, { x: 0, y: 0 }, 60);
+      const bare = { ...t.doc, edges: [...t.doc.edges, { id: 'x', from: 'MC21', to: t.id }] };
+      expect(joined(edit.connect(bare, 'MC22', t.id)).doc.edges.at(-1)!.port).toBe(ports[1]);
+      const full = { ...bare, edges: [...bare.edges, { id: 'y', from: 'MC22', to: t.id }] };
+      expect(edit.connect(full, 'MC23', t.id)).toMatchObject({ ok: false });
+      expect(edit.connect(full, 'MC23', t.id, ports[0])).toMatchObject({ ok: false });
+    }
+  });
+  it('gives a wire to a UPS the input that the model finds for it, however far the battery is', () => {
+    let doc = plant;
+    const add = (t: 'ups' | 'battery' | 'breaker' | 'bus') => {
+      const a = edit.addNode(doc, t, { x: 0, y: 0 }, 60);
+      doc = a.doc;
+      return a.id;
+    };
+    const [bat, x, bus, y, ups] = [add('battery'), add('breaker'), add('bus'), add('breaker'), add('ups')];
+    for (const [a, b] of [
+      [bat, x],
+      [x, bus],
+      [bus, y],
+    ] as const)
+      doc = joined(edit.connect(doc, a, b)).doc;
+    const port = (from: string, given?: 'input') => joined(edit.connect(doc, from, ups, given)).doc.edges.at(-1)!.port;
+    expect(port(y)).toBe('dc');
+    expect(port(y, 'input')).toBe('input');
+    expect(port('MC21')).toBe('input');
+  });
+  it('gives no wire, item or lineup an id that one of the others has', () => {
+    const has = (doc: OneLine) => [...doc.nodes, ...doc.assemblies, ...doc.edges].map((x) => x.id);
+    let doc: OneLine = { ...plant, nodes: [...plant.nodes, { id: 'W-1', type: 'breaker', pos: { x: 0, y: 0 } }] };
+    doc = joined(edit.connect(doc, 'MC21', 'W-1')).doc;
+    doc = { ...doc, edges: doc.edges.map((e, i) => ({ ...e, id: ['CB-1', 'LINEUP-1'][i] ?? e.id })) };
+    doc = edit.addNode(doc, 'breaker', { x: 0, y: 0 }, 60).doc;
+    doc = edit.newLineup(doc, new Set(['W-1'])).doc;
+    expect(new Set(has(doc)).size).toBe(has(doc).length);
+  });
+  it('refuses a wire to an item that was removed in the meantime', () => {
+    expect(edit.connect(plant, 'gone', 'LF11')).toMatchObject({ ok: false });
+    expect(edit.connect(plant, 'LF11', 'gone')).toMatchObject({ ok: false });
+  });
   it('refuses a second wire between the same two, a loop and source to source', () => {
     const e = plant.edges[0]!;
     expect(edit.connect(plant, e.from, e.to).ok).toBe(false);
@@ -126,6 +168,20 @@ describe('fields', () => {
     expect(node(a, 'LF11').rating).toMatchObject({ a: 1600, v: 480 });
     const b = ok(edit.patchNodes(a, ids, { rating: { a: undefined, v: undefined, poles: undefined } }));
     expect(node(b, 'LF11').rating?.a).toBeUndefined();
+  });
+  it('sets and clears the windings of several transformers and keeps what else is known of each', () => {
+    const ids = new Set(['TX-1', 'TX-2']);
+    const given = [...ids].map((id) => node(plant, id).params);
+    expect(given.every((p) => p?.indoor === true)).toBe(true);
+    const a = edit.setWindings(plant, ids, 'delta-delta');
+    expect([...ids].map((id) => node(a, id).params)).toEqual(given.map((p) => ({ ...p, windings: 'delta-delta' })));
+    const b = edit.setWindings(a, ids, undefined);
+    expect([...ids].map((id) => node(b, id).params)).toEqual(given.map((p) => Object.fromEntries(Object.entries(p!).filter(([k]) => k !== 'windings'))));
+  });
+  it('says why a device that a rule names stays one that opens and closes', () => {
+    expect(edit.typeKept(plant, '52-T', 'bus')).toMatch(/interlock .* and automation .*breaker, a switch or a fuse/);
+    expect(edit.typeKept(plant, '52-T', 'switch')).toBeNull();
+    expect(edit.typeKept(plant, 'LF11', 'bus')).toBeNull();
   });
   it('changes any type to any other', () => {
     for (const t of NODE_TYPES) for (const id of ['ATS1-A', 'UPS-A', 'ROW1', 'USB-BUS-A', 'MBB-A']) ok(edit.setType(hall, id, t, 60));

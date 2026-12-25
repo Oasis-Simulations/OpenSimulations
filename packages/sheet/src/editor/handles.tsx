@@ -21,9 +21,8 @@ export function handlesOf(n: SheetNode, model: Model, doc: OneLine): Handle[] {
   };
   const reach = (upright ? hw : hh) + 10;
   const out: Handle[] = [];
-  const source = type === 'utility' || type === 'generator' || type === 'battery';
   if (type !== 'load') out.push({ id: n.id, side: 'out', at: turn([0, reach]) });
-  if (source) return out;
+  if (edit.SOURCE.has(type)) return out;
   const ports = edit.portsOf(type);
   if (!ports.length) {
     if (type === 'bus' || type === 'panel' || !model.incoming.get(n.id)!.length) out.push({ id: n.id, side: 'in', at: turn([0, -reach]) });

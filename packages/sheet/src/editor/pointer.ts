@@ -1,18 +1,13 @@
 /** What a pointer does on the drawing: move items, draw a frame around some, or pull a wire from a dot. */
 import { useRef, useState, type PointerEvent } from 'react';
-import type { Model, OneLine, PortName, SheetLayout } from '@openline3d/core';
+import type { Model, OneLine, SheetLayout } from '@openline3d/core';
 import * as edit from '../edit';
 import type { Rect, Viewport } from '../viewport';
 import type { XY } from './frame';
-import { handlesOf } from './handles';
+import { handlesOf, type Handle } from './handles';
 
 /** A wire that has one end so far. */
-export interface Link {
-  id: string;
-  side: 'out' | 'in';
-  port?: PortName;
-  at: XY;
-}
+export type Link = Handle;
 type Gesture = { kind: 'move'; at: XY; ids: ReadonlySet<string>; click: string } | { kind: 'area'; at: XY; keep: ReadonlySet<string> } | { kind: 'link'; at: XY; link: Link };
 
 export interface PointerOptions {
@@ -41,22 +36,24 @@ export function usePointer({ doc, model, layout, k, view, sel, busy, area, setAr
   const gesture = useRef<Gesture | null>(null);
   const moved = useRef(false);
 
+  /** Nothing comes of the gesture. A wire that waits for its other end after a tap is none, and stays. */
+  const drop = () => {
+    if (gesture.current?.kind === 'link') setLink(null);
+    gesture.current = null;
+    setDrag(null);
+    setBox(null);
+  };
   const onDown = (e: PointerEvent) => {
     view.bind.onPointerDown(e);
     moved.current = false;
-    if (e.button !== 0 || !e.isPrimary) {
-      // a second finger: this was the start of a pinch
-      gesture.current = null;
-      setDrag(null);
-      setBox(null);
-      return;
-    }
+    // a second finger: this was the start of a pinch
+    if (e.button !== 0 || !e.isPrimary) return drop();
     const at = view.toSheet(e.clientX, e.clientY);
     if (busy || link) return;
     const handle = e.target instanceof Element ? e.target.closest('[data-handle]') : null;
     if (handle) {
-      const h = handlesOf(layout.nodes[handle.getAttribute('data-node')!]!, model, doc)[Number(handle.getAttribute('data-handle'))]!;
-      gesture.current = { kind: 'link', at, link: { id: h.id, side: h.side, port: h.port, at: h.at } };
+      const all = handlesOf(layout.nodes[handle.getAttribute('data-node')!]!, model, doc);
+      gesture.current = { kind: 'link', at, link: all[Number(handle.getAttribute('data-handle'))]! };
       return;
     }
     const id = idAt(e.target, 'data-id');
@@ -66,10 +63,17 @@ export function usePointer({ doc, model, layout, k, view, sel, busy, area, setAr
     }
     if (!id && (e.shiftKey || area)) gesture.current = { kind: 'area', at, keep: e.shiftKey ? sel : new Set() };
   };
+  /** The gesture under way, unless a key took its item off the drawing in the meantime. */
+  const current = () => {
+    const g = gesture.current;
+    const id = g?.kind === 'move' ? g.click : g?.kind === 'link' ? g.link.id : null;
+    if (id !== null && !layout.nodes[id]) drop();
+    return gesture.current;
+  };
   const onMove = (e: PointerEvent) => {
     view.bind.onPointerMove(e);
     const at = view.toSheet(e.clientX, e.clientY);
-    const g = gesture.current;
+    const g = current();
     if (!g) {
       if (link) setLink({ ...link, to: at, target: idUnder(e) });
       return;
@@ -87,7 +91,7 @@ export function usePointer({ doc, model, layout, k, view, sel, busy, area, setAr
   };
   const onUp = (e: PointerEvent) => {
     view.bind.onPointerUp(e);
-    const g = gesture.current;
+    const g = current();
     gesture.current = null;
     if (!g) return;
     const at = view.toSheet(e.clientX, e.clientY);
@@ -121,16 +125,19 @@ export function usePointer({ doc, model, layout, k, view, sel, busy, area, setAr
   };
   const onCancel = (e: PointerEvent) => {
     view.bind.onPointerCancel(e);
-    gesture.current = null;
-    setDrag(null);
-    setBox(null);
+    drop();
+  };
+  const onLost = (e: PointerEvent) => {
+    view.bind.onLostPointerCapture(e);
+    // after a release this comes as well, and the gesture is over by then
+    if (gesture.current && e.target === e.currentTarget) drop();
   };
   return {
     drag,
     box,
     /** true when the last press was one of these gestures, so a click after it is not a click */
     moved: () => moved.current,
-    bind: { onPointerDown: onDown, onPointerMove: onMove, onPointerUp: onUp, onPointerCancel: onCancel },
+    bind: { onPointerDown: onDown, onPointerMove: onMove, onPointerUp: onUp, onPointerCancel: onCancel, onLostPointerCapture: onLost },
   };
 }
 

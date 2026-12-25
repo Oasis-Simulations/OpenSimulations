@@ -292,8 +292,8 @@ function Transfer({ dir, ins = [], source, solid, symbol }: ArtProps & { solid?:
 /** Rectifier, inverter, static switch and the line to the battery, the way a UPS block is drawn. */
 function Ups({ hw, ins = [], upsMode }: ArtProps) {
   const ac = ins.filter((t) => t.port !== 'dc' || Math.abs(t.at) < hw);
-  const input = ac.find((t) => t.port === 'input') ?? ac[0];
-  const bypass = ac.find((t) => t.port === 'bypass' && t !== input);
+  const input = ac.find((t) => t.port === 'input') ?? ac.find((t) => t.port !== 'bypass');
+  const bypass = ac.find((t) => t.port === 'bypass');
   const dc = ins.find((t) => t.port === 'dc' && t !== input);
   const xi = input && Math.abs(input.at) > 15 ? input.at : bypass ? -Math.sign(bypass.at || 1) * 40 : -30;
   const xb = bypass ? bypass.at : -xi;

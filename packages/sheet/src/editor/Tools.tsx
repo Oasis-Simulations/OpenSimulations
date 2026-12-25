@@ -1,7 +1,7 @@
 /** The buttons above the drawing and the row of items to add. */
 import { memo, type PointerEvent } from 'react';
 import { NODE_TYPES, type NodeType } from '@openline3d/core';
-import type { Glyph } from '@openline3d/layout';
+import { typeWord } from '../names';
 import { Icon } from '../SheetView';
 import { SymbolArt } from '../symbols';
 
@@ -64,7 +64,7 @@ export function Tools(p: ToolsProps) {
             }}
           >
             <PaletteArt type={t} />
-            <span>{SHORT[t]}</span>
+            <span>{SHORT[t] ?? typeWord(t)}</span>
           </button>
         ))}
       </div>
@@ -80,22 +80,7 @@ function Tool({ name, keys, d, off, on, onClick }: { name: string; keys: string;
   );
 }
 
-const SHORT: Readonly<Record<NodeType, string>> = {
-  utility: 'Utility',
-  generator: 'Generator',
-  transformer: 'Transf.',
-  bus: 'Bus',
-  breaker: 'Breaker',
-  switch: 'Switch',
-  fuse: 'Fuse',
-  ats: 'ATS',
-  sts: 'STS',
-  ups: 'UPS',
-  battery: 'Battery',
-  pdu: 'PDU',
-  panel: 'Panel',
-  load: 'Load',
-};
+const SHORT: Readonly<Partial<Record<NodeType, string>>> = { transformer: 'Transf.', ats: 'ATS', sts: 'STS', pdu: 'PDU' };
 export const PaletteArt = memo(function PaletteArt({ type }: { type: NodeType }) {
   const wide = type === 'ups' ? 128 : type === 'ats' || type === 'sts' ? 76 : 56;
   const [hw, hh] = type === 'ups' ? [60, 35] : type === 'panel' ? [22, 12] : type === 'bus' ? [26, 3] : [12, 12];
@@ -104,7 +89,7 @@ export const PaletteArt = memo(function PaletteArt({ type }: { type: NodeType })
   return (
     <svg viewBox={`${-wide / 2} ${-wide / 2} ${wide} ${wide}`} width="30" height="30" aria-hidden="true" className="ols-art">
       <g className="ols-line-live ols-load-live">
-        <SymbolArt symbol={type as Glyph} dir="down" hw={hw} hh={hh} position="closed" ins={ins} source={type === 'sts' ? 's1' : 'normal'} upsMode="inverter" />
+        <SymbolArt symbol={type} dir="down" hw={hw} hh={hh} position="closed" ins={ins} source={type === 'sts' ? 's1' : 'normal'} upsMode="inverter" />
       </g>
     </svg>
   );

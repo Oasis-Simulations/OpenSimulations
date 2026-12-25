@@ -17,11 +17,13 @@ export interface Viewport {
     onPointerMove(e: ReactPointerEvent): void;
     onPointerUp(e: ReactPointerEvent): void;
     onPointerCancel(e: ReactPointerEvent): void;
+    onLostPointerCapture(e: ReactPointerEvent): void;
   };
   /** true while the last press was a drag, so a click after it is not a click */
   dragged(): boolean;
   /** true while the view moves, and a moment after */
   moving(): boolean;
+  /** the whole sheet; `animate` false when nobody asked for it */
   fit(animate?: boolean): void;
   zoomBy(f: number, at?: readonly [number, number]): void;
   panBy(dx: number, dy: number): void;
@@ -90,6 +92,8 @@ export function useViewport(
     pan?: (e: ReactPointerEvent) => boolean;
     /** the sheet that the first view shows when the whole page would be too small to read */
     small?: Rect;
+    /** the sheet as it is now, when it has grown beyond `page`: what a person who asks for the whole of it sees */
+    grown?: Rect;
     rail?: number;
     /** the scales from which on the sheet has room for more enlarged ratings, smallest first */
     ratings?: readonly number[];
@@ -101,6 +105,8 @@ export function useViewport(
   const alone = useRef(false);
   /** the legend is there again, because the person moved the sheet. A selection does not count as that */
   const opened = useRef(false);
+  /** a person asked for the whole sheet, so a pane of another size shows all of it as well */
+  const asked = useRef(false);
   /** nobody has to zoom out further than to the whole sheet, and a very large one needs that much */
   const least = useRef(MIN);
   const drag = useRef({ moved: false, on: false });
@@ -169,8 +175,8 @@ export function useViewport(
     const goal = (): Eye | null => {
       const { width: w, height: h } = size();
       if (!w || !h) return null;
-      const { opt: o, page: all } = live.current;
-      const f = firstView(w, h, all, o.small, o.rail);
+      const { opt: o, page: first } = live.current;
+      const f = firstView(w, h, (asked.current && o.grown) || first, o.small, o.rail);
       alone.current = f.alone;
       least.current = Math.min(MIN, f.eye.k);
       if (o.rail) host.current?.setAttribute('data-rail', f.rail);
@@ -187,6 +193,7 @@ export function useViewport(
       dragged: () => drag.current.moved,
       moving: () => rest.current !== undefined,
       fit: (animate = true) => {
+        asked.current ||= animate;
         const e = goal();
         own.current = opened.current = false;
         if (!e) return;
@@ -249,7 +256,8 @@ export function useViewport(
           if (all.length === 1) {
             const [dx, dy] = [e.clientX - last[0], e.clientY - last[1]];
             if (!drag.current.moved && Math.hypot(dx, dy) < 4) return;
-            if (!drag.current.moved) host.current?.setPointerCapture(e.pointerId);
+            // on the element that has the handlers: an element around it would keep the rest of the drag from them
+            if (!drag.current.moved) e.currentTarget.setPointerCapture(e.pointerId);
             drag.current.moved = true;
             api.panBy(dx, dy);
           } else {
@@ -265,6 +273,10 @@ export function useViewport(
         },
         onPointerUp: (e) => void pointers.current.delete(e.pointerId),
         onPointerCancel: (e) => void pointers.current.delete(e.pointerId),
+        onLostPointerCapture: (e) => {
+          // a finger is held by what it touched first: that loses it when the drawing takes it over
+          if (e.target === e.currentTarget) pointers.current.delete(e.pointerId);
+        },
       },
     };
   }, [host, set, glide]);
@@ -296,6 +308,9 @@ export function useViewport(
 
   // another page: start from the whole of it
   const key = page.join();
-  useEffect(() => api.fit(false), [api, key]);
+  useEffect(() => {
+    asked.current = false;
+    api.fit(false);
+  }, [api, key]);
   return api;
 }

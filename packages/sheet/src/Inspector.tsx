@@ -10,6 +10,7 @@ import {
   type Model,
   type NodeType,
   type OneLine,
+  type OneLineEdge,
   type OneLineNode,
   type PortName,
 } from '@openline3d/core';
@@ -175,7 +176,7 @@ export function Inspector(p: InspectorProps) {
   const nodes = p.doc.nodes.filter((n) => p.ids.has(n.id));
   if (nodes.length) return <NodeFields {...p} nodes={nodes} />;
   const edge = p.doc.edges.find((e) => e.id === p.edgeId);
-  if (edge) return <EdgeFields {...p} edgeId={edge.id} />;
+  if (edge) return <EdgeFields {...p} edge={edge} />;
   return (
     <section className="ols-section">
       <h3>Nothing selected</h3>
@@ -198,7 +199,18 @@ function NodeFields({ doc, model, ids, nodes, barHalf, onChange, onSay, onSelect
       <h3>{one ? `${typeWord(one.type)} ${one.tag ?? one.id}` : `${nodes.length} items`}</h3>
       <div className="ols-fields">
         {one && <Field label="Tag" value={one.tag ?? one.id} onCommit={(t) => set({ tag: t.slice(0, 64) || undefined })} />}
-        {one && <Choice label="Type" value={one.type} options={NODE_TYPES.map((t) => [t, typeWord(t)] as const)} onPick={(t) => onChange(edit.setType(doc, one.id, t, barHalf))} />}
+        {one && (
+          <Choice
+            label="Type"
+            value={one.type}
+            options={NODE_TYPES.map((t) => [t, typeWord(t)] as const)}
+            onPick={(t) => {
+              const kept = edit.typeKept(doc, one.id, t);
+              if (kept) onSay(kept);
+              else onChange(edit.setType(doc, one.id, t, barHalf));
+            }}
+          />
+        )}
         {type === 'load' && (
           <Choice
             label="Kind of load"
@@ -248,10 +260,7 @@ function NodeFields({ doc, model, ids, nodes, barHalf, onChange, onSay, onSelect
             label="Windings"
             value={same(nodes, (n) => String(n.params?.windings ?? ''))}
             options={[['', 'Not given'], ...WINDINGS.map((w) => [w, w[0]!.toUpperCase() + w.slice(1)] as const)]}
-            onPick={(w) => {
-              const { windings: _, ...rest } = one?.params ?? {};
-              set({ params: w ? { ...rest, windings: w } : Object.keys(rest).length ? rest : undefined });
-            }}
+            onPick={(w) => onChange(edit.setWindings(doc, ids, w || undefined))}
           />
         )}
         <Field label="Side" value={same(nodes, (n) => n.side ?? '')} list={sides} onCommit={(t) => set({ side: t.slice(0, 12) || undefined })} />
@@ -298,6 +307,8 @@ function Wires({ doc, model, id, onChange, onSay, onSelect }: Pick<InspectorProp
   const others = [...model.nodes.values()]
     .filter((n) => n.node.id !== id && !rows.some((r) => r.other === n.node.id))
     .sort((a, b) => a.tag.localeCompare(b.tag, 'en', { numeric: true }));
+  // what was chosen for another item may be no choice here
+  const chosen = others.some((n) => n.node.id === to) ? to : '';
   return (
     <>
       <h4>Connections</h4>
@@ -320,7 +331,7 @@ function Wires({ doc, model, id, onChange, onSay, onSelect }: Pick<InspectorProp
           <option value="out">Feeds</option>
           <option value="in">Fed from</option>
         </select>
-        <select aria-label="Item to connect to" value={to} onChange={(e) => setTo(e.target.value)}>
+        <select aria-label="Item to connect to" value={chosen} onChange={(e) => setTo(e.target.value)}>
           <option value="">Choose</option>
           {others.map((n) => (
             <option key={n.node.id} value={n.node.id}>
@@ -331,9 +342,9 @@ function Wires({ doc, model, id, onChange, onSay, onSelect }: Pick<InspectorProp
         <button
           type="button"
           className="ols-btn"
-          disabled={!to || !model.nodes.has(to)}
+          disabled={!chosen}
           onClick={() => {
-            const r = way === 'out' ? edit.connect(doc, id, to) : edit.connect(doc, to, id);
+            const r = way === 'out' ? edit.connect(doc, id, chosen) : edit.connect(doc, chosen, id);
             if (r.ok) {
               setTo('');
               onChange(r.doc);
@@ -347,8 +358,7 @@ function Wires({ doc, model, id, onChange, onSay, onSelect }: Pick<InspectorProp
   );
 }
 
-function EdgeFields({ doc, model, edgeId, onChange, onSay, onSelect }: InspectorProps & { edgeId: string }) {
-  const e = doc.edges.find((x) => x.id === edgeId)!;
+function EdgeFields({ doc, model, edge: e, onChange, onSay, onSelect }: InspectorProps & { edge: OneLineEdge }) {
   const ports = edit.portsOf(model.nodes.get(e.to)!.node.type);
   const tag = (x: string) => model.nodes.get(x)!.tag;
   return (

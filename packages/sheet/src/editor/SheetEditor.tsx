@@ -18,44 +18,45 @@ export interface SheetEditorProps {
 
 export function SheetEditor({ doc, onChange, underlay, className = '', lists = true }: SheetEditorProps) {
   const work = useMemo(() => edit.placed(doc), [doc]);
-  const [frame, setFrame] = useState(() =>
+  const getFrame = () =>
     frameOf(
       work,
       doc.nodes.some((n) => n.pos),
       underlay,
-    ),
-  );
+    );
+  const [frame, setFrame] = useState(getFrame);
   const [past, setPast] = useState<OneLine[]>([]);
   const [future, setFuture] = useState<OneLine[]>([]);
   const [picked, setPicked] = useState<Picked>(NONE);
-  const [seen, setSeen] = useState({ doc, own: doc, url: underlay?.url });
-  const nudge = useRef(0);
+  /** `sent`: a change of ours is on its way to the page and back */
+  const [seen, setSeen] = useState({ doc, url: underlay?.url, sent: false });
+  /** the last move by an arrow key, and the step of the history that it began */
+  const nudge = useRef<{ ids: string; at: number; step: OneLine } | null>(null);
 
   if (seen.doc !== doc || seen.url !== underlay?.url) {
-    // our own change came back, or somebody else changed the document
-    if (doc !== seen.own || seen.url !== underlay?.url) {
-      const other = seen.url !== underlay?.url || doc.id !== seen.doc.id || !doc.nodes.some((n) => seen.doc.nodes.some((m) => m.id === n.id));
-      if (other) {
-        setFrame(
-          frameOf(
-            work,
-            doc.nodes.some((n) => n.pos),
-            underlay,
-          ),
-        );
-        setPast([]);
-        setPicked(NONE);
-      } else setPast([...past, seen.doc]);
+    const other = seen.url !== underlay?.url || doc.id !== seen.doc.id || !doc.nodes.some((n) => seen.doc.nodes.some((m) => m.id === n.id));
+    if (other) {
+      setFrame(getFrame());
+      setPast([]);
+      setPicked(NONE);
+      setFuture([]);
+    } else if (!seen.sent) {
+      // somebody else changed the document. Our own change is in the history already, also when the page added to it
+      setPast([...past, seen.doc]);
       setFuture([]);
     }
-    setSeen({ doc, own: doc, url: underlay?.url });
+    setSeen({ doc, url: underlay?.url, sent: false });
   }
   const emit = (next: OneLine) => {
-    setSeen((s) => ({ ...s, own: next }));
+    setSeen((s) => ({ ...s, sent: next !== doc }));
     onChange(next);
   };
-  const commit = (next: OneLine, merge = false) => {
+  const commit = (next: OneLine, nudged?: ReadonlySet<string>) => {
     if (next === work) return;
+    const [ids, at, last] = [[...(nudged ?? [])].join('\n'), performance.now(), nudge.current];
+    // a run of presses that move the same items is one undo step
+    const merge = !!nudged && !!last && last.ids === ids && last.step === past.at(-1) && at - last.at < 900;
+    nudge.current = nudged ? { ids, at, step: merge ? last.step : work } : null;
     if (!merge) setPast((p) => [...p.slice(-199), work]);
     setFuture([]);
     emit(next);
@@ -63,7 +64,6 @@ export function SheetEditor({ doc, onChange, underlay, className = '', lists = t
   const undo = () => {
     const last = past.at(-1);
     if (!last) return;
-    nudge.current = 0;
     setPast(past.slice(0, -1));
     setFuture([work, ...future]);
     emit(last);
@@ -111,7 +111,6 @@ export function SheetEditor({ doc, onChange, underlay, className = '', lists = t
       sel={sel}
       onPick={setPicked}
       commit={commit}
-      nudge={nudge}
       undo={past.length ? undo : null}
       redo={future.length ? redo : null}
     />

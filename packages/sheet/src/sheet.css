@@ -38,6 +38,7 @@
 .ols-svg:active {
   cursor: grabbing;
 }
+.ols-editor.ols-empty,
 .ols-empty {
   display: grid;
   place-content: center;
@@ -630,8 +631,6 @@
   height: 100%;
 }
 .ols-editor.ols-empty {
-  display: grid;
-  place-content: center;
   justify-items: center;
 }
 .ols-tools {
@@ -732,7 +731,6 @@
 .ols-art rect {
   fill: none;
   stroke: var(--ols-ink);
-  stroke-width: 2;
   vector-effect: non-scaling-stroke;
   stroke-width: 1.3px;
 }

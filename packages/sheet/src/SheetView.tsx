@@ -65,7 +65,6 @@ function Sheet({ className = '', style, operate = false, onOperate, controls = t
     return [{ tags, big, doubts, cables }, big.levels.map((l) => l.from)];
   }, [model, layout]);
   const view = useViewport(host, layer, page.page, { small: page.small, rail: controls ? 48 : 0, ratings });
-  const edgeOf = useMemo(() => new Map(model.links.map((l) => [l.edge.id, l.edge])), [model]);
   const dots = useMemo(() => junctions(layout), [layout]);
   // reading order: top to bottom, then left to right
   const order = useMemo(() => Object.values(layout.nodes).sort((a, b) => a.y - b.y || a.x - b.x), [layout]);
@@ -178,10 +177,9 @@ function Sheet({ className = '', style, operate = false, onOperate, controls = t
             <Group key={g.id} g={g} model={model} layout={layout} far={labels.tags.get(g.id)} />
           ))}
           <g aria-hidden="true">
-            {layout.wires.map((w) => {
-              const e = edgeOf.get(w.edge)!;
-              return <Wire key={w.edge} id={w.edge} from={e.from} pts={w.pts} labels={labels} />;
-            })}
+            {layout.wires.map((w) => (
+              <Wire key={w.edge} id={w.edge} from={model.edges.get(w.edge)!.from} pts={w.pts} labels={labels} />
+            ))}
             {dots.map((d) => (
               <Dot key={`${d.x},${d.y}`} {...d} />
             ))}
@@ -205,10 +203,9 @@ function Selection({ boxOf }: { boxOf: (id: string) => Rect | null }) {
   return box ? <Brackets box={box} /> : null;
 }
 
-export function Controls({ view, children }: { view: Viewport; children?: ReactNode }) {
+export function Controls({ view }: { view: Viewport }) {
   return (
     <div className="ols-controls" role="toolbar" aria-label="Drawing view">
-      {children}
       <button type="button" onClick={() => view.zoomBy(1.3)} aria-label="Zoom in" title="Zoom in (+)">
         <Icon d="M8 3v10M3 8h10" />
       </button>
@@ -276,8 +273,7 @@ function Says({ view, layout, why }: { view: Viewport; layout: SheetLayout; why:
 function Pinned({ view, layout, id, children }: { view: Viewport; layout: SheetLayout; id: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const n = layout.nodes[id];
-    if (!n) return;
+    const n = layout.nodes[id]!;
     return view.watch((e) => {
       const el = ref.current;
       const room = el?.offsetParent;

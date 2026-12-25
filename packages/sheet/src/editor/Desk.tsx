@@ -5,7 +5,7 @@ import { groupTitle, junctions, titleSpot } from '@openline3d/layout';
 import * as edit from '../edit';
 import { Inspector } from '../Inspector';
 import { typeWord } from '../names';
-import { pathOf } from '../parts';
+import { pathOf, wireBox } from '../parts';
 import { Controls } from '../SheetView';
 import { useViewport, type Rect } from '../viewport';
 import { Doubts, Remarks } from './Checks';
@@ -28,13 +28,13 @@ interface DeskProps {
   lists: boolean;
   sel: Picked;
   onPick(p: Picked): void;
-  commit(doc: OneLine, merge?: boolean): void;
-  nudge: { current: number };
+  /** `nudged`: the items that an arrow key moved */
+  commit(doc: OneLine, nudged?: ReadonlySet<string>): void;
   undo: (() => void) | null;
   redo: (() => void) | null;
 }
 
-export function Desk({ doc, model, layout, frame, underlay, className, lists, sel, onPick, commit, nudge, undo, redo }: DeskProps) {
+export function Desk({ doc, model, layout, frame, underlay, className, lists, sel, onPick, commit, undo, redo }: DeskProps) {
   const { k } = frame;
   const root = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
@@ -46,8 +46,14 @@ export function Desk({ doc, model, layout, frame, underlay, className, lists, se
   const [carry, setCarry] = useState<{ type: NodeType; x: number; y: number; over: boolean } | null>(null);
   const [palette, setPalette] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
-  const [link, setLink] = useState<(Link & { to: XY; target: string | null }) | null>(null);
+  const [begun, setLink] = useState<(Link & { to: XY; target: string | null }) | null>(null);
+  // a wire whose first item was removed, or belongs to another drawing, is not finished
+  const link = begun && model.nodes.has(begun.id) ? begun : null;
+  if (begun && !link) setLink(null);
+  useEffect(() => setLink(null), [frame]);
+  const paper = useMemo(() => union(frame.page, around(layout, 30)), [frame.page, layout]);
   const view = useViewport(host, layer, frame.page, {
+    grown: paper,
     rail: 48,
     pan: (e) => {
       if (adding || link || (e.target instanceof Element && e.target.closest('[data-handle]'))) return false;
@@ -57,7 +63,6 @@ export function Desk({ doc, model, layout, frame, underlay, className, lists, se
       return !id || (e.pointerType === 'touch' && !sel.ids.has(id));
     },
   });
-  const paper = useMemo(() => union(frame.page, around(layout, 30)), [frame.page, layout]);
   const order = useMemo(() => Object.values(layout.nodes).sort((a, b) => a.y - b.y || a.x - b.x), [layout]);
   const doubtful = useMemo(() => edit.doubts(doc), [doc]);
   const unsure = useMemo(() => new Map(doubtful.map((d) => [`${d.kind}${d.id}`, d])), [doubtful]);
@@ -81,8 +86,7 @@ export function Desk({ doc, model, layout, frame, underlay, className, lists, se
     }
     const w = edge ? layout.wires.find((x) => x.edge === edge) : null;
     if (w) {
-      const [xs, ys] = [w.pts.map((q) => q[0]), w.pts.map((q) => q[1])];
-      const b: Rect = [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+      const b = wireBox(w.pts);
       r = r ? union(r, b) : b;
     }
     return r;
@@ -179,7 +183,8 @@ export function Desk({ doc, model, layout, frame, underlay, className, lists, se
   const pointer = usePointer({ doc, model, layout, k, view, sel: sel.ids, busy: !!adding, area, setArea, link, setLink, pick, commit, finishLink });
   const { drag, box } = pointer;
   const onClick = (e: MouseEvent) => {
-    if (pointer.moved() || view.dragged()) return;
+    // the click that ends a drag. One that the page sends by itself, to lead to a wire, follows no drag
+    if (e.nativeEvent.isTrusted && (pointer.moved() || view.dragged())) return;
     const at = view.toSheet(e.clientX, e.clientY);
     const id = idAt(e.target, 'data-id');
     if (adding) return place(adding, at);
@@ -200,10 +205,7 @@ export function Desk({ doc, model, layout, frame, underlay, className, lists, se
     const at = idAt(e.target, 'data-id');
     if (arrow && sel.ids.size) {
       const step = (e.shiftKey ? 50 : 5) / k;
-      // a run of presses is one undo step
-      const now = performance.now();
-      commit(edit.moveNodes(doc, sel.ids, arrow[0] * step, arrow[1] * step), now - nudge.current < 900);
-      nudge.current = now;
+      commit(edit.moveNodes(doc, sel.ids, arrow[0] * step, arrow[1] * step), sel.ids);
     } else if (arrow) view.panBy(-60 * arrow[0], -60 * arrow[1]);
     else if (e.key === 'n' || e.key === 'p') {
       const i = order.findIndex((n) => n.id === (at ?? [...sel.ids][0]));
