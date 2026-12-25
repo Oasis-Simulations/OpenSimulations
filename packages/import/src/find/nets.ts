@@ -3,8 +3,8 @@
  * wire, or a crossing with a dot. Two wires that cross without a dot do not touch.
  */
 import type { Budget } from '../limits';
-import { Bins, boxOf, dist, gap, grow, hits, inside, type Box, type P, type Seg } from '../drawing';
-import { lie, type Axis, type Link, type Shapes, type Sym } from './shapes';
+import { Bins, boxOf, dist, gap, grow, hits, inside, rootIn, type Box, type P, type Seg } from '../drawing';
+import { lie, segBox, type Axis, type Link, type Shapes, type Sym } from './shapes';
 
 export interface Wire {
   a: P;
@@ -28,8 +28,6 @@ export interface Net {
   dash: boolean;
   links: Link[];
 }
-
-const segBox = (s: { a: P; b: P }): Box => [Math.min(s.a[0], s.b[0]), Math.min(s.a[1], s.b[1]), Math.max(s.a[0], s.b[0]), Math.max(s.a[1], s.b[1])];
 
 /** Cut level and upright lines where they run through a symbol, then join what is in one line. */
 export function toWires(segs: readonly Seg[], syms: readonly Sym[], u: number): Wire[] {
@@ -151,8 +149,7 @@ export function findBars(wires: readonly Wire[], syms: readonly Sym[], { dots, l
     const k = b.axis === 'h' ? 0 : 1;
     let ends = 0,
       corners = 0,
-      heavy = 0,
-      sides = 0;
+      heavy = 0;
     const at: number[] = [];
     for (const j of bins.near(grow(segBox(b), t))) {
       if (j === i) continue;
@@ -173,11 +170,10 @@ export function findBars(wires: readonly Wire[], syms: readonly Sym[], { dots, l
       ends++;
       at.push(pos);
       if (q.w > 0.75 * b.w) heavy++;
-      sides |= near[0] ? 1 : 2;
     }
     const dotted = at.filter((x, n) => at.indexOf(x) === n && dots.some((c) => Math.abs(c.c[k]! - x) < 0.3 * u && Math.abs(c.c[1 - k]! - b.a[1 - k]!) < 0.3 * u + half(b))).length;
     const spots = at.sort((p, q) => p - q).filter((p, n, all) => n === 0 || p - all[n - 1]! > 0.5 * u).length;
-    return { ends, corners, heavy, sides, spots, dotted };
+    return { ends, corners, heavy, spots, dotted };
   };
   const landing = (i: number) => {
     const b = wires[i]!;
@@ -281,26 +277,18 @@ export function findBars(wires: readonly Wire[], syms: readonly Sym[], { dots, l
   }
   // where most heavy lines run from device to device, heavy means `power cable`
   const cable = asWire >= 3 && asWire > free.size;
-  if (heavy.length) {
-    const out = new Set(heavy.filter((i) => !cable || free.has(i) || touches(i).spots + landing(i) >= 5));
-    // a drawing with real bars can still have a thin one, but it must look the part
-    for (const q of solid) {
-      if (out.has(q.i) || q.l < 5 * u) continue;
-      const c = touches(q.i);
-      const n = c.spots + landing(q.i) - idle(q.i);
-      if ((q.l > 14 * u && n >= 5 && !passing(q.i)) || standsOut(q.i, n, q.l) || spine(q.i, c.dotted, q.l)) out.add(q.i);
-    }
-    return out;
-  }
-  const out = new Set<number>();
+  const out = new Set(heavy.filter((i) => !cable || free.has(i) || touches(i).spots + landing(i) >= 5));
+  // a drawing with real bars can still have a thin one, but it must look the part
+  const [least, most] = heavy.length ? [5, 14 * u] : [4, 8 * u];
   const taps = new Map<number, number>();
   for (const q of solid) {
-    if (q.l < 5 * u) continue;
+    if (out.has(q.i) || q.l < 5 * u) continue;
     const c = touches(q.i);
     const n = c.spots + landing(q.i) - idle(q.i);
     taps.set(q.i, n);
-    if ((n >= 4 && q.l > 8 * u && !passing(q.i)) || standsOut(q.i, n, q.l) || spine(q.i, c.dotted, q.l)) out.add(q.i);
+    if ((n >= least && q.l > most && !passing(q.i)) || standsOut(q.i, n, q.l) || spine(q.i, c.dotted, q.l)) out.add(q.i);
   }
+  if (heavy.length) return out;
   // the other half of a bus stands in line with the first, behind the tie
   for (const i of [...out])
     for (const q of solid) {
@@ -317,12 +305,7 @@ export function findNets(wires: readonly Wire[], shapes: Shapes, syms: readonly 
   const n = wires.length;
   const links = shapes.links;
   const up = Array.from({ length: n + links.length }, (_, i) => i);
-  const root = (i: number): number => {
-    let r = i;
-    while (up[r] !== r) r = up[r]!;
-    while (up[i] !== r) [up[i], i] = [r, up[i]!];
-    return r;
-  };
+  const root = rootIn(up);
   const tie = (a: number, b: number) => (up[root(a)] = root(b));
   const bins = new Bins<number>(6 * u);
   wires.forEach((x, i) => bins.add(segBox(x), i));
@@ -423,13 +406,12 @@ export function findNets(wires: readonly Wire[], shapes: Shapes, syms: readonly 
   // where a curl is drawn over both ends, the wire is broken only to make room
   const marked = (p: P) => shapes.odd.some((q) => gap(q, [...p, ...p]) < 0.1 * u);
   for (const a of open) {
-    if (a.e !== 1 || touched[a.i]![1]) continue;
+    if (a.e !== 1) continue;
     const x = wires[a.i]!;
     const k = x.axis === 'h' ? 0 : 1;
     const b = open.find(
       (q) =>
         q.e === 0 &&
-        q.i !== a.i &&
         wires[q.i]!.axis === x.axis &&
         Math.abs(q.p[1 - k]! - a.p[1 - k]!) < t &&
         q.p[k]! > a.p[k]! &&

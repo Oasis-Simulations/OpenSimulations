@@ -1,4 +1,5 @@
 import { deflateSync } from 'node:zlib';
+import type { OneLine } from '@openline3d/core';
 
 /** A tiny drawing program for the tests: the same picture as a PDF and as a DXF, made of bare lines. */
 export type Op =
@@ -21,6 +22,18 @@ export const rect = (x: number, y: number, w: number, h: number, dash = false): 
     [x, y],
   ],
 });
+/** a square breaker with its words on the right */
+export const cb = (x: number, y: number, ...words: string[]): Op[] => [rect(x - 6, y - 6, 12, 12), ...words.map((s, i) => text(x + 12, y - 2 + 11 * i, s))];
+export const heavy = (x0: number, x1: number, y: number): Op => ({ k: 'line', w: 4, pts: [[x0, y], [x1, y]] }); // prettier-ignore
+export const panel = (x: number, y: number, name: string): Op[] => [rect(x - 25, y, 50, 26), text(x - 12, y + 16, name)];
+/** part of a circle, in degrees, made of twelve short lines */
+export const arc = (x: number, y: number, r: number, from: number, to: number): Op =>
+  line(
+    ...Array.from({ length: 13 }, (_, k): [number, number] => {
+      const a = ((from + ((to - from) * k) / 12) * Math.PI) / 180;
+      return [x + r * Math.cos(a), y + r * Math.sin(a)];
+    }),
+  );
 
 const W = 1000;
 const H = 700;
@@ -105,7 +118,6 @@ export function toDxf(ops: readonly Op[], blocks = '', more = ''): ArrayBuffer {
  * heavy bus with three feeders, a transfer switch with a generator, one line crossing another.
  */
 export function service(): Op[] {
-  const cb = (x: number, y: number, tag: string, size: string): Op[] => [rect(x - 6, y - 6, 12, 12), text(x + 12, y - 2, tag), text(x + 12, y + 9, size)];
   const coil = (y: number, up: boolean): Op[] =>
     [0, 1, 2].map(
       (i): Op => ({
@@ -125,14 +137,7 @@ export function service(): Op[] {
     text(424, 130, '13.8KV-480Y/277V'),
     ...cb(400, 180, 'CB-M', '2000A/3P'),
     line([400, 186], [400, 240]),
-    {
-      k: 'line',
-      w: 4,
-      pts: [
-        [200, 240],
-        [700, 240],
-      ],
-    },
+    heavy(200, 700, 240),
     text(210, 232, 'MSB 2000A 480V'),
     line([260, 240], [260, 294]),
     ...cb(260, 300, 'CB-1', '400A/3P'),
@@ -157,3 +162,25 @@ export function service(): Op[] {
     text(264, 538, 'EP-1'),
   ];
 }
+
+/** The service with something at the end of a wire at x = 500 behind a square breaker. */
+export const ending = (symbol: Op[]): Op[] => [...service(), line([500, 240], [500, 294]), ...cb(500, 300, 'CB-9', '100A/3P'), line([500, 306], [500, 420]), ...symbol];
+
+/** A utility, the main breaker M-1 and the bus MSB-1, down to its name. The feeders are up to the test. */
+export const mainBus = (): Op[] => [
+  text(208, 62, 'UTILITY'),
+  line([200, 66], [200, 194]),
+  ...cb(200, 200, 'M-1', '800A/3P'),
+  line([200, 206], [200, 260]),
+  heavy(120, 760, 260),
+  text(300, 252, 'MSB-1 800A 480V'),
+];
+
+/** whether power can run from one item to the other */
+export const runs = (d: OneLine, from: string, to: string): boolean => {
+  const seen = new Set([from]);
+  for (const id of seen) d.edges.filter((e) => e.from === id).forEach((e) => seen.add(e.to));
+  return seen.has(to);
+};
+/** the two ends of each connection, without the ports */
+export const links = (d: OneLine) => d.edges.map((e) => `${e.from}>${e.to}`).sort();

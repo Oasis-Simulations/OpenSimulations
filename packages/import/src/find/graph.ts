@@ -6,7 +6,7 @@
 import type { NodeType, PortName } from '@openline3d/core';
 import { boxOf, dist, gap, grow, join, mid, type P } from '../drawing';
 import { asTag, cable, hint, read } from '../grammar';
-import type { Sym } from './shapes';
+import { sidesOn, type Sym } from './shapes';
 import type { Net, Wire } from './nets';
 import { SERVICE, reach as behindOf, voltages } from './sources';
 import { toBlocks, type Line } from './words';
@@ -37,7 +37,6 @@ export interface Flow {
 export interface Graph {
   v: Vertex[];
   links: Link2[];
-  notes: string[];
   left: { what: string; at: P; text: string }[];
   /** ends of wires with no word at all, and what hangs on that wire */
   open: { at: P; axis: 'h' | 'v'; dir: -1 | 1; long: number; syms: number[]; wires: number[] }[];
@@ -67,7 +66,6 @@ const SOURCE_WORDS = /\b(FROM|UTILITY|UTIL|SERVICE|INCOMING|SOURCE|PRIMARY|GRID|
 export function buildGraph(syms: Sym[], nets: Net[], wires: readonly Wire[], lines: readonly Line[], u: number): Graph {
   const v: Vertex[] = syms.map((s) => ({ sym: s, text: [] }));
   const links: Link2[] = [];
-  const notes: string[] = [];
   const left: Graph['left'] = [];
   const open: Graph['open'] = [];
 
@@ -211,28 +209,14 @@ export function buildGraph(syms: Sym[], nets: Net[], wires: readonly Wire[], lin
     const j = v.push({ sym: { kind: 'bus', what: 'meeting', box: grow([at[0], at[1], at[0], at[1]], 0.2 * u), sure: 0.45, words: [] }, made: true, text: [] }) - 1;
     for (const [i, p] of list) links.push({ a: j, b: i, pa: at, pb: p, sure: sure * 0.97, wires: n.wires });
   }
-  return { v, links, notes, left, open };
+  return { v, links, left, open };
 }
 
 /** Is this the middle of a winding, where its wire belongs, and not one of its tips? */
 const facing = (s: Sym, p: P, u: number): boolean => (s.ends ?? []).some((e) => dist(e, p) < 0.8 * u);
 
 /** Where a wire along this axis would meet the symbol. */
-const faces = (s: Sym, axis: 'h' | 'v'): P[] => {
-  const c = mid(s.box);
-  return (
-    s.ends ??
-    (axis === 'h'
-      ? [
-          [s.box[0], c[1]],
-          [s.box[2], c[1]],
-        ]
-      : [
-          [c[0], s.box[1]],
-          [c[0], s.box[3]],
-        ])
-  );
-};
+const faces = (s: Sym, axis: 'h' | 'v'): P[] => s.ends ?? sidesOn(s.box, axis);
 
 function nearestOnWires(c: P, wires: readonly Wire[]): P {
   let best: P = c;
@@ -391,18 +375,21 @@ export function prune(g: Graph, u: number): void {
     const chain = new Set([i]);
     const ends = both.map((l) => {
       let [at, by] = [i, l];
+      const own = [l];
       for (;;) {
         const o = by.a === at ? by.b : by.a;
         if (chain.has(o)) return null;
         const next = g.v[o]!.sym.what === 'instrument' ? null : row(o);
-        if (!next) return { i: o, at: by.a === o ? by.pa : by.pb, l: by };
+        if (!next) return { i: o, at: by.a === o ? by.pa : by.pb, own };
         chain.add(o);
         [at, by] = [o, next[0] === by ? next[1] : next[0]];
+        own.push(by);
       }
     });
     const [p, q] = ends;
     if (!p || !q || chain.size < 2 || p.i === q.i || [p, q].some((e) => g.v[e.i]!.sym.kind === 'aux')) return;
-    g.links.push({ a: p.i, b: q.i, pa: p.at, pb: q.at, sure: Math.min(p.l.sure, q.l.sure, 0.75), wires: [...new Set([...p.l.wires, ...q.l.wires])] });
+    const own = [...p.own.reverse(), ...q.own];
+    g.links.push({ a: p.i, b: q.i, pa: p.at, pb: q.at, sure: Math.min(0.75, ...own.map((l) => l.sure)), wires: [...new Set(own.flatMap((l) => l.wires))] });
     chain.forEach((k) => passed.add(k));
   });
   for (let again = true; again; ) {
@@ -610,7 +597,7 @@ export function nameServices(g: Graph, rest: readonly Line[], u: number): void {
       .sort((p, q) => p.far - q.far)[0];
     if (!near) continue;
     const p = near.o.at;
-    const n = g.v.push({ sym: { kind: 'utility', what: 'blank-end', box: grow([...p, ...p], 0.1 * u), axis: near.o.axis, sure: 0.5, words: [near.l] }, text: [near.l] }) - 1;
+    const n = g.v.push({ sym: { kind: 'utility', what: 'blank-end', box: grow([...p, ...p], 0.1 * u), axis: near.o.axis, sure: 0.5, words: [] }, text: [near.l] }) - 1;
     g.links.push({ a: n, b: near.at, pa: p, pb: p, sure: 0.5, wires: near.o.wires });
   }
 }
@@ -922,7 +909,7 @@ export function orient(g: Graph, risers: readonly { bus: number; far: number }[]
       const on = at.get(i) ?? [];
       const into = on.filter((c) => c.a !== c.b && way.get(c)!.down === (c.b === i));
       // a bus where only generators come in is there to feed the others
-      const plant = into.filter((c) => way.get(c)!.fixed).every((c) => kind(far(c, i)) === 'generator');
+      const plant = into.filter((c) => way.get(c)!.fixed).every((c) => far(c, i) >= 0 && kind(far(c, i)) === 'generator');
       if (on.length < 2 || into.length < on.length || !into.some((c) => way.get(c)!.fixed)) continue;
       for (const c of into) {
         const o = far(c, i);
@@ -939,7 +926,8 @@ export function orient(g: Graph, risers: readonly { bus: number; far: number }[]
   }
   for (const c of chains) {
     const q = way.get(c)!;
-    emit(c.a === c.b ? { ...c, b: -1 } : c, q.down, guessed.has(c.a) ? Math.min(q.sure, 0.7) : q.sure);
+    // a way out of a bus and back to it goes through two devices or more; with one, both of its ends were taken for the bus
+    emit(c.a === c.b && c.mid.length < 2 ? { ...c, b: -1 } : c, q.down, guessed.has(c.a) ? Math.min(q.sure, 0.7) : q.sure);
   }
   return flows;
 }
@@ -954,7 +942,6 @@ export function fold(g: Graph, flows: Flow[], weak: (i: number) => boolean): Flo
       if (x.gone || (!x.made && !weak(i))) continue;
       const into = f.filter((e) => e.to === i),
         out = f.filter((e) => e.from === i);
-      if (!into.length && !out.length) continue;
       const one = x.made ? into.length === 1 || out.length === 1 : into.length === 1 && ['panel', 'pdu', 'bus'].includes(g.v[into[0]!.from]!.sym.kind) && !g.v[into[0]!.from]!.made;
       if (!one || !into.length || !out.length) continue;
       f = f.filter((e) => e.from !== i && e.to !== i);
@@ -1065,5 +1052,3 @@ export function namePorts(g: Graph, flows: Flow[], u: number): void {
   });
 }
 const onlyGen = (s: Set<string>) => s.has('generator') && !s.has('utility');
-
-export const looksTagged = (x: Vertex) => [...x.sym.words, ...x.text].some((l) => asTag(l.s).sure > 0.55);

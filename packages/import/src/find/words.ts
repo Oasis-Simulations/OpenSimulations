@@ -1,5 +1,5 @@
 /** Puts the pieces of text on a page together: words to lines, lines to blocks. */
-import { Bins, boxOf, gap, grow, join, mid, type Box, type Text } from '../drawing';
+import { Bins, gap, grow, join, type Box, type Text } from '../drawing';
 import { LIMITS } from '../limits';
 import { cable } from '../grammar';
 import { decode } from '../read/cad-text';
@@ -17,7 +17,6 @@ export interface Line {
 export interface Block {
   lines: Line[];
   box: Box;
-  h: number;
 }
 
 const flat = (r: number) => r < 4 || r > 356 || Math.abs(r - 180) < 4;
@@ -136,7 +135,7 @@ export function toBlocks(lines: readonly Line[], apart?: (a: Line, b: Line) => b
   });
   return [...groups.values()].map((g) => {
     g.sort((p, q) => frame(p).v0 - frame(q).v0 || frame(p).u0 - frame(q).u0);
-    return { lines: g, box: boxOf(g.flatMap((l) => [[l.box[0], l.box[1]] as [number, number], [l.box[2], l.box[3]] as [number, number]])), h: g[0]!.h };
+    return { lines: g, box: g.map((l) => l.box).reduce(join) };
   });
 }
 
@@ -150,5 +149,3 @@ export function letterHeight(lines: readonly Line[], w: number, h: number): numb
   if (hs.length < 4 || !m) return Math.max(2, size / 130);
   return Math.min(Math.max(m, size / 400), size / 40);
 }
-export const centre = (l: { box: Box }) => mid(l.box);
-export { gap };

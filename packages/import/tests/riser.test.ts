@@ -1,12 +1,10 @@
 /** A riser diagram: boxes on floors, conduits with round corners, no source on the page. And what is no equipment at all. */
-import type { OneLine } from '@openline3d/core';
 import { describe, expect, it } from 'vitest';
 import { importFile } from '../src/index';
 import { takesOver } from '../src/pages';
-import { circle, line, pdfOps, rawPdf, rect, service, text, type Op } from './draw';
+import { circle, line, links, pdfOps, rawPdf, rect, service, text, type Op } from './draw';
 
 const read = (ops: Op[], more = '') => importFile({ name: 'a.pdf', data: rawPdf([`${pdfOps(ops)}\n${more}`]) });
-const links = (d: OneLine) => d.edges.map((e) => `${e.from}>${e.to}`).sort();
 const box = (x: number, y: number, w: number, h: number, ...words: string[]): Op[] => [rect(x, y, w, h), ...words.map((s, i) => text(x + 8, y + 14 + 11 * i, s))];
 const floor = (y: number, name: string): Op[] => [
   { k: 'line', w: 1.6, pts: [[60, y], [940, y]] }, // prettier-ignore

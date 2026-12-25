@@ -1,3 +1,5 @@
+import { MAX_EDGES, MAX_NODES } from '@openline3d/core';
+
 /** What a file may cost. A drawing set from a stranger must not be able to freeze the page. */
 export const LIMITS = {
   /** bytes of a file */
@@ -33,8 +35,10 @@ export const LIMITS = {
   /** pixels of a picture */
   pixels: 120_000_000,
   /** nodes and connections in the result */
-  nodes: 2000,
-  edges: 10_000,
+  nodes: MAX_NODES,
+  edges: MAX_EDGES,
+  /** connections that a reader finds, before the ones that it found twice are put together */
+  links: 10_000,
   /** nodes, connections and other entries in a document of this program */
   jsonNodes: 10_000,
   jsonEdges: 40_000,

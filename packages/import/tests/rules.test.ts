@@ -3,7 +3,7 @@ import type { OneLine } from '@openline3d/core';
 import { describe, expect, it } from 'vitest';
 import { importFile, type ImportResult } from '../src/index';
 import { letterHeight } from '../src/find/words';
-import { circle, line, pdfOps, rawPdf, rect, service, text, toDxf, toPdf, type Op } from './draw';
+import { arc, circle, ending, line, pdfOps, rawPdf, rect, service, text, toDxf, toPdf, type Op } from './draw';
 
 type P = [number, number];
 const read = (ops: readonly Op[]): Promise<ImportResult> => importFile({ name: 'drawing.pdf', data: toPdf(ops) });
@@ -16,13 +16,6 @@ const at = (d: OneLine, x: number, y: number) =>
     const b = n.source?.box;
     return !!b && x >= b[0] - 1 && x <= b[0] + b[2] + 1 && y >= b[1] - 1 && y <= b[1] + b[3] + 1;
   });
-const arc = (x: number, y: number, r: number, from: number, to: number): Op =>
-  line(
-    ...Array.from(
-      { length: 13 },
-      (_, k): P => [x + r * Math.cos(((from + ((to - from) * k) / 12) * Math.PI) / 180), y + r * Math.sin(((from + ((to - from) * k) / 12) * Math.PI) / 180)],
-    ),
-  );
 
 /** The service with one more feeder at x = 500: the bus, a symbol from y = 290 to `end`, and panel LP-9. */
 const feeder = (symbol: Op[], end = 310, start = 290): Op[] => [
@@ -32,16 +25,6 @@ const feeder = (symbol: Op[], end = 310, start = 290): Op[] => [
   line([500, end], [500, 420]),
   rect(475, 420, 50, 26),
   text(486, 436, 'LP-9'),
-];
-/** The service with something at the end of a wire at x = 500 behind a square breaker. */
-const ending = (symbol: Op[]): Op[] => [
-  ...service(),
-  line([500, 240], [500, 294]),
-  rect(494, 294, 12, 12),
-  text(512, 298, 'CB-9'),
-  text(512, 309, '100A/3P'),
-  line([500, 306], [500, 420]),
-  ...symbol,
 ];
 
 describe('devices in a wire', () => {
@@ -148,16 +131,11 @@ describe('a bus', () => {
   ];
   const good = (d: OneLine, id: string) => ['CB-0', 'CB-1', 'CB-2', 'CB-3'].every((x) => joined(d, id, x));
 
-  it('may be as thin as a wire when it stands out past its feeders', async () => {
-    const { doc, issues } = await read(thin([line([130, 160], [470, 160])]));
-    const bus = doc.nodes.filter((n) => n.type === 'bus');
-    expect(bus).toHaveLength(1);
-    expect(good(doc, bus[0]!.id)).toBe(true);
-    expect(issues.some((i) => i.code === 'guessed-bus')).toBe(false);
-  });
-
-  it('may be a level line with dots where the feeders leave', async () => {
-    const { doc, issues } = await read(thin([line([160, 160], [440, 160]), ...[160, 300, 440].map((x) => circle(x, 160, 2, true))]));
+  it.each<[string, Op[]]>([
+    ['as thin as a wire when it stands out past its feeders', [line([130, 160], [470, 160])]],
+    ['a level line with dots where the feeders leave', [line([160, 160], [440, 160]), ...[160, 300, 440].map((x) => circle(x, 160, 2, true))]],
+  ])('may be %s', async (_name, bar) => {
+    const { doc, issues } = await read(thin(bar));
     const bus = doc.nodes.filter((n) => n.type === 'bus');
     expect(bus).toHaveLength(1);
     expect(good(doc, bus[0]!.id)).toBe(true);

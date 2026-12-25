@@ -38,7 +38,7 @@ export function nameSources(g: Graph): void {
         return;
       }
     }
-    if (s.kind === 'load' && !['wire-end', 'terminal'].includes(s.what) && GENERATOR.test(text) && !NOT_GENERATOR.test(text)) {
+    if (s.kind === 'load' && GENERATOR.test(text) && !NOT_GENERATOR.test(text)) {
       const r = read(text).rating;
       x.sym = { ...s, kind: 'generator', load: undefined, sure: r.kw || r.kva ? 0.65 : 0.5 };
     } else if (s.kind === 'generator' && FAN.test(text)) x.sym = { ...s, kind: 'load', load: 'motor', sure: 0.5 };

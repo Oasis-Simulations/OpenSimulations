@@ -5,7 +5,7 @@
  * Shapes follow ANSI Y32.2 / IEEE 315, with the common variants of North American drawings and a
  * few IEC 60617 ones (two circles for a transformer, a rectangle for a fuse).
  */
-import type { LoadKind, NodeType } from '@openline3d/core';
+import { NODE_TYPES, type LoadKind, type NodeType } from '@openline3d/core';
 import type { Budget } from '../limits';
 import { Bins, boxOf, dist, gap, grow, hits, inside, join, mid, within, type Arc, type Box, type Circle, type Drawing, type Fill, type P, type Placed, type Seg } from '../drawing';
 import { asTag, hint, isProse, read } from '../grammar';
@@ -26,11 +26,10 @@ export interface Sym {
   /** words inside the shape */
   words: Line[];
   drawout?: boolean;
-  open?: boolean;
   /** a breaker drawn together with the contactor and the overload relay of a motor */
   starter?: boolean;
   placed?: Placed;
-  bar?: { a: P; b: P; w: number } | undefined;
+  bar?: { a: P; b: P } | undefined;
 }
 
 /** Something a wire runs through: a chevron, a current transformer, a small terminal, a hop. */
@@ -41,7 +40,6 @@ export interface Link {
 }
 export interface Enclosure {
   box: Box;
-  dash: boolean;
 }
 export interface Shapes {
   syms: Sym[];
@@ -65,7 +63,20 @@ export const lie = (s: { a: P; b: P }): Axis | null => {
   return null;
 };
 const len = (s: { a: P; b: P }) => dist(s.a, s.b);
-const segBox = (s: { a: P; b: P }): Box => [Math.min(s.a[0], s.b[0]), Math.min(s.a[1], s.b[1]), Math.max(s.a[0], s.b[0]), Math.max(s.a[1], s.b[1])];
+export const segBox = (s: { a: P; b: P }): Box => [Math.min(s.a[0], s.b[0]), Math.min(s.a[1], s.b[1]), Math.max(s.a[0], s.b[0]), Math.max(s.a[1], s.b[1])];
+/** The middles of the two sides of a box that a wire along `axis` meets, the lower one first. */
+export const sidesOn = (b: Box, axis: Axis): [P, P] => {
+  const [x, y] = mid(b);
+  return axis === 'h'
+    ? [
+        [b[0], y],
+        [b[2], y],
+      ]
+    : [
+        [x, b[1]],
+        [x, b[3]],
+      ];
+};
 const circleBox = (c: { c: P; r: number }): Box => [c.c[0] - c.r, c.c[1] - c.r, c.c[0] + c.r, c.c[1] + c.r];
 const w = (b: Box) => b[2] - b[0];
 const h = (b: Box) => b[3] - b[1];
@@ -264,14 +275,13 @@ export class Page {
     }
     return best;
   }
-  take(b: Box, o: { segs?: boolean; arcs?: boolean; circles?: boolean } = { segs: true, arcs: true, circles: true }): void {
-    if (o.segs) for (const i of this.segsIn(b)) if (within(segBox(this.d.segs[i]!), b)) this.usedSeg.add(i);
-    if (o.arcs)
-      for (const i of this.arcs.near(b)) {
-        const a = this.d.arcs[i]!;
-        if (within(boxOf([a.p0, a.mid, a.p1]), b)) this.usedArc.add(i);
-      }
-    if (o.circles) for (const i of this.circles.near(b)) if (within(circleBox(this.d.circles[i]!), b)) this.usedCircle.add(i);
+  take(b: Box): void {
+    for (const i of this.segsIn(b)) if (within(segBox(this.d.segs[i]!), b)) this.usedSeg.add(i);
+    for (const i of this.arcs.near(b)) {
+      const a = this.d.arcs[i]!;
+      if (within(boxOf([a.p0, a.mid, a.p1]), b)) this.usedArc.add(i);
+    }
+    for (const i of this.circles.near(b)) if (within(circleBox(this.d.circles[i]!), b)) this.usedCircle.add(i);
   }
 }
 
@@ -795,23 +805,13 @@ export function findShapes(pg: Page, budget: Budget): Shapes {
       const s = d.segs[i]!;
       if (pg.axis[i] === a.axis && within(segBox(s), grow(box, 0.4 * u))) pg.usedSeg.add(i);
     }
-    const c = mid(box);
     const axis: Axis = a.axis === 'h' ? 'v' : 'h';
     syms.push({
       kind: 'transformer',
       what: 'windings',
       box,
       axis,
-      ends:
-        axis === 'v'
-          ? [
-              [c[0], box[1]],
-              [c[0], box[3]],
-            ]
-          : [
-              [box[0], c[1]],
-              [box[2], c[1]],
-            ],
+      ends: sidesOn(box, axis),
       sure: Math.min(a.n, best.n) >= 3 ? 0.9 : 0.75,
       words: [],
     });
@@ -842,23 +842,13 @@ export function findShapes(pg: Page, budget: Budget): Shapes {
       if (axis) {
         pg.usedCircle.add(i).add(twin.i);
         const b = join(box, circleBox(twin.c));
-        const m = mid(b);
         const big = c.r > 0.9 * u;
         syms.push({
           kind: 'transformer',
           what: 'two-circles',
           box: b,
           axis,
-          ends:
-            axis === 'v'
-              ? [
-                  [m[0], b[1]],
-                  [m[0], b[3]],
-                ]
-              : [
-                  [b[0], m[1]],
-                  [b[2], m[1]],
-                ],
+          ends: sidesOn(b, axis),
           sure: big ? 0.85 : 0.55,
           words: [],
         });
@@ -1013,7 +1003,6 @@ export function findShapes(pg: Page, budget: Budget): Shapes {
       ends: [t.c.c, q.c.c],
       sure: p.sure,
       words: [],
-      ...(p.kind === 'switch' ? { open: true } : {}),
     });
   }
   // two rings with a wire to each and none between them: a device, even where its blade is not understood
@@ -1158,17 +1147,7 @@ export function findShapes(pg: Page, budget: Budget): Shapes {
       hz = left && right;
     const axis: Axis = v && (!hz || bh >= bw) ? 'v' : 'h';
     const through = v || hz;
-    const endsOn = (x: Axis): P[] =>
-      x === 'v'
-        ? [
-            [c[0], r.box[1]],
-            [c[0], r.box[3]],
-          ]
-        : [
-            [r.box[0], c[1]],
-            [r.box[2], c[1]],
-          ];
-    const ends = endsOn(axis);
+    const ends = sidesOn(r.box, axis);
     const way: Axis = through ? axis : top || bottom ? 'v' : 'h';
     const push = (kind: Sym['kind'], what: string, sure: number, more: Partial<Sym> = {}) => {
       take(r);
@@ -1184,7 +1163,7 @@ export function findShapes(pg: Page, budget: Budget): Shapes {
       const cross = crossed(pg, r.box, marks);
       const slash = !enters && marks.length === 1 && !pg.axis[marks[0]!] && len(d.segs[marks[0]!]!) > 0.6 * short;
       if (cross || slash) {
-        push('breaker', cross ? 'crossed-box' : 'slashed-box', (cross ? 0.85 : 0.72) - (through ? 0 : 0.15), { axis: way, ends: endsOn(way) });
+        push('breaker', cross ? 'crossed-box' : 'slashed-box', (cross ? 0.85 : 0.72) - (through ? 0 : 0.15), { axis: way, ends: sidesOn(r.box, way) });
         for (let i = links.length - 1; i >= 0; i--) if (within(links[i]!.box, r.box)) links.splice(i, 1);
         continue;
       }
@@ -1213,20 +1192,8 @@ export function findShapes(pg: Page, budget: Budget): Shapes {
     }
     if (long / short >= 1.3 && !text && (short < 2 * u || (short < 2.7 * u && caps()))) {
       const along = bw > bh ? hz : v;
-      if (along)
-        push('fuse', 'fuse', 0.72, {
-          axis: bw > bh ? 'h' : 'v',
-          ends:
-            bw > bh
-              ? [
-                  [r.box[0], c[1]],
-                  [r.box[2], c[1]],
-                ]
-              : [
-                  [c[0], r.box[1]],
-                  [c[0], r.box[3]],
-                ],
-        });
+      const run = bw > bh ? 'h' : 'v';
+      if (along) push('fuse', 'fuse', 0.72, { axis: run, ends: sidesOn(r.box, run) });
       continue;
     }
     if (long / short < 1.3) {
@@ -1265,7 +1232,7 @@ export function findShapes(pg: Page, budget: Budget): Shapes {
       else tips.set(key(p), [i]);
     }
   });
-  const vees: { tip: P; back: P; box: Box; axis: Axis; segs: number[] }[] = [];
+  const vees: { tip: P; box: Box; axis: Axis; segs: number[] }[] = [];
   for (const ids of tips.values()) {
     if (ids.length !== 2) continue;
     const [s, t] = [d.segs[ids[0]!]!, d.segs[ids[1]!]!];
@@ -1278,7 +1245,7 @@ export function findShapes(pg: Page, budget: Budget): Shapes {
     const [dx, dy] = [Math.abs(tip[0] - back[0]), Math.abs(tip[1] - back[1])];
     const axis: Axis | null = dy < 0.15 * dx ? 'h' : dx < 0.15 * dy ? 'v' : null;
     if (!axis || dist(tip, back) < 0.15 * u) continue;
-    vees.push({ tip, back, box: boxOf([tip, e, f]), axis, segs: ids });
+    vees.push({ tip, box: boxOf([tip, e, f]), axis, segs: ids });
   }
   const vBins = new Bins<number>(3 * u);
   vees.forEach((v, i) => vBins.add(v.box, i));
@@ -1301,17 +1268,7 @@ export function findShapes(pg: Page, budget: Budget): Shapes {
         grew = true;
       }
     }
-    const c = mid(box);
-    const [p, q]: [P, P] =
-      v.axis === 'v'
-        ? [
-            [c[0], box[1]],
-            [c[0], box[3]],
-          ]
-        : [
-            [box[0], c[1]],
-            [box[2], c[1]],
-          ];
+    const [p, q] = sidesOn(box, v.axis);
     const own = new Set(group.flatMap((g) => vees[g]!.segs));
     if (pg.wireAt(p, v.axis, 0.7 * u, own) < 0 && pg.wireAt(q, v.axis, 0.7 * u, own) < 0 && !syms.some((s) => gap(s.box, box) < 0.5 * u)) return;
     own.forEach((n) => pg.usedSeg.add(n));
@@ -1425,7 +1382,7 @@ export function findShapes(pg: Page, budget: Budget): Shapes {
         syms.push({ kind: 'breaker', what: 'crossed-blade', box, axis, ends: [foot, end], sure: 0.85, words: [] });
         return;
       }
-      syms.push({ kind: 'switch', what: 'blade', box, axis, ends: [foot, end], sure: 0.65, words: [], open: true });
+      syms.push({ kind: 'switch', what: 'blade', box, axis, ends: [foot, end], sure: 0.65, words: [] });
       return;
     }
   });
@@ -1469,7 +1426,7 @@ export function findShapes(pg: Page, budget: Budget): Shapes {
     }
     if (inner.length >= 1 && w(r.box) > 5 * u && h(r.box) > 3 * u) {
       r.segs.forEach((i) => pg.usedSeg.add(i));
-      frames.push({ box: r.box, dash: r.dash });
+      frames.push({ box: r.box });
       continue;
     }
     // a small case around a switch and its fuse is no wire either
@@ -1567,7 +1524,6 @@ export function findShapes(pg: Page, budget: Budget): Shapes {
   }
   openContacts(pg, syms);
   starters(pg, syms, links);
-  // dashed outlines around gear that no other rule asked about
   const wires: Seg[] = [];
   d.segs.forEach((s, i) => {
     if (!pg.usedSeg.has(i) && pg.axis[i]) wires.push(s);
@@ -1976,7 +1932,6 @@ function plates(pg: Page, syms: Sym[], free: (b: Box) => boolean, boxes: readonl
         syms.push({ kind: 'aux', what: 'ground', box, axis: wire, sure: 0.9, words: [] });
       } else if (
         (row.length === 2 || row.length === 4) &&
-        (above || below) &&
         Math.max(...ls) > 1.5 * Math.min(...ls) &&
         Math.max(...ls) < 2.6 * Math.min(...ls) &&
         (pg.wordsIn(grow(box, 1.5 * u)).some((l) => /^[+]( ?[-−–])?$/.test(l.s)) ||
@@ -1987,14 +1942,7 @@ function plates(pg: Page, syms: Sym[], free: (b: Box) => boolean, boxes: readonl
       } else if (row.length === 2 && above && below && Math.abs(ls[0]! - ls[1]!) < 0.15 * ls[0]! && ls[0]! > 0.6 * u && hi - lo < 1.4 * u && hi - lo > 0.15 * u) {
         const between = pg
           .segsIn(boxOf([pt(lo), pt(hi)]))
-          .some(
-            (i) =>
-              pg.axis[i] === wire &&
-              !own.has(i) &&
-              len(d.segs[i]!) > hi - lo &&
-              Math.min(d.segs[i]!.a[o]!, d.segs[i]!.b[o]!) < lo - 0.05 * u &&
-              Math.max(d.segs[i]!.a[o]!, d.segs[i]!.b[o]!) > hi + 0.05 * u,
-          );
+          .some((i) => pg.axis[i] === wire && Math.min(d.segs[i]!.a[o]!, d.segs[i]!.b[o]!) < lo - 0.05 * u && Math.max(d.segs[i]!.a[o]!, d.segs[i]!.b[o]!) > hi + 0.05 * u);
         // a lead can be drawn in pieces
         const reach = [pt(lo), pt(hi)].map((p, side) => {
           const seen = new Set(own);
@@ -2027,26 +1975,11 @@ export function blockKind(name: string, p: Placed): { type: NodeType; sure: numb
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, ' ')
     .trim();
-  const exact: Record<string, NodeType> = {
-    UTILITY: 'utility',
-    GENERATOR: 'generator',
-    TRANSFORMER: 'transformer',
-    BUS: 'bus',
-    BREAKER: 'breaker',
-    SWITCH: 'switch',
-    FUSE: 'fuse',
-    ATS: 'ats',
-    STS: 'sts',
-    UPS: 'ups',
-    BATTERY: 'battery',
-    PDU: 'pdu',
-    PANEL: 'panel',
-    LOAD: 'load',
-    MOTOR: 'load',
-  };
   const last = s.replace(/^OL3D /, '');
-  if (exact[last]) return { type: exact[last], sure: 0.98, ...(last === 'MOTOR' ? { load: 'motor' as const } : {}) };
-  if (s === 'DRAWOUT BREAKER' || last === 'DRAWOUT BREAKER') return { type: 'breaker', sure: 0.98 };
+  const type = NODE_TYPES.find((t) => t === last.toLowerCase());
+  if (type) return { type, sure: 0.98 };
+  if (last === 'MOTOR') return { type: 'load', load: 'motor', sure: 0.98 };
+  if (last === 'DRAWOUT BREAKER') return { type: 'breaker', sure: 0.98 };
   if (/\b(TITLE|TITLEBLOCK|BORDER|NORTH|LOGO|NOTE|KEYNOTE|REV|LEGEND|TAG|ARROW|SEAL|STAMP|DIM)\b/.test(s)) return null;
   const words = `${s} ${Object.values(p.attrs).join(' ')}`;
   const byName = hint(s) ?? (/\bCB\b|\bBRK\b|\bBREAKER\w*|\bACB\d*|\bVCB\d*|\bMCCB\d*/.test(s) ? { type: 'breaker' as const, sure: 0.85 } : null);

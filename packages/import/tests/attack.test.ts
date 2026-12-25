@@ -8,14 +8,14 @@ import { cells } from '../src/csv';
 import { Budget, LIMITS } from '../src/limits';
 import { cadText } from '../src/read/cad-text';
 import { dxf, line, packed, pdfOps, rawPdf, service, toDxf, type Op } from './draw';
-import { SLOW } from '../../../tools/testing/pace';
+import { busy, SLOW } from '../../../tools/testing/pace';
 
 const text = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
 const run = (name: string, data: ArrayBuffer, o: ImportOptions = {}) => importFile({ name, data }, o);
 const timed = async (work: () => unknown): Promise<number> => {
-  const t = performance.now();
+  const t = busy();
   await work();
-  return performance.now() - t;
+  return busy() - t;
 };
 
 describe('DXF', () => {

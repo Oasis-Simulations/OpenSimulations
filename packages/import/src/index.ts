@@ -1,6 +1,4 @@
-import type { OneLine, SheetLayout } from '@openline3d/core';
 import { finish } from './build';
-import { csvTemplate, writeCsv } from './csv';
 import { CHECK, count, title, type FileRead, type ImportResult, type Scan } from './file';
 import { Budget, ImportError, LIMITS, plain } from './limits';
 import { readOffPage } from './off-page';
@@ -10,10 +8,11 @@ import { canDraw, fromSource, openPicture, type Picture } from './picture/image'
 import { toDraft } from './picture/merge';
 import { openPdf } from './read/pdf';
 import { drawPage, pageUnderlay, underlay, type Underlay } from './underlay';
-import { writeDxf } from './write/dxf';
-import { writePdf } from './write/pdf';
 
-export { csvTemplate, ImportError, LIMITS, underlay, type ImportResult, type PageInfo, type Underlay };
+export { csvTemplate, exportCsv } from './csv';
+export { exportDxf } from './write/dxf';
+export { exportPdf } from './write/pdf';
+export { ImportError, LIMITS, underlay, type ImportResult, type PageInfo, type Underlay };
 
 export interface ImportOptions {
   page?: number;
@@ -21,6 +20,7 @@ export interface ImportOptions {
   onProgress?(done: number, text: string): void;
   /** the user's own key, for reading a picture. Sent only to the Claude API. */
   apiKey?: string;
+  /** the ID of another model than the usual one, for reading a picture */
   model?: string;
 }
 export const ACCEPTED = ['.json', '.pdf', '.dxf', '.csv', '.png', '.jpg', '.jpeg', '.webp'] as const;
@@ -106,35 +106,21 @@ async function fromScan(name: string, data: ArrayBuffer, s: Scan, o: ImportOptio
 
 async function fromPicture(name: string, p: Picture, apiKey: string, o: ImportOptions, at: { page?: number; scale?: number } = {}): Promise<ImportResult> {
   const budget = new Budget(o.signal, o.onProgress, LIMITS.pictureTime);
-  const model = o.model?.trim();
-  if (!model) throw new ImportError("api", "Choose a model that can read images.");
-  const { reading, cuts, notes } = await askClaude(p, { apiKey, model, budget });
+  const { reading, cuts, notes } = await askClaude(p, { apiKey, model: o.model, budget });
   if (!reading.oneLine && !reading.items.length) throw new ImportError('nothing-found', 'Claude does not see a one-line diagram in this picture.');
   const r = finish(toDraft(reading, cuts, p, { file: name, name: title(name), ...at }));
   budget.report(1, 'Done');
   return { ...r, notes: [`Found ${count(r.doc)}.`, ...notes, 'A model can invent, miss or misread items, and it can sound sure when it is wrong.', CHECK] };
 }
 
-/** The pages of a PDF with how well each fits a one-line, for a page picker. */
+/** All pages of a PDF with how well each fits a one-line, for a page picker. */
 export async function pdfPages(data: ArrayBuffer, options: Pick<ImportOptions, 'signal' | 'onProgress'> = {}): Promise<PageInfo[]> {
-  const budget = new Budget(options.signal, options.onProgress);
-  const doc = await openPdf(data, budget);
+  const doc = await openPdf(data, new Budget(options.signal, options.onProgress));
   try {
-    return await listPages(doc, budget);
+    // a longer set gets more time, page for page
+    const ms = LIMITS.time * Math.max(1, doc.numPages / LIMITS.pages);
+    return await listPages(doc, new Budget(options.signal, options.onProgress, ms), doc.numPages);
   } finally {
     await doc.loadingTask.destroy();
   }
-}
-
-/** One vector page: the sheet with a border and a title block. */
-export function exportPdf(doc: OneLine, layout: SheetLayout): Uint8Array {
-  return writePdf(doc, layout);
-}
-/** R12 ASCII, with a block and attributes for each device. */
-export function exportDxf(doc: OneLine, layout: SheetLayout): string {
-  return writeDxf(doc, layout);
-}
-/** An equipment schedule with one row for each item. It reads back into the same one-line. */
-export function exportCsv(doc: OneLine): string {
-  return writeCsv(doc);
 }

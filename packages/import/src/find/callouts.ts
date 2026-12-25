@@ -2,9 +2,10 @@
  * Marks of the wires. Many offices write `600S` in an oval on a feeder and explain it in a schedule
  * of wire sizes. Such a mark names the wire, and never the breaker that stands beside it.
  */
-import { gap, mid, type Box } from '../drawing';
+import { gap, mid } from '../drawing';
 import { asTag, hint, read } from '../grammar';
 import type { Wire } from './nets';
+import { segBox } from './shapes';
 import type { Line } from './words';
 
 const FIRST = /^(WIRE|FEEDER|FDR|CABLE|CONDUCTOR)S?$/i;
@@ -42,7 +43,7 @@ export function wireMarks(all: readonly Line[]): Set<string> {
 export function takeCallouts(lines: readonly Line[], all: readonly Line[], wires: readonly Wire[], u: number): Map<Line, number> {
   const marks = wireMarks(all);
   const out = new Map<Line, number>();
-  const boxes = wires.map((w): Box => [Math.min(w.a[0], w.b[0]), Math.min(w.a[1], w.b[1]), Math.max(w.a[0], w.b[0]), Math.max(w.a[1], w.b[1])]);
+  const boxes = wires.map(segBox);
   for (const l of lines) {
     const s = l.s.trim();
     if (!CODE.test(s)) continue;

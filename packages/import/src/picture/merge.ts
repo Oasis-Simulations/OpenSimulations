@@ -100,6 +100,9 @@ export function check(input: unknown): Reading | null {
   return out;
 }
 
+/** the mark on the drawing, or the words N.O. and N.C. among the ratings */
+const normalOf = (x: Item) => x.normal ?? read(`${x.ratings} ; ${x.name}`).normal;
+
 const PORTED: Partial<Record<NodeType, readonly PortName[]>> = { ats: ['normal', 'emergency'], sts: ['s1', 's2'], ups: ['input', 'bypass', 'dc'], load: ['feedA', 'feedB'] };
 
 /** `scale` turns pixels of the picture into the units of the underlay. */
@@ -111,10 +114,35 @@ export function toDraft(r: Reading, cuts: readonly Cut[], size: Size, o: { file:
   // ---- one place for each item, in pixels of the whole picture
   interface Placed extends Item {
     off: boolean;
+    /** what two views of the item do not agree on */
+    split: Set<string>;
   }
   const same = new Map<string, string>();
   const kept: Placed[] = [];
   const near = 0.03 * Math.max(size.w, size.h);
+  const lineupOf = (ref?: string) => r.lineups.find((l) => l.ref === ref);
+  /** One view can show what another leaves out. Where both show it and differ, the surer one stands. */
+  const join = (q: Placed, x: Item) => {
+    const surer = x.sure > q.sure;
+    const normal = normalOf(x);
+    if (!q.normal) q.normal = normal;
+    else if (normal && normal !== q.normal) {
+      q.split.add('normal position');
+      // open is the mark that has to be printed, so it stands when neither view is surer
+      if (surer || (x.sure === q.sure && normal === 'open')) q.normal = normal;
+    }
+    if (!q.load || q.load === 'generic') q.load = x.load ?? q.load;
+    else if (x.load && x.load !== 'generic' && x.load !== q.load) {
+      q.split.add('kind of load');
+      if (surer) q.load = x.load;
+    }
+    const [a, b] = [lineupOf(q.lineup), lineupOf(x.lineup)];
+    if (!a) q.lineup = b ? b.ref : q.lineup;
+    else if (b && a !== b && !(a.tag && a.tag.toUpperCase() === b.tag.toUpperCase())) {
+      q.split.add('lineup');
+      if (surer) q.lineup = b.ref;
+    }
+  };
   for (const x of r.items) {
     const cut = cuts[x.picture - 1];
     const c = cut ?? cuts[0]!;
@@ -135,6 +163,7 @@ export function toDraft(r: Reading, cuts: readonly Cut[], size: Size, o: { file:
     }
     if (twin) {
       same.set(x.ref, twin.ref);
+      join(twin, x);
       twin.tag ||= x.tag;
       twin.name ||= x.name;
       if (x.ratings.length > twin.ratings.length) twin.ratings = x.ratings;
@@ -142,7 +171,8 @@ export function toDraft(r: Reading, cuts: readonly Cut[], size: Size, o: { file:
       continue;
     }
     same.set(x.ref, x.ref);
-    kept.push({ ...x, box, off });
+    const normal = normalOf(x);
+    kept.push({ ...x, ...(normal ? { normal } : {}), box, off, split: new Set() });
   }
 
   // ---- items
@@ -170,6 +200,10 @@ export function toDraft(r: Reading, cuts: readonly Cut[], size: Size, o: { file:
     if (x.off) {
       sure = Math.min(sure, 0.4);
       say('warning', 'no-place', [id], `The place of ${x.tag || id} on the picture is not known.`);
+    }
+    if (x.split.size) {
+      sure = Math.min(sure, 0.5);
+      say('warning', 'views-differ', [id], `Two views of ${x.tag || id} do not agree on its ${[...x.split].join(' and ')}. Check it on the drawing.`);
     }
     if (x.tag && tags.get(x.tag.toUpperCase())! > 1) say('info', 'same-tag', [id], `${x.tag} stands on more than one item.`);
     const node: OneLineNode = {

@@ -3,7 +3,7 @@
  * the page and no words. The letters are plain, so each one is compared with a small set of
  * shapes. What does not look like a row of letters stays a drawing.
  */
-import { Bins, dist, grow, hits, join, type Box, type Drawing, type P, type Text } from '../drawing';
+import { Bins, boxOf, dist, grow, hits, join, mid, rootIn, type Box, type Drawing, type P, type Text } from '../drawing';
 
 /** Corner points on a grid 4 wide and 6 tall, y down. A blank starts a new stroke. */
 const SHAPES: [string, string][] = [
@@ -181,15 +181,14 @@ export function readStrokes(d: Drawing, tick: () => void): Text[] {
   type Piece = { pts: P[]; box: Box; from: 'seg' | 'arc' | 'circle'; i: number };
   const pieces: Piece[] = [];
   const add = (pts: P[], from: Piece['from'], i: number) => {
-    let box: Box = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const p of pts) box = [Math.min(box[0], p[0]), Math.min(box[1], p[1]), Math.max(box[2], p[0]), Math.max(box[3], p[1])];
+    const box = boxOf(pts);
     if (Math.max(box[2] - box[0], box[3] - box[1]) <= most) pieces.push({ pts, box, from, i });
   };
   const round = (c: P, r: number, a: number, sweep: number): P[] =>
     Array.from({ length: 9 }, (_, k): P => [c[0] + r * Math.cos(a + (sweep * k) / 8), c[1] + r * Math.sin(a + (sweep * k) / 8)]);
   const long: Box[] = [];
   d.segs.forEach((s, i) => {
-    if (dist(s.a, s.b) > most) long.push([Math.min(s.a[0], s.b[0]), Math.min(s.a[1], s.b[1]), Math.max(s.a[0], s.b[0]), Math.max(s.a[1], s.b[1])]);
+    if (dist(s.a, s.b) > most) long.push(boxOf([s.a, s.b]));
     else if (!s.dash && !s.solid) add([s.a, s.b], 'seg', i);
   });
   d.arcs.forEach((a, i) => {
@@ -202,12 +201,7 @@ export function readStrokes(d: Drawing, tick: () => void): Text[] {
   if (pieces.length < 40) return out;
 
   const up = pieces.map((_, i) => i);
-  const root = (i: number): number => {
-    let r = i;
-    while (up[r] !== r) r = up[r]!;
-    while (up[i] !== r) [up[i], i] = [r, up[i]!];
-    return r;
-  };
+  const root = rootIn(up);
   const bins = new Bins<number>(most / 2);
   pieces.forEach((p, i) => bins.add(p.box, i));
   const near = (p: P, s: P[], t: number): boolean => {
@@ -258,9 +252,7 @@ export function readStrokes(d: Drawing, tick: () => void): Text[] {
         if (!rot) return { k, ...g };
         // turn the page so that text that reads upwards lies flat
         const strokes = g.strokes.map((s) => s.map(turn));
-        const xs = strokes.flat().map((p) => p[0]),
-          ys = strokes.flat().map((p) => p[1]);
-        return { k, ids: g.ids, strokes, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] as Box };
+        return { k, ids: g.ids, strokes, box: boxOf(strokes.flat()) };
       });
     const gb = new Bins<number>(most);
     set.forEach((g, i) => gb.add(g.box, i));
@@ -337,7 +329,7 @@ export function readStrokes(d: Drawing, tick: () => void): Text[] {
     tick();
     const x = guess(g, h);
     if (x.off > 0.075 || !/[A-Z0-9]/.test(x.c)) return;
-    const c: P = [(g.box[0] + g.box[2]) / 2, (g.box[1] + g.box[3]) / 2];
+    const c = mid(g.box);
     const ring = d.circles.some((q) => !q.filled && dist(q.c, c) < 0.5 * q.r && q.r > 0.6 * h && q.r < 3 * h);
     const frame =
       !ring &&

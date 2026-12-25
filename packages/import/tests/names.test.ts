@@ -3,18 +3,11 @@ import type { OneLine } from '@openline3d/core';
 import { describe, expect, it } from 'vitest';
 import { asTag, isFuseLink, isNote, saysStarter } from '../src/grammar';
 import { importFile } from '../src/index';
-import { circle, line, rect, service, text, toPdf, type Op } from './draw';
+import { arc, circle, ending, line, rect, service, text, toPdf, type Op } from './draw';
 
 type P = [number, number];
 const read = async (ops: readonly Op[]): Promise<OneLine> => (await importFile({ name: 'drawing.pdf', data: toPdf(ops) })).doc;
 const tags = (d: OneLine) => d.nodes.map((n) => n.tag ?? n.id);
-const arc = (x: number, y: number, r: number, from: number, to: number): Op =>
-  line(
-    ...Array.from(
-      { length: 13 },
-      (_, k): P => [x + r * Math.cos(((from + ((to - from) * k) / 12) * Math.PI) / 180), y + r * Math.sin(((from + ((to - from) * k) / 12) * Math.PI) / 180)],
-    ),
-  );
 
 /** Breaker, contactor plates, the two hooks of an overload relay and a motor, in one line below the bus. */
 const starter = (words: Op[], motor: Op[]): Op[] => [
@@ -72,7 +65,7 @@ describe('sizes, ratings and notes', () => {
 });
 
 describe('the name of a cable', () => {
-  const pump = (...words: Op[]) => [...service(), line([500, 240], [500, 294]), rect(494, 294, 12, 12), text(512, 298, 'CB-9'), text(512, 309, '100A/3P'), line([500, 306], [500, 420]), circle(500, 434, 14), text(496, 438, 'M'), ...words]; // prettier-ignore
+  const pump = (...words: Op[]) => ending([circle(500, 434, 14), text(496, 438, 'M'), ...words]);
   it('is not the name of what it feeds', async () => {
     const d = await read(pump(text(520, 416, 'C-P-9'), text(520, 427, '4C 120mm2 Cu XLPE'), text(520, 449, 'P-9')));
     expect(tags(d)).toContain('P-9');

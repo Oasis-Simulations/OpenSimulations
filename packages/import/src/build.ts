@@ -1,6 +1,17 @@
 /** Small helpers that every reader uses to end up with a valid document. */
-import { parseOneLine, SCHEMA_ID, TYPE_NAMES, type AssemblyKind, type Issue, type OneLine, type OneLineEdge, type OneLineNode, type Assembly } from '@openline3d/core';
-import { fedBy, fedSources, isSource, turnFed } from './direction';
+import {
+  isReservedId,
+  parseOneLine,
+  SCHEMA_ID,
+  TYPE_NAMES,
+  type AssemblyKind,
+  type Issue,
+  type OneLine,
+  type OneLineEdge,
+  type OneLineNode,
+  type Assembly,
+} from '@openline3d/core';
+import { fedSources, isSource, turnFed, unfedParts } from './direction';
 import { misfit, tagKind } from './grammar';
 import { ImportError, LIMITS, plain } from './limits';
 import { marked, nameLineups } from './names';
@@ -15,7 +26,7 @@ export class Ids {
         .replace(/[^A-Za-z0-9._#-]+/g, '-')
         .replace(/^-+|-+$/g, '') || spare;
     let id = base;
-    for (let n = 2; this.used.has(id); n++) id = `${base}-${n}`;
+    for (let n = 2; this.used.has(id) || isReservedId(id); n++) id = `${base}-${n}`;
     this.used.add(id);
     return id;
   }
@@ -29,6 +40,8 @@ export interface Draft {
   edges: OneLineEdge[];
   assemblies: Assembly[];
   issues: Issue[];
+  /** connections that run beside another one between the same two items, by id. Without this a second one is the same line, found twice. */
+  beside?: Set<string>;
   /** how sure the reader was of an item before it saw that no source reaches it, by id */
   alone?: Record<string, number>;
   interlocks?: OneLine['interlocks'];
@@ -41,15 +54,17 @@ export type Finished = { doc: OneLine; issues: Issue[]; alone?: Record<string, n
 export function finish(d: Draft): Finished {
   if (!d.nodes.length) throw new ImportError('nothing-found', 'No one-line symbols were found in this file. Check that the page is the one-line, or draw it in the editor.');
   if (d.nodes.length > LIMITS.nodes) throw new ImportError('too-large', `This file has more than ${LIMITS.nodes} items. Split it into smaller drawings.`);
-  if (d.edges.length > LIMITS.edges) throw new ImportError('too-large', `This file has more than ${LIMITS.edges} connections. Split it into smaller drawings.`);
+  const many = (most: number) => new ImportError('too-large', `This file has more than ${most} connections. Split it into smaller drawings.`);
+  if (d.edges.length > LIMITS.links) throw many(LIMITS.links);
   const seen = new Set<string>();
   const ids = new Set(d.nodes.map((n) => n.id));
   const kept = d.edges.filter((e) => {
     const k = `${e.from}>${e.to}:${e.port ?? ''}`;
-    if (e.from === e.to || !ids.has(e.from) || !ids.has(e.to) || seen.has(k)) return false;
+    if (e.from === e.to || !ids.has(e.from) || !ids.has(e.to) || (seen.has(k) && !d.beside?.has(e.id))) return false;
     seen.add(k);
     return true;
   });
+  if (kept.length > LIMITS.edges) throw many(LIMITS.edges);
   const edges = freeSources(d.nodes, kept, d.issues);
   checkKinds({ ...d, edges });
   const positions = settlePositions(d.nodes, edges, d.interlocks ?? []);
@@ -71,6 +86,7 @@ export function finish(d: Draft): Finished {
     ...(d.interlocks?.length ? { interlocks: d.interlocks } : {}),
   };
   const r = parseOneLine(input);
+  if (!r.ok && r.issues[0]?.code === 'too-large') throw new ImportError('too-large', r.issues[0].text);
   if (!r.ok) throw new ImportError('invalid', `The result is not a valid one-line: ${r.issues[0]?.text ?? 'unknown reason'}`);
   const all = [...positions, ...d.issues, ...r.issues];
   // first what makes a whole part of the plant wrong
@@ -133,38 +149,21 @@ export const NO_FEED = 'no-source-found';
  * An item that no utility and no generator reaches is either fed from another drawing or a line
  * was missed. Nobody knows which, so the reader is never sure of it, however clear its symbol is.
  * When the page shows no source at all, only the items where the power would come in are asked.
- * Returns how sure the reader was of each before, for the moment when a person draws the line.
+ * `ask` says what to do about it. Returns how sure the reader was of each before, for the moment when a
+ * person draws the line.
  */
-export function markUnfed(d: Pick<Draft, 'nodes' | 'edges' | 'issues'>): Record<string, number> {
+export function markUnfed(d: Pick<Draft, 'nodes' | 'edges' | 'issues'>, ask = 'A line may have been missed. Look at the drawing and draw it.'): Record<string, number> {
   const alone: Record<string, number> = {};
   // what a source feeds is known only once nothing feeds the source
   d.edges.splice(0, d.edges.length, ...freeSources(d.nodes, [...d.edges], d.issues));
-  const out = new Map<string, string[]>();
-  const into = new Set<string>();
-  for (const e of d.edges) {
-    out.set(e.from, [...(out.get(e.from) ?? []), e.to]);
-    if (e.from !== e.to) into.add(e.to);
-  }
-  const from = (ids: string[]) => {
-    const seen = new Set(ids);
-    for (const id of seen) for (const o of out.get(id) ?? []) seen.add(o);
-    return seen;
-  };
-  const sources = d.nodes.filter(isSource);
-  const fed = fedBy(d);
-  const left = d.nodes.filter((n) => !fed.has(n.id) && n.type !== 'battery');
-  if (!left.length) return alone;
+  const byId = new Map(d.nodes.map((n) => [n.id, n]));
+  const into = new Set(d.edges.filter((e) => e.from !== e.to).map((e) => e.to));
+  const sources = d.nodes.some(isSource);
   const name = (n: OneLineNode) => n.tag ?? n.id;
-  const heads = left.filter((n) => !into.has(n.id));
-  const told = new Set<string>();
-  // a ring has no head, so whatever the heads do not reach comes after them
-  for (const n of [...heads, ...left]) {
-    if (told.has(n.id)) continue;
-    const reached = from([n.id]);
-    const behind = left.filter((m) => m !== n && reached.has(m.id) && !told.has(m.id));
-    told.add(n.id);
-    behind.forEach((m) => told.add(m.id));
-    for (const m of sources.length ? [n, ...behind] : [n]) {
+  for (const [id, rest] of unfedParts(d)) {
+    const n = byId.get(id)!;
+    const behind = rest.map((x) => byId.get(x)!);
+    for (const m of sources ? [n, ...behind] : [n]) {
       if (!m.source) continue;
       alone[m.id] = m.source.confidence ?? 1;
       m.source.confidence = Math.min(alone[m.id]!, 0.49);
@@ -175,7 +174,7 @@ export function markUnfed(d: Pick<Draft, 'nodes' | 'edges' | 'issues'>): Record<
       severity: 'warning',
       code: NO_FEED,
       ids: [n.id, ...behind.map((m) => m.id)],
-      text: `The reader found no connection to ${half ? 'the normal' : 'a'} source for ${name(n)}${behind.length ? `, and so for ${behind.length === 1 ? name(behind[0]!) : `${behind.length} items`} behind it` : ''}. A line may have been missed. Look at the drawing and draw it.`,
+      text: `The reader found no connection to ${half ? 'the normal' : 'a'} source for ${name(n)}${behind.length ? `, and so for ${behind.length === 1 ? name(behind[0]!) : `${behind.length} items`} behind it` : ''}. ${ask}`,
     });
   }
   return alone;

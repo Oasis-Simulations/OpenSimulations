@@ -2,31 +2,13 @@
 import type { OneLine } from '@openline3d/core';
 import { describe, expect, it } from 'vitest';
 import { importFile } from '../src/index';
-import { circle, line, rect, text, toPdf, type Op } from './draw';
+import { cb, circle, heavy, line, mainBus, panel, rect, runs, text, toPdf, type Op } from './draw';
 
-const cb = (x: number, y: number, ...words: string[]): Op[] => [rect(x - 6, y - 6, 12, 12), ...words.map((s, i) => text(x + 12, y - 2 + 11 * i, s))];
-const heavy = (x0: number, x1: number, y: number): Op => ({ k: 'line', w: 4, pts: [[x0, y], [x1, y]] }); // prettier-ignore
-const panel = (x: number, y: number, name: string): Op[] => [rect(x - 25, y, 50, 26), text(x - 12, y + 16, name)];
 /** a breaker under the bus with a lead of 74 below it */
 const branch = (x: number, tag: string): Op[] => [line([x, 260], [x, 314]), ...cb(x, 320, tag, '100A/3P'), line([x, 326], [x, 400])];
 const feeder = (x: number, name: string): Op[] => [...branch(x, `F-${name}`), ...panel(x, 400, name)];
-const board = (...more: Op[]): Op[] => [
-  text(208, 62, 'UTILITY'),
-  line([200, 66], [200, 194]),
-  ...cb(200, 200, 'M-1', '800A/3P'),
-  line([200, 206], [200, 260]),
-  heavy(120, 760, 260),
-  text(300, 252, 'MSB-1 800A 480V'),
-  ...feeder(260, 'LP-1'),
-  ...feeder(380, 'LP-2'),
-  ...more,
-];
+const board = (...more: Op[]): Op[] => [...mainBus(), ...feeder(260, 'LP-1'), ...feeder(380, 'LP-2'), ...more];
 const read = (ops: Op[]) => importFile({ name: 'a.pdf', data: toPdf(ops) });
-const runs = (d: OneLine, from: string, to: string): boolean => {
-  const seen = new Set([from]);
-  for (const id of seen) d.edges.filter((e) => e.from === id).forEach((e) => seen.add(e.to));
-  return seen.has(to);
-};
 const names = (d: OneLine) => d.nodes.map((n) => n.tag ?? n.id);
 
 describe('a line that carries nothing', () => {

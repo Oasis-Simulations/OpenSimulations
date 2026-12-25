@@ -5,7 +5,7 @@
  * Nothing outside the file is opened: xrefs, images and fonts that it names are left alone.
  */
 import { Budget, ImportError, LIMITS, plain } from '../limits';
-import { boxOf, emptyDrawing, grow, join, Sink, type Box, type Drawing, type Ink, type P, type Step, type Text } from '../drawing';
+import { boxOf, emptyDrawing, grow, join, mul, scaleOf, Sink, type Box, type Drawing, type Ink, type M, type P, type Step, type Text } from '../drawing';
 import { blockKind } from '../find/shapes';
 import { breakRows, lettersWidth } from '../letters';
 import { cadText } from './cad-text';
@@ -27,17 +27,7 @@ interface Layer {
   color: number;
   w: number;
 }
-type M = [number, number, number, number, number, number];
-const mul = (a: M, b: M): M => [
-  a[0] * b[0] + a[2] * b[1],
-  a[1] * b[0] + a[3] * b[1],
-  a[0] * b[2] + a[2] * b[3],
-  a[1] * b[2] + a[3] * b[3],
-  a[0] * b[4] + a[2] * b[5] + a[4],
-  a[1] * b[4] + a[3] * b[5] + a[5],
-];
 const on = (m: M, p: P): P => [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]];
-const scaleOf = (m: M) => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
 
 const str = (e: Ent, c: number, or = ''): string => {
   const i = e.c.indexOf(c);
@@ -312,6 +302,12 @@ export async function readDxf(data: ArrayBuffer, budget: Budget): Promise<{ draw
       } else if (e.t === 'LWPOLYLINE') for (const v of vertices(e)) seePoint(on(m, v.p));
       else if (e.t === 'POLYLINE') for (const k of e.kids ?? []) seePoint(on(m, at(k)));
       else if (e.t === 'CIRCLE') seePoint(on(m, at(e)));
+      else if (e.t === 'ARC' || e.t === 'ELLIPSE') {
+        const s = arcOf(e);
+        if (s) for (const p of [s.start, ...s.steps.map((q) => q.to)]) seePoint(on(m, p));
+      } else if (e.t === 'SPLINE') for (const p of splineOf(e)) seePoint(on(m, p));
+      else if (e.t === 'SOLID' || e.t === 'TRACE') for (const p of solidOf(e)) seePoint(on(m, p));
+      else if (e.t === 'HATCH' && val(e, 70) === 1) for (const l of loops(e, () => budget.check())) for (const p of [l.start, ...l.steps.map((q) => q.to)]) seePoint(on(m, p));
     },
     none,
     0,
@@ -425,7 +421,7 @@ export async function readDxf(data: ArrayBuffer, budget: Budget): Promise<{ draw
         if (!box) return false;
         // one symbol, not a sheet or a detail
         if (Math.max(box[2] - box[0], box[3] - box[1]) > 260 && !/^OL3D_/i.test(name)) return false;
-        const placed = { name: plain(name, 80), attrs: values, box, at: on(m, block.base), layer: str(e, 8) };
+        const placed = { name: plain(name, 80), attrs: values, box };
         const known = blockKind(values.TYPE || name, placed);
         if (!known || known.sure < 0.6) return false;
         d.placed.push(placed);
@@ -464,35 +460,18 @@ export async function readDxf(data: ArrayBuffer, budget: Budget): Promise<{ draw
         return;
       }
       case 'CIRCLE':
-      case 'ARC': {
-        const r = val(e, 40);
-        if (r <= 0) return;
-        const flip = val(e, 230, 1) < 0 ? -1 : 1;
-        const c = at(e);
-        const mm = flip < 0 ? mul(m, [-1, 0, 0, 1, 0, 0]) : m;
-        const from = e.t === 'ARC' ? val(e, 50) : 0;
-        let to = e.t === 'ARC' ? val(e, 51) : 360;
-        if (to <= from) to += 360;
-        const s = arcSteps(c, r, r, 0, (from * Math.PI) / 180, (to * Math.PI) / 180);
-        curve(mm, s.start, s.steps, e.t === 'CIRCLE', ink(e, layer, dash));
-        return;
-      }
+      case 'ARC':
       case 'ELLIPSE': {
-        const [ax, ay] = at(e, 1);
-        const long = Math.hypot(ax, ay);
-        if (!long) return;
-        const s = arcSteps(at(e), long, long * val(e, 40, 1), Math.atan2(ay, ax), val(e, 41), val(e, 42, 2 * Math.PI));
-        curve(m, s.start, s.steps, false, ink(e, layer, dash));
+        const s = arcOf(e);
+        if (s) curve(m, s.start, s.steps, e.t === 'CIRCLE', ink(e, layer, dash));
         return;
       }
-      case 'SPLINE': {
-        const pts = pairs(e, 11, 21);
-        line(m, pts.length > 1 ? pts : pairs(e, 10, 20), false, ink(e, layer, dash));
+      case 'SPLINE':
+        line(m, splineOf(e), false, ink(e, layer, dash));
         return;
-      }
       case 'SOLID':
       case 'TRACE': {
-        const p = [at(e), at(e, 1), at(e, 3), at(e, 2)];
+        const p = solidOf(e);
         const flat = p.filter((q, n) => n === 0 || q[0] !== p[n - 1]![0] || q[1] !== p[n - 1]![1]);
         line(m, flat, true, ink(e, layer, false, true));
         return;
@@ -546,6 +525,32 @@ export async function readDxf(data: ArrayBuffer, budget: Budget): Promise<{ draw
   budget.report(0.3, 'Looking for symbols');
   return { drawing: d, notes };
 }
+
+/** A circle, an arc or an ellipse as curves. Null when it has no size. */
+function arcOf(e: Ent): { start: P; steps: Step[] } | null {
+  if (e.t === 'ELLIPSE') {
+    const [ax, ay] = at(e, 1);
+    const long = Math.hypot(ax, ay);
+    return long ? arcSteps(at(e), long, long * val(e, 40, 1), Math.atan2(ay, ax), val(e, 41), val(e, 42, 2 * Math.PI)) : null;
+  }
+  const r = val(e, 40);
+  if (r <= 0) return null;
+  const from = e.t === 'ARC' ? val(e, 50) : 0;
+  let to = e.t === 'ARC' ? val(e, 51) : 360;
+  if (to <= from) to += 360;
+  const s = arcSteps(at(e), r, r, 0, (from * Math.PI) / 180, (to * Math.PI) / 180);
+  if (val(e, 230, 1) >= 0) return s;
+  // drawn from below, so it is mirrored
+  const turn = (p: P): P => [-p[0], p[1]];
+  return { start: turn(s.start), steps: s.steps.map((q) => ({ to: turn(q.to), c1: turn(q.c1!), c2: turn(q.c2!) })) };
+}
+/** The points that a spline runs through, or those that pull it. */
+function splineOf(e: Ent): P[] {
+  const pts = pairs(e, 11, 21);
+  return pts.length > 1 ? pts : pairs(e, 10, 20);
+}
+/** The corners of a solid in the order of its outline. */
+const solidOf = (e: Ent): P[] => [at(e), at(e, 1), at(e, 3), at(e, 2)];
 
 interface Vertex {
   p: P;

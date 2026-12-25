@@ -60,8 +60,6 @@ export interface Placed {
   name: string;
   attrs: Record<string, string>;
   box: Box;
-  at: P;
-  layer: string;
 }
 export interface Drawing {
   w: number;
@@ -101,6 +99,28 @@ export const within = (a: Box, b: Box) => a[0] >= b[0] && a[1] >= b[1] && a[2] <
 export const mid = (b: Box): P => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
 /** gap between two boxes, 0 when they touch */
 export const gap = (a: Box, b: Box) => Math.hypot(Math.max(0, a[0] - b[2], b[0] - a[2]), Math.max(0, a[1] - b[3], b[1] - a[3]));
+
+/** Finds the one that stands for the group of i, where `up` leads from each member to the next. */
+export const rootIn =
+  (up: number[]) =>
+  (i: number): number => {
+    let r = i;
+    while (up[r] !== r) r = up[r]!;
+    while (up[i] !== r) [up[i], i] = [r, up[i]!];
+    return r;
+  };
+
+/** A turn, a scale and a shift of the page, in the order that PDF writes them. */
+export type M = [number, number, number, number, number, number];
+export const mul = (a: M, b: M): M => [
+  a[0] * b[0] + a[2] * b[1],
+  a[1] * b[0] + a[3] * b[1],
+  a[0] * b[2] + a[2] * b[3],
+  a[1] * b[2] + a[3] * b[3],
+  a[0] * b[4] + a[2] * b[5] + a[4],
+  a[1] * b[4] + a[3] * b[5] + a[5],
+];
+export const scaleOf = (m: M) => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
 
 function circleBy(a: P, b: P, c: P): { c: P; r: number } | null {
   const bx = b[0] - a[0],
@@ -184,13 +204,13 @@ export class Sink {
       if (ink.stroke && ink.w > 0.5) this.out.circles.push({ c: start, r: ink.w / 2, filled: true, ...style });
       return;
     }
-    if (ink.fill && !pale(ink.fillColor)) this.fill(pts, ink);
+    if (ink.fill && !pale(ink.fillColor)) this.fill(pts, ink, path);
     // a solid shape with an edge of its own color has no outline worth reading
     const solid = ink.fill && ink.fillColor === ink.color;
     if (ink.stroke && !solid && !pale(ink.color)) this.stroke(pts, curved, style, path);
   }
 
-  private fill(pts: P[], ink: Ink): void {
+  private fill(pts: P[], ink: Ink, path: number): void {
     const box = boxOf(pts);
     const w = box[2] - box[0],
       h = box[3] - box[1];
@@ -213,7 +233,7 @@ export class Sink {
         e2 = dist(q, s);
       const [m0, m1, len, wid] = e1 >= e2 ? [half(p, t), half(q, s), e1, e2] : [half(p, q), half(s, t), e2, e1];
       if (len > 4 * wid && wid < 14) {
-        this.out.segs.push({ a: m0, b: m1, ...style, w: wid, path: this.paths, solid: true });
+        this.out.segs.push({ a: m0, b: m1, ...style, w: wid, path, solid: true });
         return;
       }
     }
@@ -229,7 +249,7 @@ export class Sink {
               [c[0], box[1]],
               [c[0], box[3]],
             ];
-      this.out.segs.push({ a, b, ...style, path: this.paths, solid: true });
+      this.out.segs.push({ a, b, ...style, path, solid: true });
       return;
     }
     this.out.fills.push({ pts: corners, box, color: ink.fillColor });
@@ -514,10 +534,12 @@ export function inkedShapes(d: Drawing, unit: number): void {
   if (gone.size) d.segs = d.segs.filter((s) => !gone.has(s));
 }
 
+const spot = (p: P) => `${Math.round(p[0] * 20)},${Math.round(p[1] * 20)}`;
+/** The side of a triangle, whichever way round it was drawn. */
+const edge = (a: P, b: P) => [spot(a), spot(b)].sort().join('|');
+
 /** A solid shape can be plotted as small triangles that are filled and also outlined. The outlines say nothing new, and read as lines they look like symbols. */
 function unlinedFills(d: Drawing): void {
-  const spot = (p: P) => `${Math.round(p[0] * 20)},${Math.round(p[1] * 20)}`;
-  const edge = (a: P, b: P) => [spot(a), spot(b)].sort().join('|');
   const sides = new Map<string, number>();
   for (const f of d.fills) {
     if (f.pts.length !== 3) continue;
@@ -540,7 +562,6 @@ export function joinTriangles(d: Drawing): void {
   const at = new Map<string, Fill>();
   const gone = new Set<Fill>();
   const add: Seg[] = [];
-  const spot = (p: P) => `${Math.round(p[0] * 20)},${Math.round(p[1] * 20)}`;
   if (d.fills.length < 2) return;
   const bins = new Bins<Fill>(40);
   for (const f of d.fills) bins.add(f.box, f);
@@ -563,7 +584,7 @@ export function joinTriangles(d: Drawing): void {
       [c, a, b],
     ] as [P, P, P][];
     for (const [p, q, r] of edges) {
-      const key = [spot(p), spot(q)].sort().join('|');
+      const key = edge(p, q);
       const twin = at.get(key);
       if (!twin || gone.has(twin)) {
         at.set(key, f);
@@ -626,7 +647,7 @@ function joinFills(d: Drawing, unit: number): void {
   if (small.length < 3) return;
   const at = new Map<string, number>();
   const up = small.map((_, i) => i);
-  const root = (i: number): number => (up[i] === i ? i : (up[i] = root(up[i]!)));
+  const root = rootIn(up);
   small.forEach((f, i) => {
     for (const p of f.pts) {
       const k = `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
@@ -741,9 +762,9 @@ export function squareCorners(d: Drawing, unit: number): void {
  * straight pieces run on to the point where they meet. Without it the wire falls into two halves
  * that each end in nothing.
  */
-export function squareTurns(d: Drawing, unit: number, tick: () => void = () => {}): number {
+export function squareTurns(d: Drawing, unit: number, tick: () => void): void {
   const quarter = d.arcs.filter((a) => a.r > 0.08 * unit && a.r < 6 * unit && Math.abs(a.sweep - Math.PI / 2) < 0.12);
-  if (!quarter.length) return 0;
+  if (!quarter.length) return;
   const t = 0.12 * unit;
   const bins = new Bins<Seg>(4 * unit);
   const add = (s: Seg) => [s.a, s.b].forEach((p) => bins.add([...p, ...p], s));
@@ -782,7 +803,6 @@ export function squareTurns(d: Drawing, unit: number, tick: () => void = () => {
     gone.add(a);
   }
   if (gone.size) d.arcs = d.arcs.filter((a) => !gone.has(a));
-  return gone.size;
 }
 const left = (s: Seg): P => (s.a[0] < s.b[0] ? s.a : s.b);
 const right = (s: Seg): P => (s.a[0] < s.b[0] ? s.b : s.a);

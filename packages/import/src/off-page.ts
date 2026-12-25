@@ -6,7 +6,9 @@ import type { ReadJob, ReadReply } from './worker';
 /** The worker looks at the clock itself. This is for the case that it does not get to it. */
 const GRACE = 3000;
 
-export function readOffPage(kind: FileKind, name: string, data: ArrayBuffer, page: number | undefined, budget: Budget): Promise<FileRead> {
+export async function readOffPage(kind: FileKind, name: string, data: ArrayBuffer, page: number | undefined, budget: Budget): Promise<FileRead> {
+  // the first report of progress may have cancelled it
+  budget.now();
   const here = () => readFile(kind, name, data, { ...(page !== undefined ? { page } : {}), svg: typeof document !== 'undefined' }, budget);
   if (typeof Worker !== 'function' || typeof document !== 'object') return here();
   return new Promise((ok, no) => {

@@ -5,10 +5,11 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { importFile } from '../src/index';
-import { pictureSize, plan, seenSize } from '../src/picture/image';
+import { openPicture, pictureSize, plan, seenSize } from '../src/picture/image';
 import { check, toDraft } from '../src/picture/merge';
-import { TOOL } from '../src/picture/claude';
+import { askClaude, TOOL } from '../src/picture/claude';
 import { finish } from '../src/build';
+import { Budget } from '../src/limits';
 
 const KEY = 'sk-ant-test-0000000000000000';
 /** The head of a PNG is all that the Node path looks at. */
@@ -110,6 +111,11 @@ const read = (options: object = { apiKey: KEY, model: 'test-vision' }) => import
 afterEach(() => vi.unstubAllGlobals());
 
 describe('a picture', () => {
+  it.each([{}, { model: ' ' }])('is read by the usual model when no other is named: %j', async (more) => {
+    const calls = transport(refuse(402, 'billing_error', 'Payment required'));
+    await expect(read({ apiKey: KEY, ...more })).rejects.toMatchObject({ code: 'api' });
+    expect(calls[0]!.body).toMatchObject({ model: 'claude-opus-5-6' });
+  });
   it('asks for a key and calls nobody without one', async () => {
     const calls = transport();
     await expect(read({})).rejects.toMatchObject({ code: 'needs-key' });
@@ -234,10 +240,39 @@ describe('a picture', () => {
     await expect(run).rejects.toMatchObject({ code: 'aborted' });
   });
 
+  it('stops at the end of its time when the service only says that it is still there', async () => {
+    let calls = 0;
+    vi.stubGlobal('fetch', async (_: unknown, init?: RequestInit) => {
+      calls++;
+      let ping: ReturnType<typeof setInterval>;
+      const body = new ReadableStream<Uint8Array>({
+        start(c) {
+          ping = setInterval(() => c.enqueue(new TextEncoder().encode('event: ping\ndata: {"type":"ping"}\n\n')), 25);
+          init?.signal?.addEventListener('abort', () => {
+            clearInterval(ping);
+            c.error(new DOMException('stop', 'AbortError'));
+          });
+        },
+        cancel: () => clearInterval(ping),
+      });
+      return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+    });
+    const picture = await openPicture(png(1000, 700));
+    // loaded first, so that the time goes to the wait and not to this
+    await import('@anthropic-ai/sdk');
+    const stop = new AbortController();
+    const late = setTimeout(() => stop.abort(), 4000);
+    await expect(askClaude(picture, { apiKey: KEY, model: 'test-vision', budget: new Budget(stop.signal, undefined, 800) })).rejects.toMatchObject({ code: 'time' });
+    clearTimeout(late);
+    expect(calls).toBe(1);
+  });
+
   it('refuses a bomb and a file that is not a picture before it is unpacked', async () => {
     transport();
     await expect(importFile({ name: 'a.png', data: png(60_000, 60_000) }, { apiKey: KEY, model: 'test-vision' })).rejects.toMatchObject({ code: 'too-large' });
-    await expect(importFile({ name: 'a.jpg', data: new TextEncoder().encode('<svg onload=alert(1)>').buffer as ArrayBuffer }, { apiKey: KEY, model: 'test-vision' })).rejects.toMatchObject({
+    await expect(
+      importFile({ name: 'a.jpg', data: new TextEncoder().encode('<svg onload=alert(1)>').buffer as ArrayBuffer }, { apiKey: KEY, model: 'test-vision' }),
+    ).rejects.toMatchObject({
       code: 'broken',
     });
   });
@@ -257,15 +292,17 @@ describe('large pictures', () => {
     expect(cuts.length).toBeGreaterThan(2);
     expect(cuts.length).toBeLessThanOrEqual(7);
     const parts = cuts.slice(1);
-    for (const [x, y] of [
-      [0, 0],
-      [5399, 0],
-      [0, 3599],
-      [5399, 3599],
-      [2700, 1800],
-      [1800, 1200],
-    ] as const)
-      expect(parts.some((c) => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h)).toBe(true);
+    const [xs, ys] = [parts.map((c) => c.x), parts.map((c) => c.y)].map((v) => [...new Set(v)].sort((p, q) => p - q)) as [number[], number[]];
+    expect([xs[0], ys[0], parts.length]).toEqual([0, 0, xs.length * ys.length]);
+    for (const [i, x] of xs.entries())
+      for (const [k, y] of ys.entries()) {
+        const c = parts.find((q) => q.x === x && q.y === y)!;
+        // past the start of the next part, or up to the edge of the picture
+        if (i + 1 < xs.length) expect(x + c.w).toBeGreaterThan(xs[i + 1]!);
+        else expect(x + c.w).toBe(5400);
+        if (k + 1 < ys.length) expect(y + c.h).toBeGreaterThan(ys[k + 1]!);
+        else expect(y + c.h).toBe(3600);
+      }
     expect(parts[0]!.sent.w / parts[0]!.w).toBeGreaterThan(1.6 * (cuts[0]!.sent.w / 5400));
     // without a canvas the file goes as it is
     expect(plan({ w: 5400, h: 3600, cuts: false })).toHaveLength(1);
@@ -294,6 +331,43 @@ describe('large pictures', () => {
     ]);
     expect(doc.nodes[0]!.rating).toMatchObject({ kw: 500 });
     expect(doc.edges).toHaveLength(1);
+  });
+
+  /** one breaker on the full view and on a close view of the same place */
+  const twice = (full: object, close: object, turned = false, tag = 'G1') => {
+    const cuts = plan({ w: 4000, h: 2000, cuts: true });
+    const seen = (n: number) => ((c) => [2000, 900, 2060, 960].map((v, i) => ((v - (i % 2 ? c.y : c.x)) * c.sent.w) / c.w))(cuts[n]!);
+    const part = cuts.findIndex((c, i) => i > 0 && c.x <= 2000 && c.x + c.w >= 2060 && c.y <= 900 && c.y + c.h >= 960);
+    const both = [item('a', 'breaker', 'CB1', seen(0), full), item('b', 'breaker', 'CB1', seen(part), { picture: part + 1, ...close })];
+    const r = check({
+      ...ANSWER,
+      lineups: [{ ref: 'g1', tag: 'SW1', kind: 'switchboard', ratings: '' }, { ref: 'g2', tag, kind: 'switchboard', ratings: '' }],
+      items: [item('u', 'utility', 'U1', [10, 10, 40, 40]), ...(turned ? both.reverse() : both)],
+      connections: [link('u', 'a')],
+    })!; // prettier-ignore
+    const { doc, issues } = finish(toDraft(r, cuts, { w: 4000, h: 2000 }, { file: 'x.png', name: 'x' }));
+    const found = doc.nodes.filter((n) => n.type === 'breaker');
+    expect(found).toHaveLength(1);
+    return { cb: found[0]!, issues: issues.filter((i) => i.code === 'views-differ') };
+  };
+
+  it.each([false, true])('keeps what only one of two views shows, in any order (%s)', (turned) => {
+    const { cb, issues } = twice({}, { normal: 'open', lineup: 'g1' }, turned);
+    expect(cb).toMatchObject({ normal: 'open', in: 'SW1' });
+    expect(issues).toEqual([]);
+    // a short text with the position gives way to a longer one with the size
+    expect(twice({ ratings: 'N.O.' }, { ratings: '800A/3P' }, turned).cb).toMatchObject({ normal: 'open', rating: { a: 800 } });
+  });
+
+  it.each([false, true])('says so when two views do not agree (%s)', (turned) => {
+    const { cb, issues } = twice({ normal: 'open', lineup: 'g1' }, { normal: 'closed', lineup: 'g2', confidence: 'low' }, turned);
+    expect(cb).toMatchObject({ normal: 'open', in: 'SW1' });
+    expect(cb.source!.confidence).toBeLessThanOrEqual(0.5);
+    expect(issues).toEqual([expect.objectContaining({ severity: 'warning', ids: ['CB1'], text: expect.stringMatching(/normal position and lineup/) as string })]);
+    // open has to be printed, so it stands when both are as sure
+    expect(twice({ normal: 'closed' }, { normal: 'open' }, turned).cb.normal).toBe('open');
+    // one lineup under two refs is no conflict
+    expect(twice({ lineup: 'g1' }, { lineup: 'g2' }, turned, 'SW1').issues).toEqual([]);
   });
 
   it('reads the size of JPEG and WebP files', () => {

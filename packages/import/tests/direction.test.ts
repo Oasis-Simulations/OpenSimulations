@@ -1,27 +1,11 @@
 /** Which way the power runs, and what the reader says about a symbol it did not find. */
-import type { OneLine } from '@openline3d/core';
 import { describe, expect, it } from 'vitest';
 import { importFile } from '../src/index';
-import { circle, line, rect, text, toPdf, type Op } from './draw';
+import { cb, circle, heavy, line, mainBus, panel, runs, text, toPdf, type Op } from './draw';
 
-const cb = (x: number, y: number, ...words: string[]): Op[] => [rect(x - 6, y - 6, 12, 12), ...words.map((s, i) => text(x + 12, y - 2 + 11 * i, s))];
-const heavy = (x0: number, x1: number, y: number): Op => ({
-  k: 'line',
-  w: 4,
-  pts: [
-    [x0, y],
-    [x1, y],
-  ],
-});
-const panel = (x: number, y: number, name: string): Op[] => [rect(x - 25, y, 50, 26), text(x - 12, y + 16, name)];
 const feeder = (x: number, y: number, name: string): Op[] => [line([x, y], [x, y + 54]), ...cb(x, y + 60, '100A/3P'), line([x, y + 66], [x, y + 140]), ...panel(x, y + 140, name)];
 const coils = (x: number, y: number, ...words: string[]): Op[] => [circle(x, y - 7, 11), circle(x, y + 7, 11), ...words.map((s, i) => text(x + 18, y - 6 + 11 * i, s))];
 const read = async (ops: Op[]) => importFile({ name: 'a.pdf', data: toPdf(ops) });
-const runs = (d: OneLine, from: string, to: string): boolean => {
-  const seen = new Set([from]);
-  for (const id of seen) d.edges.filter((e) => e.from === id).forEach((e) => seen.add(e.to));
-  return seen.has(to);
-};
 
 describe('the direction of a connection', () => {
   it('comes from the high side of a transformer that has no service drawn over it', async () => {
@@ -79,12 +63,7 @@ describe('the direction of a connection', () => {
 
   it('knows a generator by its name, and the fan of its room by its own', async () => {
     const r = await read([
-      text(208, 62, 'UTILITY'),
-      line([200, 66], [200, 194]),
-      ...cb(200, 200, 'M-1', '800A/3P'),
-      line([200, 206], [200, 260]),
-      heavy(120, 760, 260),
-      text(300, 252, 'MSB-1 800A 480V'),
+      ...mainBus(),
       ...feeder(280, 260, 'LP-1'),
       line([420, 260], [420, 314]),
       ...cb(420, 320, 'GB-1', '400A/3P'),
@@ -107,17 +86,7 @@ describe('the direction of a connection', () => {
 });
 
 describe('a symbol that was probably missed', () => {
-  const board = (more: Op[]): Op[] => [
-    text(208, 62, 'UTILITY'),
-    line([200, 66], [200, 194]),
-    ...cb(200, 200, 'M-1', '800A/3P'),
-    line([200, 206], [200, 260]),
-    heavy(120, 760, 260),
-    text(300, 252, 'MSB-1 800A 480V'),
-    ...feeder(280, 260, 'LP-1'),
-    ...feeder(380, 260, 'LP-2'),
-    ...more,
-  ];
+  const board = (more: Op[]): Op[] => [...mainBus(), ...feeder(280, 260, 'LP-1'), ...feeder(380, 260, 'LP-2'), ...more];
   it('is told by a breaker that feeds nothing', async () => {
     const r = await read(board([line([500, 260], [500, 314]), ...cb(500, 320, 'F-3', '100A/3P')]));
     expect(r.issues.filter((i) => i.code === 'dead-end')).toEqual([expect.objectContaining({ severity: 'warning', ids: ['F-3'] })]);

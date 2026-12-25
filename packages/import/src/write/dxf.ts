@@ -99,7 +99,8 @@ function values(n: OneLineNode, lineup: string): [string, string][] {
   return all.filter((x): x is [string, string] => !!x[1]);
 }
 
-export function writeDxf(doc: OneLine, layout: SheetLayout): string {
+/** R12 ASCII, with a block and attributes for each device. */
+export function exportDxf(doc: OneLine, layout: SheetLayout): string {
   const scene = buildScene(doc, layout);
   const paper = paperOf(scene.model, layout, { live: false });
   const [px, py, W, H] = paper.inner;

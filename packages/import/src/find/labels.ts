@@ -1,16 +1,10 @@
 /** Gives the words on a page to the symbols they stand next to. */
-import { Bins, gap, grow, mid, type Box } from '../drawing';
+import { Bins, gap, grow, join, mid, type Box } from '../drawing';
 import { asTag, cable, hint, isProse, longBusLabel, read, type Reading } from '../grammar';
-import type { Sym } from './shapes';
+import type { Vertex } from './graph';
+import { segBox } from './shapes';
 import type { Wire } from './nets';
 import { toBlocks, type Block, type Line } from './words';
-
-export interface Holder {
-  sym: Sym;
-  text: Line[];
-  gone?: boolean;
-  made?: boolean;
-}
 
 interface Bit {
   block: Block;
@@ -25,13 +19,13 @@ interface Bit {
 const METER_TAG = /^(CT|PT|VT|AM|VM|V|A|KWH|PM|PQM?|DMM|DPM|BM|SPD|TVSS|K)[- ]?\d+[A-Z]?(,[A-Z])*$|^\d{2,4}[/:]5A?$/i;
 
 /** Share out the lines. Returns the lines that found no place. */
-export function giveLabels(holders: readonly Holder[], lines: readonly Line[], wires: readonly Wire[], u: number): { cables: Map<number, string[]>; rest: Line[] } {
+export function giveLabels(holders: readonly Vertex[], lines: readonly Line[], wires: readonly Wire[], u: number): { cables: Map<number, string[]>; rest: Line[] } {
   const inside = new Set(holders.flatMap((h) => h.sym.words));
   const held = new Set(holders.flatMap((h) => h.text));
   const cables = new Map<number, string[]>();
   const rest: Line[] = [];
   const wireBins = new Bins<number>(8 * u);
-  wires.forEach((w, i) => wireBins.add([Math.min(w.a[0], w.b[0]), Math.min(w.a[1], w.b[1]), Math.max(w.a[0], w.b[0]), Math.max(w.a[1], w.b[1])], i));
+  wires.forEach((w, i) => wireBins.add(segBox(w), i));
 
   const loose: Line[] = [];
   for (const l of lines) {
@@ -39,16 +33,7 @@ export function giveLabels(holders: readonly Holder[], lines: readonly Line[], w
     if (cable(l.s)) {
       const near = wireBins
         .near(grow(l.box, 5 * u))
-        .map((i) => ({
-          i,
-          g:
-            gap(l.box, [
-              Math.min(wires[i]!.a[0], wires[i]!.b[0]),
-              Math.min(wires[i]!.a[1], wires[i]!.b[1]),
-              Math.max(wires[i]!.a[0], wires[i]!.b[0]),
-              Math.max(wires[i]!.a[1], wires[i]!.b[1]),
-            ]) + (wires[i]!.axis === 'h' ? 0.5 * u : 0),
-        }))
+        .map((i) => ({ i, g: gap(l.box, segBox(wires[i]!)) + (wires[i]!.axis === 'h' ? 0.5 * u : 0) }))
         .sort((a, b) => a.g - b.g)[0];
       if (near) {
         const q = cables.get(near.i);
@@ -64,7 +49,6 @@ export function giveLabels(holders: readonly Holder[], lines: readonly Line[], w
   const blocks = toBlocks(loose).flatMap((b) => splitAtTags(b, strong));
   const bits: Bit[] = [];
   for (const b of blocks) {
-    const text = b.lines.map((l) => l.s).join(' ');
     if (b.lines.some((l) => isProse(l.s)) || b.lines.length > 9) {
       rest.push(...b.lines);
       continue;
@@ -78,7 +62,7 @@ export function giveLabels(holders: readonly Holder[], lines: readonly Line[], w
       kva: r.some((x) => x.rating.kva !== undefined || x.rating.zPct !== undefined || x.rating.vSecondary !== undefined),
       amps: r.some((x) => x.rating.a !== undefined),
       meter: b.lines.some((l) => METER_TAG.test(l.s)),
-      type: long ? 'bus' : h && !/^(bus|breaker)$/.test(h.type) ? h.type : text && h ? h.type : null,
+      type: long ? 'bus' : (h?.type ?? null),
     });
   }
 
@@ -183,7 +167,6 @@ export function giveLabels(holders: readonly Holder[], lines: readonly Line[], w
       .sort((p, q) => p.off - q.off)[0];
     if (!over) return;
     done.add(over.n);
-    tagged.add(i);
     h.text.push(...over.b.block.lines);
   });
   bits.forEach((b, n) => {
@@ -210,16 +193,11 @@ function splitAtTags(b: Block, strong: (l: Line) => boolean): Block[] {
     if (t && has) {
       out.push(cur);
       cur = [];
-      has = false;
     }
     cur.push(l);
     has ||= t;
   }
   out.push(cur);
   if (out.length === 1) return [b];
-  return out.map((lines) => ({
-    lines,
-    h: b.h,
-    box: lines.map((l) => l.box).reduce((p, q) => [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[2], q[2]), Math.max(p[3], q[3])]),
-  }));
+  return out.map((lines) => ({ lines, box: lines.map((l) => l.box).reduce(join) }));
 }

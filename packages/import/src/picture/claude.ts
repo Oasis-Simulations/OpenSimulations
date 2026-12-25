@@ -10,6 +10,8 @@ import { ImportError, plain, type Budget } from '../limits';
 import { plan, type Cut, type Picture } from './image';
 import { check, type Reading } from './merge';
 
+/** Reads the picture when nobody names another model. */
+const MODEL = 'claude-opus-5-6';
 const MAX_TOKENS = 64_000;
 
 const orNull = (schema: object) => ({ anyOf: [schema, { type: 'null' }] });
@@ -95,7 +97,7 @@ export interface Asked {
   notes: string[];
 }
 
-export async function askClaude(p: Picture, o: { model: string; apiKey: string; budget: Budget; fetch?: typeof fetch }): Promise<Asked> {
+export async function askClaude(p: Picture, o: { model?: string; apiKey: string; budget: Budget }): Promise<Asked> {
   const { budget } = o;
   const key = o.apiKey.trim();
   // a header with other characters fails with a message that repeats it
@@ -123,7 +125,6 @@ export async function askClaude(p: Picture, o: { model: string; apiKey: string; 
     dangerouslyAllowBrowser: true,
     logLevel: 'off',
     maxRetries: 2,
-    ...(o.fetch ? { fetch: o.fetch } : {}),
   });
   for (let turn = 1; ; turn++) {
     budget.report(0.1, 'Claude is reading the picture. This can take some minutes.');
@@ -131,7 +132,7 @@ export async function askClaude(p: Picture, o: { model: string; apiKey: string; 
     try {
       const stream = client.beta.messages.stream(
         {
-          model: o.model,
+          model: o.model?.trim() || MODEL,
           max_tokens: MAX_TOKENS,
           betas: ['server-side-fallback-2026-07-01'],
           fallbacks: 'default',
@@ -151,8 +152,10 @@ export async function askClaude(p: Picture, o: { model: string; apiKey: string; 
         told = size;
         budget.report(Math.min(0.9, 0.2 + size / 60_000), 'Claude is writing down what it found');
       });
-      answer = await stream.finalMessage();
+      // a service that keeps the line open without an answer must not outlast the time
+      answer = await budget.until(stream.finalMessage(), () => stream.abort());
     } catch (e) {
+      if (e instanceof ImportError) throw e;
       if (budget.signal?.aborted || e instanceof APIUserAbortError) throw new ImportError('aborted', 'The import was cancelled.');
       if (e instanceof AuthenticationError) throw new ImportError('key', 'The Claude API did not accept this key.');
       if (e instanceof PermissionDeniedError) throw new ImportError('key', 'This key may not use the model that reads pictures.');

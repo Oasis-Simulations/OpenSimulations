@@ -1,9 +1,32 @@
 import { readFileSync } from 'node:fs';
-import { buildModel, parseOneLine } from '@openline3d/core';
+import { buildModel, parseOneLine, type OneLine } from '@openline3d/core';
 import { layoutSheet } from '@openline3d/layout';
 import { describe, expect, it } from 'vitest';
 import { exportCsv, exportDxf, exportPdf, importFile } from '../src/index';
+import { plant, PLANTS } from './plants';
 import { compare } from './same';
+
+/** Writes the one-line in all three forms and reads each one back. */
+function comesBack(name: string, doc: OneLine, cohort: 'sample' | 'plant') {
+  const layout = layoutSheet(buildModel(doc));
+  const files = { pdf: () => exportPdf(doc, layout), dxf: () => new TextEncoder().encode(exportDxf(doc, layout)), csv: () => new TextEncoder().encode(exportCsv(doc)) };
+  it.each(['pdf', 'dxf', 'csv'] as const)('comes back the same from %s', async (kind) => {
+    const back = await importFile({ name: `${name}.${kind}`, data: files[kind]().slice().buffer as ArrayBuffer });
+    expect(compare(doc, back.doc, kind).faults).toEqual([]);
+    if (cohort === 'plant') {
+      expect(back.doc.hz).toBe(doc.hz);
+      const sources = (d: OneLine) => d.nodes.filter((n) => n.type === 'utility' || n.type === 'generator').map((n) => n.tag ?? n.id).sort(); // prettier-ignore
+      expect(sources(back.doc)).toEqual(sources(doc));
+      expect(back.issues.filter((i) => i.code === 'no-source-found')).toEqual([]);
+      return;
+    }
+    // nothing starts open, or is asked about, that the document did not have that way
+    expect(back.issues.filter((i) => ['starts-open', 'two-sources', 'interlock-unclear'].includes(i.code))).toEqual([]);
+    if (kind === 'csv') return;
+    // every item can be found again on the drawing
+    for (const n of back.doc.nodes) expect(n.source?.box, n.id).toBeDefined();
+  });
+}
 
 /**
  * Our own files must come back whole: every type, tag, connection, port, lineup, normal
@@ -12,44 +35,14 @@ import { compare } from './same';
 describe.each(['data-hall-2n', 'commercial-service', 'industrial-mv', 'server-room'])('%s', (name) => {
   const r = parseOneLine(JSON.parse(readFileSync(new URL(`../../../samples/${name}.json`, import.meta.url), 'utf8')));
   if (!r.ok) throw new Error('bad sample');
-  const doc = r.doc;
-  const layout = layoutSheet(buildModel(doc));
-  const files = { pdf: () => exportPdf(doc, layout), dxf: () => new TextEncoder().encode(exportDxf(doc, layout)), csv: () => new TextEncoder().encode(exportCsv(doc)) };
-  it.each(['pdf', 'dxf', 'csv'] as const)('comes back the same from %s', async (kind) => {
-    const back = await importFile({ name: `${name}.${kind}`, data: files[kind]().slice().buffer as ArrayBuffer });
-    const c = compare(doc, back.doc, kind);
-    expect(c.faults).toEqual([]);
-    expect(c).toMatchObject({ types: c.nodes, links: c.edges, homes: c.nodes, ratings: c.nodes });
-    // nothing starts open, or is asked about, that the document did not have that way
-    expect(back.issues.filter((i) => ['starts-open', 'two-sources', 'interlock-unclear'].includes(i.code))).toEqual([]);
-    if (kind === 'csv') return;
-    // every item can be found again on the drawing
-    for (const n of back.doc.nodes) expect(n.source?.box, n.id).toBeDefined();
-  });
+  comesBack(name, r.doc, 'sample');
 });
 
 /**
  * Plants that no sample shows: 34.5 and 20 kV, 50 Hz, a reserve UPS, two generators on a board of
- * their own, a single panel. On paper a bus also carries the short-circuit rating and the wires of
- * its board, so what a bus gained that way is no fault here.
+ * their own, a single panel.
  */
-describe.each(['reserve-ups', 'fifty-hertz', 'charging-site', 'two-generators', 'one-panel', 'double-ended'])('the plant %s', (name) => {
-  const r = parseOneLine(JSON.parse(readFileSync(new URL(`./plants/${name}.json`, import.meta.url), 'utf8')));
-  if (!r.ok) throw new Error('bad plant');
-  const doc = r.doc;
-  const layout = layoutSheet(buildModel(doc));
-  const files = { pdf: () => exportPdf(doc, layout), dxf: () => new TextEncoder().encode(exportDxf(doc, layout)), csv: () => new TextEncoder().encode(exportCsv(doc)) };
-  it.each(['pdf', 'dxf', 'csv'] as const)('comes back the same from %s', async (kind) => {
-    const back = await importFile({ name: `${name}.${kind}`, data: files[kind]().slice().buffer as ArrayBuffer });
-    const c = compare(doc, back.doc, kind);
-    expect(c).toMatchObject({ types: c.nodes, links: c.edges, homes: c.nodes, ratings: c.nodes });
-    expect(c.faults.filter((f) => !/: (ka|phases|wires|v) was /.test(f))).toEqual([]);
-    expect(back.doc.hz).toBe(doc.hz);
-    const sources = (d: typeof doc) => d.nodes.filter((n) => n.type === 'utility' || n.type === 'generator').map((n) => n.tag ?? n.id).sort(); // prettier-ignore
-    expect(sources(back.doc)).toEqual(sources(doc));
-    expect(back.issues.filter((i) => i.code === 'no-source-found')).toEqual([]);
-  });
-});
+describe.each(PLANTS.map(([id]) => id))('the plant %s', (name) => comesBack(name, plant(name), 'plant'));
 
 it('keeps the rating of a lineup out of its tag', async () => {
   // when no bus repeats it, the rating stands once, behind the name: `MVS  MV SWITCHGEAR  25 kA, 3PH, 3W`

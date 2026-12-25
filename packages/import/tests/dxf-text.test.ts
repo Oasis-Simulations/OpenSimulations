@@ -25,10 +25,13 @@ describe('a text', () => {
   });
   it('of several rows breaks at the width of its column', async () => {
     const note = 'Devices are drawn in their normal position. N.O. means normally open.';
-    const rows = await texts(dxf([0, 'MTEXT'], [10, 100], [20, 300], [40, 8], [41, 160], [71, 1], [1, note]));
+    const rows = await texts(dxf([0, 'MTEXT'], [10, 100], [20, 300], [40, 8], [41, 160], [71, 1], [1, note]) + dxf([0, 'TEXT'], [10, 260], [20, 100], [40, 8], [1, 'EDGE']));
+    // the page has a scale of its own, so a text at the edge of the column says where that is
+    const edge = rows.pop()!.set!.at[0];
     expect(rows.length).toBeGreaterThan(2);
     expect(rows.map((t) => t.s).join(' ')).toBe(note);
-    for (const t of rows) expect(t.box[2]).toBeLessThanOrEqual(100 + 160 * 1.05);
+    const start = rows[0]!.set!.at[0];
+    for (const t of rows) expect(t.box[2]).toBeLessThanOrEqual(start + (edge - start) * 1.05);
   });
   it('that has no spaces stays whole', () => expect(breakRows('SWITCHGEAR', 10, 12)).toEqual(['SWITCHGEAR']));
 });

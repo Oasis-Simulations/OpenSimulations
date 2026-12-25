@@ -23,8 +23,8 @@ export interface Sheet {
   paper: Line[];
   /** words of the drawing itself */
   lines: Line[];
-  /** symbols could stand in these areas, but they were not looked at */
-  skipped: Box[];
+  /** whether symbols could stand in an area that was not looked at. What lies around the border does not count. */
+  skipped: boolean;
 }
 
 export function takeOffSheet(d: Drawing, lines: Line[], u: number): Sheet {
@@ -162,12 +162,10 @@ export function takeOffSheet(d: Drawing, lines: Line[], u: number): Sheet {
     }
   const area = new Int32Array(W * H).fill(-1);
   const sizes: number[] = [];
-  const boxes: Box[] = [];
   for (let i = 0; i < W * H; i++) {
     if (wall[i] || area[i] !== -1) continue;
     const id = sizes.length;
     let count = 0;
-    const b: Box = [Infinity, Infinity, -Infinity, -Infinity];
     const stack = [i];
     area[i] = id;
     while (stack.length) {
@@ -175,17 +173,12 @@ export function takeOffSheet(d: Drawing, lines: Line[], u: number): Sheet {
       count++;
       const x = k % W,
         y = (k - x) / W;
-      b[0] = Math.min(b[0], x * cell);
-      b[1] = Math.min(b[1], y * cell);
-      b[2] = Math.max(b[2], (x + 1) * cell);
-      b[3] = Math.max(b[3], (y + 1) * cell);
       if (x > 0) push(k - 1);
       if (x < W - 1) push(k + 1);
       if (y > 0) push(k - W);
       if (y < H - 1) push(k + W);
     }
     sizes.push(count);
-    boxes.push(b);
     function push(k: number) {
       if (wall[k] || area[k] !== -1) return;
       area[k] = id;
@@ -233,6 +226,7 @@ export function takeOffSheet(d: Drawing, lines: Line[], u: number): Sheet {
   d.arcs = d.arcs.filter((a) => !away(a.mid));
   d.circles = d.circles.filter((c) => !away(c.c));
   d.fills = d.fills.filter((f) => !away(mid(f.box)));
+  d.placed = d.placed.filter((p) => !away(mid(p.box)) && !inTable(mid(p.box)));
   if (tables.length) {
     d.segs = d.segs.filter((s) => !(inTable(s.a) && inTable(s.b)));
     d.arcs = d.arcs.filter((a) => !inTable(a.mid));
@@ -241,5 +235,5 @@ export function takeOffSheet(d: Drawing, lines: Line[], u: number): Sheet {
   }
   const paper = lines.filter((l) => away(mid(l.box)) || inTable(mid(l.box)));
   const gone = new Set(paper);
-  return { paper, lines: lines.filter((l) => !gone.has(l)), skipped: [...off].filter((i) => i !== outer).map((i) => boxes[i]!) };
+  return { paper, lines: lines.filter((l) => !gone.has(l)), skipped: [...off].some((i) => i !== outer) };
 }

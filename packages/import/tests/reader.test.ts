@@ -1,18 +1,17 @@
 import type { OneLine } from '@openline3d/core';
 import { describe, expect, it } from 'vitest';
-import { importFile } from '../src/index';
+import { importFile, pdfPages } from '../src/index';
 import { rate, shortlist } from '../src/pages';
-import { Budget } from '../src/limits';
+import { Budget, LIMITS } from '../src/limits';
 import { cadText } from '../src/read/cad-text';
 import { readDxf } from '../src/read/dxf';
 import { drawingSvg } from '../src/underlay';
-import { circle, dxf, line, pdfOps, rawPdf, rect, service, text, toDxf, toPdf } from './draw';
-import { SLOW } from '../../../tools/testing/pace';
+import { circle, dxf, line, links, pdfOps, rawPdf, rect, service, text, toDxf, toPdf } from './draw';
+import { busy, SLOW } from '../../../tools/testing/pace';
 
 const pdf = (data: ArrayBuffer, options = {}) => importFile({ name: 'drawing.pdf', data }, options);
 const cad = (data: ArrayBuffer) => importFile({ name: 'drawing.dxf', data });
 const kinds = (d: OneLine) => Object.fromEntries(d.nodes.map((n) => [n.id, n.type]));
-const links = (d: OneLine) => d.edges.map((e) => `${e.from}>${e.to}`).sort();
 
 describe('bare lines and letters', () => {
   it.each([
@@ -164,6 +163,25 @@ describe('DXF', () => {
   });
 });
 
+it('a closed path leaves no dot where it began', async () => {
+  // a small mark on the crossing of the generator line and the pump line, with its last side drawn or closed
+  const mark = async (end: string) => links((await pdf(rawPdf([`${pdfOps(service())}\n1 w 400 320 m 401 321 l 402 320 l ${end} S`]))).doc);
+  const drawn = await mark('400 320 l');
+  expect(drawn).toEqual(links((await pdf(toPdf(service()))).doc));
+  expect(await mark('h')).toEqual(drawn);
+});
+
+it('a line without length and with a round pen is still a dot', async () => {
+  const joins = links((await pdf(rawPdf([`${pdfOps(service())}\n1 J 5 w [] 0 d 400 320 m 400 320 l S`]))).doc);
+  expect(joins).not.toEqual(links((await pdf(toPdf(service()))).doc));
+});
+
+it('the list of pages has every page of a long set', async () => {
+  const pages = await pdfPages(rawPdf([...Array.from({ length: LIMITS.pages }, () => ''), pdfOps(service())]));
+  expect(pages).toHaveLength(LIMITS.pages + 1);
+  expect(pages.at(-1)).toMatchObject({ page: LIMITS.pages + 1, silent: false });
+});
+
 describe('files that mean harm, or are broken', () => {
   it('says what is wrong in plain words', async () => {
     const bytes = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
@@ -196,9 +214,9 @@ describe('files that mean harm, or are broken', () => {
         [8, '0'],
       );
     blocks += dxf([0, 'BLOCK'], [2, 'B12'], [10, 0], [20, 0], [0, 'INSERT'], [2, 'B0'], [10, 0], [20, 0], [0, 'ENDBLK'], [8, '0']);
-    const t = performance.now();
+    const t = busy();
     await expect(cad(toDxf(service(), blocks, dxf([0, 'INSERT'], [2, 'B0'], [10, 0], [20, 0])))).rejects.toMatchObject({ code: 'too-large' });
-    expect(performance.now() - t).toBeLessThan(10_000 * SLOW);
+    expect(busy() - t).toBeLessThan(10_000 * SLOW);
   });
 
   it('stops when the person cancels, before and during the work', async () => {

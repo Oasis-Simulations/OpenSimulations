@@ -7,6 +7,7 @@ import type { Issue, OneLine, OneLineEdge, OneLineNode } from '@openline3d/core'
 import { boxOf, dist, gap, grow, join, mid, type Box, type Seg } from '../drawing';
 import { plain } from '../limits';
 import { Flow } from '../positions';
+import type { Note } from './notes';
 import { toBlocks, type Line } from './words';
 
 type Interlock = OneLine['interlocks'][number];
@@ -46,20 +47,15 @@ export interface Seen {
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-export function readInterlocks(o: {
-  devices: readonly Seen[];
-  nodes: readonly OneLineNode[];
-  edges: readonly OneLineEdge[];
-  lines: readonly Line[];
-  dashes: readonly Seg[];
-  notes: readonly string[];
-  u: number;
-}): {
+export function readInterlocks(o: { devices: readonly Seen[]; edges: readonly OneLineEdge[]; lines: readonly Line[]; dashes: readonly Seg[]; notes: readonly Note[]; u: number }): {
   interlocks: Interlock[];
   issues: Issue[];
 } {
   const { u } = o;
-  const net = new Flow(o.nodes, o.edges);
+  const net = new Flow(
+    o.devices.map((d) => d.node),
+    o.edges,
+  );
   const contacts = o.devices.filter((d) => d.node.type === 'breaker' || d.node.type === 'switch');
   const interlocks: Interlock[] = [];
   const issues: Issue[] = [];
@@ -111,15 +107,18 @@ export function readInterlocks(o: {
 
   // ---- words, from the notes and from everywhere on the page
   const blocks = toBlocks(o.lines.filter((l) => l.s.length > 2));
-  const said: { text: string; at: Box | null }[] = o.notes.filter(says).map((text) => ({ text, at: null }));
+  const said: { text: string; at: Box | null }[] = o.notes.filter((n) => says(n.text)).map(({ text }) => ({ text, at: null }));
+  const noted = new Set(o.notes.flatMap((n) => n.lines));
   for (const b of blocks) {
     const hit = b.lines.find((l) => says(l.s));
-    if (!hit) continue;
+    if (!hit || noted.has(hit)) continue;
     const text = b.lines.map((l) => l.s).join(' ');
-    if (said.some((s) => s.text.includes(hit.s) || text.includes(s.text))) continue;
     said.push({ text: text.length < 400 ? text : hit.s, at: hit.box });
   }
   const taken = new Set<Seg>();
+  const asked = new Set<string>();
+  /** a label between two of three devices whose rule is known, and that gives no count of its own */
+  const covered = (ds: readonly Seen[], text: string) => allowed(text, ds.length) === null && interlocks.some((k) => ds.every((d) => k.ids.includes(d.node.id)));
   for (const s of said) {
     // a tag without a number has to stand there in the same capitals
     const known = contacts.filter((d) => {
@@ -132,11 +131,12 @@ export function readInterlocks(o: {
       settle(once, s.text, allowed(s.text, once.length), once.length === known.length);
       continue;
     }
+    if (OTHER.test(s.text) && !known.length) continue;
     if (s.at) {
       const line = o.dashes.filter((q) => !taken.has(q) && gap(boxOf([q.a, q.b]), s.at!) < 2.5 * u).flatMap((q) => ends(q, contacts, u).map((pair) => ({ q, pair })))[0];
       if (line) {
         taken.add(line.q);
-        settle(line.pair, s.text, allowed(s.text, 2), true);
+        if (!covered(line.pair, s.text)) settle(line.pair, s.text, allowed(s.text, 2), true);
         continue;
       }
       // the words stand between the devices, and these are the only ones that could feed one place from two sides
@@ -144,11 +144,10 @@ export function readInterlocks(o: {
       const sets = net.groups(near.map((d) => d.node.id)).map((ids) => ids.map((i) => near.find((d) => d.node.id === i)!));
       const inside = sets.filter((ds) => gap(grow(ds.map((d) => d.box).reduce(join), u), s.at!) === 0);
       if (inside.length === 1) {
-        settle(inside[0]!, s.text, allowed(s.text, inside[0]!.length), true);
+        if (!covered(inside[0]!, s.text)) settle(inside[0]!, s.text, allowed(s.text, inside[0]!.length), true);
         continue;
       }
     }
-    if (OTHER.test(s.text) && !known.length) continue;
     // a word in a legend, when the keys on the drawing have already said which devices are meant
     if (!known.length && interlocks.length && s.text.length < 30) continue;
     const all = net.groups(contacts.map((d) => d.node.id));
@@ -159,6 +158,10 @@ export function readInterlocks(o: {
     }
     const near = s.at ? contacts.filter((d) => gap(d.box, s.at!) < 6 * u).sort((a, b) => gap(a.box, s.at!) - gap(b.box, s.at!)) : [];
     const seen = known.length ? known : near.slice(0, 3);
+    // the same words again, at the same devices or at none
+    const same = `${s.text}|${key(seen)}`;
+    if (asked.has(same)) continue;
+    asked.add(same);
     issues.push({
       severity: 'warning',
       code: 'interlock-unclear',

@@ -112,7 +112,8 @@ function fit(model: Model, layout: SheetLayout, size: readonly [number, number],
   return { size, k: lo, paper: at(lo) };
 }
 
-export function writePdf(doc: OneLine, layout: SheetLayout): Uint8Array {
+/** One vector page: the sheet with a border and a title block. */
+export function exportPdf(doc: OneLine, layout: SheetLayout): Uint8Array {
   const scene = buildScene(doc, layout);
   // ---- the smallest sheet on which the text can still be read
   let best: Fit | undefined;

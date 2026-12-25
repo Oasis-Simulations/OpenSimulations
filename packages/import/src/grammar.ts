@@ -146,9 +146,8 @@ export function read(text: string): Reading {
 
   const setVolts = (v: number, second: boolean) => {
     if (v < 24 || v > 800_000) return;
-    if (!second) rating.v ??= v;
-    else if (rating.v !== undefined) rating.vSecondary ??= v;
-    else rating.vSecondary ??= v;
+    if (second) rating.vSecondary ??= v;
+    else rating.v ??= v;
   };
 
   for (let i = 0; i < n; ) {
@@ -210,8 +209,7 @@ export function read(text: string): Reading {
       if (b && bu !== null) {
         const va = a.v * (a.unit ?? bu),
           vb = b.v * bu;
-        const plausible = a.unit !== null || near(va, USUAL) || a.v * 1000 === va;
-        if (plausible && va >= 100 && vb >= 24 && (near(va, USUAL) || a.unit !== null)) {
+        if (va >= 100 && vb >= 24 && (near(va, USUAL) || a.unit !== null)) {
           if (oneSystem(va, vb) && r.mark(j, '/')) setVolts(Math.max(va, vb), false);
           else {
             setVolts(va, false);
@@ -475,8 +473,8 @@ export interface Hint {
 }
 
 const WORDS: [RegExp, Hint][] = [
-  [/\b(AUTOMATIC|MANUAL|EMERGENCY)?\s*TRANSFER\s+SW(ITCH)?\b(?!GEAR)|\b[AM]TS\b/, { type: 'ats', sure: 0.95 }],
-  [/\bSTATIC\s+(TRANSFER\s+)?SWITCH\b|\bSTS\b|\bSSTS\b/, { type: 'sts', sure: 0.95 }],
+  [/\b(AUTOMATIC|MANUAL|EMERGENCY)?\s*(?<!\bSTATIC\s+)TRANSFER\s+SW(ITCH)?\b(?!GEAR)|\b[AM]TS\b/, { type: 'ats', sure: 0.95 }],
+  [/\bSTATIC\s+(TRANSFER\s+SW(ITCH)?|SWITCH)\b(?!GEAR)|\bSTS\b|\bSSTS\b/, { type: 'sts', sure: 0.95 }],
   [/\bUPS\b|\bUNINTERRUPT[AI]BLE\b/, { type: 'ups', sure: 0.95 }],
   [/\bPDU\b|\bPOWER\s+DISTRIBUTION\s+UNIT\b/, { type: 'pdu', sure: 0.95 }],
   [/\bRPP\b|\bREMOTE\s+POWER\s+PANEL\b/, { type: 'panel', sure: 0.95 }],

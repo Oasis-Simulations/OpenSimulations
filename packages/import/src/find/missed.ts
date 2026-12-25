@@ -13,7 +13,7 @@ import { toBlocks, type Line } from './words';
 const DEAD_ON_PURPOSE = /\b(SPARE|SPACE|FUTURE|PROVISION|RESERVED|BLANK|SPD|SURGE|TVSS|GROUND|GND|SHORT ?CIRCUIT(ING)?|TEST)\b/i;
 const EQUIPMENT: ReadonlySet<string> = new Set(['transformer', 'generator', 'utility', 'panel', 'ats', 'sts', 'ups', 'pdu', 'load', 'bus']);
 /** shapes that are a symbol by themselves; a square or a triangle is often a mark */
-const SHAPED: ReadonlySet<string> = new Set(['blade', 'g-circle', 'sine-circle', 'm-circle', 'circle', 'rings', 'coils', 'breaker-arc']);
+const SHAPED: ReadonlySet<string> = new Set(['blade', 'g-circle', 'sine-circle', 'm-circle', 'circle', 'windings', 'two-circles', 'arc', 'arc-and-terminals']);
 /** More than this and a person stops reading them one by one. */
 const EACH = 40;
 
@@ -105,7 +105,12 @@ export function findMissed(o: {
 
   // ---- symbols that were seen, and left out because no wire was found on them
   const alone = o.dropped.filter(
-    (x) => SHAPED.has(x.sym.what) && !DEAD_ON_PURPOSE.test([...x.sym.words, ...x.text].map((l) => l.s).join(' ')) && !boxes.some(({ b }) => gap(b, x.sym.box) < 0.3 * u),
+    // a small arc can be anything
+    (x) =>
+      SHAPED.has(x.sym.what) &&
+      (x.sym.what !== 'arc' || x.sym.sure > 0.6) &&
+      !DEAD_ON_PURPOSE.test([...x.sym.words, ...x.text].map((l) => l.s).join(' ')) &&
+      !boxes.some(({ b }) => gap(b, x.sym.box) < 0.3 * u),
   );
   const beside = alone.flatMap((x) => {
     const near = boxes.reduce((p, q) => (gap(q.b, x.sym.box) < gap(p.b, x.sym.box) ? q : p));

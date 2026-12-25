@@ -2,9 +2,10 @@
  * Which devices can feed one place from two sides, and which of them starts open. A drawing that
  * says nothing about it must not come up with two sources in parallel.
  */
-import type { Issue, OneLine, OneLineEdge, OneLineNode } from '@openline3d/core';
+import { SWITCHING, type Issue, type OneLine, type OneLineEdge, type OneLineNode } from '@openline3d/core';
 
 type Interlock = OneLine['interlocks'][number];
+/** What can be opened to keep two sources apart. */
 const CONTACT: ReadonlySet<string> = new Set(['breaker', 'switch']);
 /** These pick between their inputs, so two sources on them are no parallel. */
 const PICKS: ReadonlySet<string> = new Set(['ats', 'sts', 'ups', 'load']);
@@ -24,13 +25,9 @@ interface Feed {
 export class Flow {
   readonly node = new Map<string, OneLineNode>();
   readonly into = new Map<string, OneLineEdge[]>();
-  readonly out = new Map<string, OneLineEdge[]>();
   constructor(nodes: readonly OneLineNode[], edges: readonly OneLineEdge[]) {
     for (const n of nodes) this.node.set(n.id, n);
-    for (const e of edges) {
-      this.into.set(e.to, [...(this.into.get(e.to) ?? []), e]);
-      this.out.set(e.from, [...(this.out.get(e.from) ?? []), e]);
-    }
+    for (const e of edges) this.into.set(e.to, [...(this.into.get(e.to) ?? []), e]);
   }
   /** Places that more than one feed arrives at. */
   meetings(): string[] {
@@ -47,7 +44,7 @@ export class Flow {
       seen.add(k);
       const n = this.node.get(k)!;
       if (n.type === 'utility' || n.type === 'generator') out.add(k);
-      if (CONTACT.has(n.type) && n.normal === 'open') continue;
+      if (SWITCHING.has(n.type) && n.normal === 'open') continue;
       for (const e of this.into.get(k) ?? []) stack.push(e.from);
     }
     return out;
@@ -162,7 +159,8 @@ export function settlePositions(nodes: OneLineNode[], edges: readonly OneLineEdg
   };
 
   const kept = new Set<string>();
-  for (let guard = 0; guard < 200; guard++) {
+  // each turn opens one more device
+  for (let turn = 0; turn <= nodes.length; turn++) {
     let opened = false;
     for (const m of net.meetings()) {
       const feeds = net.feeds(m).filter((f) => f.sources.size > 0);

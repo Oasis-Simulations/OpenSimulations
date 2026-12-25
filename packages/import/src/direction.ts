@@ -27,19 +27,51 @@ export function fedSources({ nodes, edges }: Net): Map<string, string[]> {
   return out;
 }
 
+type Next = Map<string, string[]>;
+/** What each item feeds. */
+export function outOf({ edges }: Pick<Net, 'edges'>): Next {
+  const next: Next = new Map();
+  for (const e of edges) {
+    const own = next.get(e.from);
+    if (own) own.push(e.to);
+    else next.set(e.from, [e.to]);
+  }
+  return next;
+}
+/** The items `from`, with everything behind them. */
+export function reach(next: Next, from: Iterable<string>): Set<string> {
+  const seen = new Set(from);
+  for (const id of seen) for (const to of next.get(id) ?? []) seen.add(to);
+  return seen;
+}
+
+/** What no source reaches: each place where the power would come in, with what hangs behind it. */
+export function unfedParts(net: Net): Map<string, string[]> {
+  const next = outOf(net);
+  const fed = fedBy(net);
+  const into = new Set(net.edges.filter((e) => e.from !== e.to).map((e) => e.to));
+  const left = net.nodes.filter((n) => !fed.has(n.id) && n.type !== 'battery').map((n) => n.id);
+  const out = new Map<string, string[]>();
+  const told = new Set<string>();
+  // a ring has no head, so whatever the heads do not reach comes after them
+  for (const id of [...left.filter((x) => !into.has(x)), ...left]) {
+    if (told.has(id)) continue;
+    const reached = reach(next, [id]);
+    const behind = left.filter((x) => x !== id && reached.has(x) && !told.has(x));
+    [id, ...behind].forEach((x) => told.add(x));
+    out.set(id, behind);
+  }
+  return out;
+}
+
 /**
  * What the drawn sources reach. A generator stands by, so behind a transfer switch with no second
  * input it says nothing: the normal source is missing, and without it the plant would look dead.
  */
 export function fedBy({ nodes, edges }: Net): Set<string> {
-  const out = new Map<string, string[]>();
+  const out = outOf({ edges });
   const inputs = new Map<string, number>();
-  for (const e of edges) {
-    const own = out.get(e.from);
-    if (own) own.push(e.to);
-    else out.set(e.from, [e.to]);
-    inputs.set(e.to, (inputs.get(e.to) ?? 0) + 1);
-  }
+  for (const e of edges) inputs.set(e.to, (inputs.get(e.to) ?? 0) + 1);
   const lame = new Set(nodes.filter((n) => INPUTS[n.type] && inputs.get(n.id) === 1).map((n) => n.id));
   const seen = new Set(nodes.filter((n) => n.type === 'utility').map((n) => n.id));
   const run = (stop: ReadonlySet<string>) => {

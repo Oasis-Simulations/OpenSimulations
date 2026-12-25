@@ -5,17 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { allowed } from '../src/find/interlock';
 import { importFile } from '../src/index';
 import { settlePositions } from '../src/positions';
-import { circle, line, rect, text, toDxf, toPdf, type Op } from './draw';
+import { cb, circle, heavy, line, rect, text, toDxf, toPdf, type Op } from './draw';
 
-const cb = (x: number, y: number, ...words: string[]): Op[] => [rect(x - 6, y - 6, 12, 12), ...words.map((s, i) => text(x + 12, y - 2 + 11 * i, s))];
-const heavy = (x0: number, x1: number, y: number): Op => ({
-  k: 'line',
-  w: 4,
-  pts: [
-    [x0, y],
-    [x1, y],
-  ],
-});
 const source = (x: number, name: string): Op[] =>
   name === 'G' ? [circle(x, 80, 14), text(x - 4, 84, 'G'), text(x + 20, 80, 'GEN-1'), text(x + 20, 91, '500 KW')] : [text(x + 8, 62, name), line([x, 66], [x, 94])];
 

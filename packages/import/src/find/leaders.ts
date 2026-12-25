@@ -7,11 +7,11 @@ import { asTag, cable, hint } from '../grammar';
 import { lie } from './shapes';
 import type { Line } from './words';
 
-export function dropLeaders(d: Drawing, lines: readonly Line[], u: number): number {
+export function dropLeaders(d: Drawing, lines: readonly Line[], u: number): void {
   const notes = lines.filter((l) => cable(l.s));
-  if (!notes.length) return 0;
+  if (!notes.length) return;
   const rings = d.circles.filter((c) => !c.filled && c.r > 0.15 * u && c.r < 0.9 * u);
-  if (!rings.length) return 0;
+  if (!rings.length) return;
   const bins = new Bins<number>(8 * u);
   d.segs.forEach((s, i) => bins.add(boxOf([s.a, s.b]), i));
   const goneSegs = new Set<number>();
@@ -57,10 +57,9 @@ export function dropLeaders(d: Drawing, lines: readonly Line[], u: number): numb
     own.forEach((j) => goneSegs.add(j));
     on.forEach((c) => goneRings.add(c));
   });
-  if (!goneSegs.size) return 0;
+  if (!goneSegs.size) return;
   d.segs = d.segs.filter((_, i) => !goneSegs.has(i));
   d.circles = d.circles.filter((c) => !goneRings.has(c));
-  return goneSegs.size;
 }
 
 /** The kinds a name must give before its arrow counts as a pointer. */

@@ -9,7 +9,7 @@ import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import type { TextItem } from 'pdfjs-dist/types/src/display/api';
 import { Budget, ImportError, LIMITS } from '../limits';
 import { decode } from './cad-text';
-import { Bins, boxOf, emptyDrawing, grow, Sink, within, type Box, type Drawing, type Ink, type P, type Step, type Text } from '../drawing';
+import { Bins, boxOf, emptyDrawing, grow, mul, scaleOf, Sink, within, type Box, type Drawing, type Ink, type M, type P, type Step, type Text } from '../drawing';
 
 type PdfJs = typeof import('pdfjs-dist');
 let loading: Promise<PdfJs> | null = null;
@@ -95,17 +95,7 @@ export async function openPdf(data: ArrayBuffer, budget: Budget): Promise<PDFDoc
   }
 }
 
-type M = [number, number, number, number, number, number];
-const mul = (a: M, b: M): M => [
-  a[0] * b[0] + a[2] * b[1],
-  a[1] * b[0] + a[3] * b[1],
-  a[0] * b[2] + a[2] * b[3],
-  a[1] * b[2] + a[3] * b[3],
-  a[0] * b[4] + a[2] * b[5] + a[4],
-  a[1] * b[4] + a[3] * b[5] + a[5],
-];
 const apply = (m: M, x: number, y: number): P => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
-const scaleOf = (m: M) => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
 
 interface State {
   m: M;
@@ -234,7 +224,6 @@ export async function readPage(doc: PDFDocumentProxy, n: number, budget: Budget)
     images += Math.min(d.w * d.h, Math.abs(m[0] * m[3] - m[1] * m[2]));
   };
   const setDash = (a: unknown) => {
-    // a dash that is longer than any gap a person can see is drawn as a full line
     s.dash = Array.isArray(a) && a.length > 0 && a.some((x) => typeof x === 'number' && x > 0);
   };
 
@@ -338,13 +327,16 @@ export async function readPage(doc: PDFDocumentProxy, n: number, budget: Budget)
 
 function drawPath(sink: Sink, data: Float32Array, m: M, ink: Ink, page: Drawing): void {
   let start: P | null = null;
+  // a move with nothing behind it is a dot, but what follows the end of a closed path is not
+  let moved = false;
   let steps: Step[] = [];
   const flush = (closed: boolean) => {
-    if (start) {
+    if (start && (moved || steps.length)) {
       const b = boxOf([start, ...steps.map((s) => s.to)]);
       if (b[2] >= -5 && b[3] >= -5 && b[0] <= page.w + 5 && b[1] <= page.h + 5) sink.path(start, steps, closed, ink);
     }
     steps = [];
+    moved = false;
   };
   let at: P = [0, 0];
   for (let i = 0; i < data.length; ) {
@@ -352,6 +344,7 @@ function drawPath(sink: Sink, data: Float32Array, m: M, ink: Ink, page: Drawing)
       case 0:
         flush(false);
         at = start = apply(m, data[i]!, data[i + 1]!);
+        moved = true;
         i += 2;
         break;
       case 1:
@@ -374,6 +367,7 @@ function drawPath(sink: Sink, data: Float32Array, m: M, ink: Ink, page: Drawing)
       }
       case 4:
         flush(true);
+        at = start ?? at;
         break;
       default:
         i = data.length;

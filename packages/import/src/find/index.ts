@@ -16,7 +16,7 @@ import { boxOf, dist, gap, grow, hits, inkedShapes, joinTriangles, mid, squareCo
 import { asTag, cable, hint, innerTag, isFuseLink, isNote, isProse, isTypeWord, longBusLabel, read, readPast, saysStarter, tagDoubt, type Reading } from '../grammar';
 import { Ids, lineupKind, markUnfed, type Draft } from '../build';
 import { LINEUP, lineupTag } from '../names';
-import { giveLabels, type Holder } from './labels';
+import { giveLabels } from './labels';
 import { buildGraph, fold, nameEnds, namePorts, nameServices, orient, parts, prune, tidyMeetings, type Flow, type Graph, type Vertex } from './graph';
 import { takeCallouts } from './callouts';
 import { nameKinds } from './kinds';
@@ -84,7 +84,7 @@ export async function findOneLine(d: Drawing, o: { file: string; name: string; p
     const c = mid(s.box);
     const flat = s.box[2] - s.box[0] >= s.box[3] - s.box[1];
     s.axis = flat ? 'h' : 'v';
-    s.bar = flat ? { a: [s.box[0], c[1]], b: [s.box[2], c[1]], w: 2 } : { a: [c[0], s.box[1]], b: [c[0], s.box[3]], w: 2 };
+    s.bar = flat ? { a: [s.box[0], c[1]], b: [s.box[2], c[1]] } : { a: [c[0], s.box[1]], b: [c[0], s.box[3]] };
   }
   const widths = [...bars].map((i) => wires[i]!.w);
   const top = widths.length ? Math.max(...widths) : 0;
@@ -98,7 +98,7 @@ export async function findOneLine(d: Drawing, o: { file: string; name: string; p
       axis: w.axis,
       sure: heavy ? 0.92 : 0.6,
       words: [],
-      bar: { a: w.a, b: w.b, w: w.w },
+      bar: { a: w.a, b: w.b },
     });
   }
   wires = cutAtBars(
@@ -111,7 +111,6 @@ export async function findOneLine(d: Drawing, o: { file: string; name: string; p
   const graph = buildGraph(syms, nets, wires, lines, u);
 
   // words first go to everything that was seen, so that a meter keeps its own name
-  const before = graph.v.map((v): Holder => v);
   const keys = keysOf(lines);
   const inside = new Set(syms.flatMap((s) => s.words));
   const marks = takeCallouts(
@@ -121,7 +120,7 @@ export async function findOneLine(d: Drawing, o: { file: string; name: string; p
     u,
   );
   const { cables, rest } = giveLabels(
-    before,
+    graph.v,
     lines.filter((l) => !keys.has(l) && !marks.has(l) && !TITLE.test(l.s)),
     wires,
     u,
@@ -145,16 +144,13 @@ export async function findOneLine(d: Drawing, o: { file: string; name: string; p
   implySources(graph, u);
   const risers = freeRisers(graph);
   let flows = orient(graph, risers);
-  flows = fold(
-    graph,
-    flows,
-    (i) =>
-      graph.v[i]!.sym.what === 'thin-bar' &&
-      dist(graph.v[i]!.sym.bar!.a, graph.v[i]!.sym.bar!.b) < 16 * u &&
-      !graph.v[i]!.text.some((l) => asTag(l.s).sure > 0.55 || Object.keys(read(l.s).rating).length > 0),
-  );
+  flows = fold(graph, flows, (i) => {
+    const { sym, text } = graph.v[i]!;
+    // one that was named as the utility is no bar any more
+    return sym.what === 'thin-bar' && !!sym.bar && dist(sym.bar.a, sym.bar.b) < 16 * u && !text.some((l) => asTag(l.s).sure > 0.55 || Object.keys(read(l.s).rating).length > 0);
+  });
   namePorts(graph, flows, u);
-  const frames = outlines(shapes.frames, d, u);
+  const { frames } = shapes;
   const { draft, notes } = toDraft(
     graph,
     flows,
@@ -179,7 +175,7 @@ export async function findOneLine(d: Drawing, o: { file: string; name: string; p
       text: `${drawn.length} words were read from the shape of pen strokes. Letters can be wrong: check tags and ratings against the drawing.`,
     });
   }
-  if (skipped.length && paper.length) notes.push('The title block, notes and tables along the border were not read as equipment.');
+  if (skipped && paper.length) notes.push('The title block, notes and tables along the border were not read as equipment.');
   return { draft, notes, debug: { u, shapes, syms, wires, nets, graph, flows, lines, frames } };
 }
 
@@ -309,11 +305,6 @@ function settleBoxes(g: Graph): void {
   });
 }
 
-/** Boxes that can be the outline of a lineup: not the whole sheet, and not a detail. */
-function outlines(frames: readonly Enclosure[], d: Drawing, u: number): Enclosure[] {
-  return frames.filter((f) => (f.box[2] - f.box[0]) * (f.box[3] - f.box[1]) < 0.6 * d.w * d.h && f.box[2] - f.box[0] > 4 * u);
-}
-
 const RATED = new Set<NodeType>(['breaker', 'switch', 'fuse', 'bus', 'ats', 'sts', 'panel']);
 
 function toDraft(
@@ -341,7 +332,6 @@ function toDraft(
   const table = scheduleRows(lines);
   const counts = new Map<string, number>();
   const nodes = new Map<number, OneLineNode>();
-  const info = new Map<number, { drawout: boolean; volts?: number }>();
 
   // ---- outlines and their names
   const gear = (i: number) => ['breaker', 'bus', 'switch', 'fuse'].includes(g.v[i]!.sym.kind);
@@ -351,10 +341,7 @@ function toDraft(
       return { f, all, own: all.filter(gear) };
     })
     .filter(
-      (h) =>
-        h.own.length >= 1 &&
-        (h.own.length >= 2 || h.own.some((i) => g.v[i]!.sym.kind === 'bus')) &&
-        !h.all.some((i) => ['utility', 'load'].includes(g.v[i]!.sym.kind) && g.v[i]!.sym.sure > 0.5),
+      (h) => (h.own.length >= 2 || h.own.some((i) => g.v[i]!.sym.kind === 'bus')) && !h.all.some((i) => ['utility', 'load'].includes(g.v[i]!.sym.kind) && g.v[i]!.sym.sure > 0.5),
     )
     .sort((a, b) => (a.f.box[2] - a.f.box[0]) * (a.f.box[3] - a.f.box[1]) - (b.f.box[2] - b.f.box[0]) * (b.f.box[3] - b.f.box[1]));
   const home = new Map<number, number>();
@@ -443,7 +430,6 @@ function toDraft(
     };
     if (type === 'bus' && s.bar) node.pos = { x: round((s.bar.a[0] + s.bar.b[0]) / 2), y: round((s.bar.a[1] + s.bar.b[1]) / 2) };
     nodes.set(i, node);
-    info.set(i, { drawout: !!s.drawout, ...(r.v ? { volts: r.v } : {}) });
 
     const other = got.kind && got.kind.type !== type && got.kind.sure > 0.8 ? TYPE_NAMES[got.kind.type].toLowerCase() : '';
     // a tag that the file gives as an attribute was typed as a tag
@@ -497,7 +483,6 @@ function toDraft(
 
   // ---- lineups
   const assemblies: Assembly[] = [];
-  const made = new Map<number, string>();
   homes.forEach((h, n) => {
     const own = h.own.filter((i) => home.get(i) === n);
     if (!own.length) return;
@@ -508,7 +493,7 @@ function toDraft(
       lineupKind(
         name.text,
         volts,
-        own.some((i) => info.get(i)?.drawout),
+        own.some((i) => g.v[i]!.sym.drawout),
       ) ?? 'switchboard';
     const told = own.map((i) => g.v[i]!.sym.placed?.attrs.LINEUP).find(Boolean);
     const tag = told || name.tag || (bus && (bus.tag ?? (/^BUS-\d+$/.test(bus.id) ? '' : bus.id))) || '';
@@ -520,9 +505,8 @@ function toDraft(
       ...((r.ka ?? bus?.rating?.ka) ? { ka: r.ka ?? bus!.rating!.ka! } : {}),
     };
     assemblies.push({ id, kind, ...lineupTag(id, tag), ...(Object.keys(rating).length ? { rating } : {}) });
-    own.forEach((i) => made.set(i, id));
+    own.forEach((i) => (nodes.get(i)!.in = id));
   });
-  for (const [i, id] of made) nodes.get(i)!.in = id;
 
   // ---- connections
   const edgeIds = new Ids();
@@ -585,11 +569,10 @@ function toDraft(
   const written = readNotes(lines);
   const locks = readInterlocks({
     devices: live.map((i) => ({ node: nodes.get(i)!, box: g.v[i]!.sym.box, tagged: !!labels.get(i)!.tag })),
-    nodes: [...nodes.values()],
     edges,
     lines,
     dashes,
-    notes: written.map((n) => n.text),
+    notes: written,
     u,
   });
   issues.push(...locks.issues);

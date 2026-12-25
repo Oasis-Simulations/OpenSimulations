@@ -23,9 +23,10 @@ const OTHER = /\b(THREE|3)[-\s]?LINE\b|\bSCHEMATIC\b|\bWIRING DIAGRAM\b|\bINTERF
 const INDEX = /\b(SHEET|DRAWING)\s+(INDEX|LIST)\b|\bINDEX OF (DRAWINGS|SHEETS)\b|\bLIST OF (DRAWINGS|SHEETS)\b|\bTABLE OF CONTENTS\b/i;
 const SHEET_NO = /^[A-Z]{1,3}-?\d{1,3}(\.\d{1,2})?[A-Z]?$/;
 
-export async function listPages(doc: PDFDocumentProxy, budget: Budget): Promise<PageInfo[]> {
+/** `most` keeps the search for the one-line short. A list for a person has every page. */
+export async function listPages(doc: PDFDocumentProxy, budget: Budget, most: number = LIMITS.pages): Promise<PageInfo[]> {
   const out: PageInfo[] = [];
-  const n = Math.min(doc.numPages, LIMITS.pages);
+  const n = Math.min(doc.numPages, most);
   for (let i = 1; i <= n; i++) {
     await budget.pause();
     budget.report((0.4 * i) / n, `Looking for the one-line: page ${i} of ${doc.numPages}`);

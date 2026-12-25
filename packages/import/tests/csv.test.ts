@@ -1,28 +1,14 @@
-import { readFileSync } from 'node:fs';
-import { parseOneLine, type OneLine } from '@openline3d/core';
+import { OneLineSchema, SCHEMA_ID, type OneLine } from '@openline3d/core';
 import { describe, expect, it } from 'vitest';
 import { finish } from '../src/build';
-import { csvTemplate, readCsv, writeCsv } from '../src/csv';
+import { csvTemplate, readCsv, exportCsv } from '../src/csv';
 import { importFile } from '../src/index';
 import { Budget } from '../src/limits';
-import { compare } from './same';
 
-const sample = (name: string): OneLine => {
-  const r = parseOneLine(JSON.parse(readFileSync(new URL(`../../../samples/${name}.json`, import.meta.url), 'utf8')));
-  if (!r.ok) throw new Error('bad sample');
-  return r.doc;
-};
 const load = (text: string) => finish(readCsv(text, 'schedule.csv', new Budget()));
 const link = (doc: OneLine) => doc.edges.map((e) => `${e.from}>${e.to}${e.port ? `:${e.port}` : ''}`);
 
 describe('schedules', () => {
-  it.each(['data-hall-2n', 'commercial-service', 'industrial-mv', 'server-room'])('writes %s and reads the same one-line back', (name) => {
-    const doc = sample(name);
-    const c = compare(doc, load(writeCsv(doc)).doc, 'csv');
-    expect(c.faults).toEqual([]);
-    expect([c.types, c.links]).toEqual([c.nodes, c.edges]);
-  });
-
   it('reads its own template without a warning', () => {
     const { doc, issues } = load(csvTemplate());
     expect(issues.filter((i) => i.severity !== 'info')).toEqual([]);
@@ -77,7 +63,7 @@ describe('schedules', () => {
   });
 
   it('never writes a cell that a spreadsheet would run, and keeps markup out', () => {
-    const text = writeCsv({ ...sample('commercial-service'), nodes: [{ id: 'A', type: 'bus', tag: '=HYPERLINK("x")' }], edges: [], assemblies: [] });
+    const text = exportCsv(OneLineSchema.parse({ schema: SCHEMA_ID, id: 'a', name: 'A', nodes: [{ id: 'A', type: 'bus', tag: '=HYPERLINK("x")' }], edges: [] }));
     expect(text).toContain(`"'=HYPERLINK(""x"")"`);
     const { doc } = load('Tag,Type,Description\nU,utility,<img src=x onerror=alert(1)>\n');
     expect(doc.nodes[0]!.name).not.toMatch(/[<>]/);

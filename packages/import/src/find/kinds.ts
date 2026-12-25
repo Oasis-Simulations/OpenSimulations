@@ -9,10 +9,8 @@ import type { Graph, Vertex } from './graph';
 
 /** Shapes that offices use for more than one kind of equipment. */
 const LOOSE: ReadonlySet<string> = new Set(['transformer', 'generator', 'utility', 'load', 'box']);
-/** A breaker carries the name of what it feeds, and a bus that of its lineup. */
+/** A breaker carries the name of what it feeds, and a bus that of its lineup. The bare tip of a wire (`TO PANEL LP-1`) is no symbol, and its name is read where ends are named. */
 const NAMED_FOR_OTHERS: ReadonlySet<string> = new Set(['breaker', 'switch', 'fuse', 'bus', 'aux', 'end']);
-/** The bare tip of a wire: `TO PANEL LP-1` is no symbol, and its name is read where ends are named. */
-const TIPS: ReadonlySet<string> = new Set(['wire-end', 'terminal', 'arrow', 'arrowhead', 'blank-end']);
 const BOARD: ReadonlySet<string> = new Set(['bus', 'panel']);
 
 const DISCONNECT = /\b(DISCONNECT|DISC\.?\s*SW\w*|SAFETY\s+SWITCH|FUSED\s+SWITCH)\b/i;
@@ -32,7 +30,7 @@ export function nameKinds(g: Graph): Map<number, string> {
         .join(' ');
       if (DISCONNECT.test(text) && !BREAKER.test(text)) x.sym = { ...s, kind: 'switch' };
     }
-    if (x.gone || x.made || NAMED_FOR_OTHERS.has(s.kind) || TIPS.has(s.what)) return;
+    if (x.gone || x.made || NAMED_FOR_OTHERS.has(s.kind)) return;
     const type = s.kind as NodeType | 'box';
     const tag = s.placed?.attrs.TAG ?? lines(x).map((l) => asTag(l.s)).find((t) => t.sure > 0.7 && tagKind(t.tag))?.tag; // prettier-ignore
     const said = tag ? tagKind(tag) : null;

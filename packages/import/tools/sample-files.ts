@@ -11,7 +11,7 @@ import { exportCsv, exportDxf, exportPdf } from '../src/index';
 
 const here = (p: string) => fileURLToPath(new URL(`../../../samples/${p}`, import.meta.url));
 const check = process.argv.includes('--check');
-mkdirSync(here('files'), { recursive: true });
+if (!check) mkdirSync(here('files'), { recursive: true });
 let stale = 0;
 for (const id of ['data-hall-2n', 'commercial-service', 'industrial-mv', 'server-room']) {
   const r = parseOneLine(JSON.parse(readFileSync(here(`${id}.json`), 'utf8')));
