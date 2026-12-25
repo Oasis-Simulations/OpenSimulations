@@ -15,7 +15,6 @@ interface Unit {
   /** texts to look for, with how much a hit counts */
   tags: { text: string; weight: number }[];
   kind: Kind;
-  volume?: number;
 }
 interface Entry {
   element: number;
@@ -52,12 +51,10 @@ export function matchTags(model: Model, elements: readonly BuildingElement[], fi
   const place = new Map(elements.map((e, i) => [e.id, i]));
   const matches: TagMatch[] = [];
   const used = new Set<number>();
-  const settled = new Map<string, TagMatch>();
-  for (const f of fixed) {
-    if (!place.has(f.element) || f.via) continue;
-    settled.set(f.id, f);
-    if (!hosts.has(f.id)) used.add(place.get(f.element)!);
-  }
+  const known = new Set([...units.map((u) => u.id), ...hosts.keys()]);
+  // a match that was saved for a unit which is gone since then holds nothing
+  const settled = new Map(fixed.filter((f) => known.has(f.id) && place.has(f.element) && !f.via).map((f) => [f.id, f]));
+  for (const f of settled.values()) if (!hosts.has(f.id)) used.add(place.get(f.element)!);
 
   const open = units.filter((u) => !settled.has(u.id));
   const pairs = new Map(open.map((u) => [u.id, index.find(u)]));
@@ -81,13 +78,16 @@ export function matchTags(model: Model, elements: readonly BuildingElement[], fi
     });
     return row;
   });
-  const chosen = assign(open.length, cols.length, (r, c) => table[r]![c]!);
+  // a unit that no element fits takes no part: each one would cost as much as all the others together
+  const rows = open.flatMap((_, r) => (table[r]!.some((x) => x > 0) ? [r] : []));
+  const at = assign(rows.length, cols.length, (r, c) => table[rows[r]!]![c]!);
+  const chosen = new Map(rows.map((r, i) => [r, at[i]!]));
   const candidates: Record<string, TagMatch[]> = {};
   const missing: string[] = [];
   const found = new Map<string, TagMatch>();
   const toMatch = (id: string, p: Pair): TagMatch => ({ id, element: elements[p.element]!.id, score: Math.round(p.score * 100) / 100, why: p.why });
   open.forEach((u, r) => {
-    const c = chosen[r]!;
+    const c = chosen.get(r) ?? -1;
     const list = pairs.get(u.id)!;
     const hit = c >= 0 && table[r]![c]! > 0 ? list.find((p) => p.element === cols[c]) : undefined;
     if (hit) {

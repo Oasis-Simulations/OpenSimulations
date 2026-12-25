@@ -19,6 +19,8 @@ export interface ElementMeta {
 
 /** Linear colour and opacity, 0..1. */
 export type Rgba = readonly [number, number, number, number];
+/** For a shape that is drawn elsewhere: its box and its triangles count, and it is not packed. No real surface has this opacity. */
+export const ELSEWHERE: Rgba = [0, 0, 0, 0];
 
 interface Chunk {
   element: number;
@@ -109,11 +111,11 @@ export class Collector {
       const o = apply(m, v0[0], v0[1], v0[2]);
       if (!o.every(Number.isFinite)) return;
       box = { origin: o, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], c4: 0, s4: 0, area: 0 };
-      this.boxes.set(element, box);
     }
     const [ox, oy, oz] = box.origin;
     const pos = new Float32Array(n * 3);
-    let bad = false;
+    const min: V3 = [...box.min];
+    const max: V3 = [...box.max];
     for (let i = 0; i < n; i++) {
       const x = verts[i * stride]!;
       const y = verts[i * stride + 1]!;
@@ -121,21 +123,20 @@ export class Collector {
       const wx = m[0]! * x + m[4]! * y + m[8]! * z + m[12]!;
       const wy = m[1]! * x + m[5]! * y + m[9]! * z + m[13]!;
       const wz = m[2]! * x + m[6]! * y + m[10]! * z + m[14]!;
-      if (!(Number.isFinite(wx) && Number.isFinite(wy) && Number.isFinite(wz))) {
-        bad = true;
-        break;
-      }
+      if (!(Number.isFinite(wx) && Number.isFinite(wy) && Number.isFinite(wz))) return;
       pos[i * 3] = wx - ox;
       pos[i * 3 + 1] = wy - oy;
       pos[i * 3 + 2] = wz - oz;
-      if (wx < box.min[0]) box.min[0] = wx;
-      if (wy < box.min[1]) box.min[1] = wy;
-      if (wz < box.min[2]) box.min[2] = wz;
-      if (wx > box.max[0]) box.max[0] = wx;
-      if (wy > box.max[1]) box.max[1] = wy;
-      if (wz > box.max[2]) box.max[2] = wz;
+      if (wx < min[0]) min[0] = wx;
+      if (wy < min[1]) min[1] = wy;
+      if (wz < min[2]) min[2] = wz;
+      if (wx > max[0]) max[0] = wx;
+      if (wy > max[1]) max[1] = wy;
+      if (wz > max[2]) max[2] = wz;
     }
-    if (bad) return;
+    // only a shape that is whole says how large its element is
+    Object.assign(box, { min, max });
+    this.boxes.set(element, box);
 
     // a mirrored placement turns every triangle inside out
     const det = m[0]! * (m[5]! * m[10]! - m[6]! * m[9]!) - m[4]! * (m[1]! * m[10]! - m[2]! * m[9]!) + m[8]! * (m[1]! * m[6]! - m[2]! * m[5]!);
@@ -173,13 +174,13 @@ export class Collector {
       this.boxed.add(element);
       return;
     }
-    if (stride === 6 || normals) this.chunks.push({ element, rgba, pos, nrm: this.normals(verts, stride, n, m, normals), idx });
+    if (stride === 6 || normals) this.chunks.push({ element, rgba, pos, nrm: this.normals(verts, stride, n, m, det < 0 ? -1 : 1, normals), idx });
     else this.chunks.push({ element, rgba, ...facets(pos, idx) });
   }
 
-  private normals(verts: ArrayLike<number>, stride: number, n: number, m: ArrayLike<number>, given?: ArrayLike<number>) {
+  private normals(verts: ArrayLike<number>, stride: number, n: number, m: ArrayLike<number>, side: 1 | -1, given?: ArrayLike<number>) {
     const out = new Int8Array(n * 4);
-    // cofactors carry a normal through a matrix with unequal scales
+    // cofactors carry a normal through a matrix with unequal scales, and turn it inside out in a mirrored one
     const c = [
       m[5]! * m[10]! - m[6]! * m[9]!,
       m[6]! * m[8]! - m[4]! * m[10]!,
@@ -190,7 +191,7 @@ export class Collector {
       m[1]! * m[6]! - m[2]! * m[5]!,
       m[2]! * m[4]! - m[0]! * m[6]!,
       m[0]! * m[5]! - m[1]! * m[4]!,
-    ] as const;
+    ].map((v) => v * side) as [number, number, number, number, number, number, number, number, number];
     for (let i = 0; i < n; i++) {
       const x = given ? given[i * 3]! : verts[i * stride + 3]!;
       const y = given ? given[i * 3 + 1]! : verts[i * stride + 4]!;
@@ -202,6 +203,10 @@ export class Collector {
 
   has(element: number) {
     return this.boxes.has(element);
+  }
+  /** The element is drawn as a plain box, because the model is too large. */
+  isBoxed(element: number) {
+    return this.boxed.has(element);
   }
 
   /** Pack everything. The collector is empty afterwards. */
@@ -301,8 +306,11 @@ export class Collector {
 
     const groups = new Map<string, Chunk[][]>();
     const sizeOf = new Map<Chunk[], number>();
+    let triangles = 0;
     for (const c of this.chunks) {
       if (!renumber.has(c.element)) continue;
+      triangles += c.idx.length / 3;
+      if (c.rgba[3] === ELSEWHERE[3]) continue;
       const key = `${String(meta[c.element]!.level + 1).padStart(6, '0')}|${c.rgba[3] < 0.99 ? 1 : 0}`;
       let g = groups.get(key);
       if (!g) groups.set(key, (g = [[]]));
@@ -313,7 +321,6 @@ export class Collector {
     }
     this.chunks = [];
     const meshes: MergedMesh[] = [];
-    let triangles = 0;
     for (const key of [...groups.keys()].sort())
       for (const list of groups.get(key)!) {
         list.sort((a, b) => a.element - b.element);
@@ -351,7 +358,6 @@ export class Collector {
           i += c.idx.length;
         }
         mesh.runs = new Uint32Array(runs);
-        triangles += ni / 3;
         meshes.push(mesh);
       }
     this.boxes.clear();

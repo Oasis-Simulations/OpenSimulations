@@ -233,13 +233,27 @@ export function dropBroken(input: Uint8Array, attributes: (name: string) => numb
   return { bytes, dropped };
 }
 
-/** The place after `DATA;`. */
+/** The place after `DATA;`. The header may have the same word in a text or a comment. */
 function dataStart(b: Uint8Array): number {
+  const at = dataAfter(b, true);
+  // a text in the header that never ends hides the rest of the file
+  return at < 0 ? dataAfter(b, false) : at;
+}
+function dataAfter(b: Uint8Array, texts: boolean): number {
   for (let i = 0; i + 5 < b.length; i++) {
+    if (texts && b[i] === QUOTE) {
+      for (i++; i < b.length && b[i] !== QUOTE; i++);
+      continue;
+    }
+    if (texts && b[i] === SLASH && b[i + 1] === STAR) {
+      for (i += 2; i < b.length && !(b[i] === STAR && b[i + 1] === SLASH); i++);
+      i++;
+      continue;
+    }
     if (b[i] !== 68 || b[i + 1] !== 65 || b[i + 2] !== 84 || b[i + 3] !== 65) continue;
     let k = i + 4;
     while (k < b.length && isSpace(b[k]!)) k++;
     if (b[k] === SEMI && (i === 0 || isSpace(b[i - 1]!) || b[i - 1] === SEMI)) return k + 1;
   }
-  return b.length;
+  return texts ? -1 : b.length;
 }

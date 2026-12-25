@@ -21,17 +21,9 @@ export async function loadBuilding(data: ArrayBuffer, name: string, options: Loa
   const triangles = options.maxTriangles ?? MAX_TRIANGLES;
   const title = name.replace(/^.*[\\/]/, '').replace(/\.(ifc|glb|gltf)$/i, '');
   const large = data.byteLength > LARGE ? [`The file is ${sizeText(data.byteLength)}. Loading and moving around can be slow.`] : [];
-  let building: Building;
-  if (kind === 'ifc') {
-    const raw = await loadIfc(data, options, triangles);
-    raw.notes.unshift(...large);
-    building = makeBuilding(raw, 'ifc', raw.name || title, started);
-  } else {
-    const { readGltf } = await import('./gltf');
-    const { raw, extra } = await readGltf(data, options, triangles);
-    raw.notes.unshift(...large);
-    building = makeBuilding(raw, 'glb', raw.name || title, started, extra);
-  }
+  const { raw, extra } = kind === 'ifc' ? { raw: await loadIfc(data, options, triangles), extra: [] } : await (await import('./gltf')).readGltf(data, options, triangles);
+  raw.notes.unshift(...large);
+  const building = makeBuilding(raw, kind, raw.name || title, started, extra);
   if (options.signal?.aborted) {
     building.dispose();
     throw aborted(options.signal);
@@ -41,11 +33,11 @@ export async function loadBuilding(data: ArrayBuffer, name: string, options: Loa
 }
 
 /** The content decides, not the name: files are often renamed. */
-function formatOf(head: Uint8Array, name: string): 'ifc' | 'gltf' {
+function formatOf(head: Uint8Array, name: string): Building['format'] {
   const text = new TextDecoder('latin1').decode(head);
-  if (text.startsWith('glTF')) return 'gltf';
+  if (text.startsWith('glTF')) return 'glb';
   if (/ISO-10303-21/.test(text)) return 'ifc';
-  if (/^\s*(ï»¿)?\s*\{/.test(text)) return 'gltf';
+  if (/^\s*(ï»¿)?\s*\{/.test(text)) return 'glb';
   if (/\.(glb|gltf)$/i.test(name)) throw new BuildingError('This is not a GLB file. It may be damaged or renamed.');
   if (/\.ifc$/i.test(name) || text.startsWith('PK') || text.startsWith('<?xml')) return 'ifc';
   if (/\.(rvt|rfa|nwd|nwc|nwf|dwg|dxf|skp|3dm|step|stp|obj|fbx)$/i.test(name))

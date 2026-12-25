@@ -1,9 +1,7 @@
-import { ASSEMBLY_NAMES, describe, TYPE_NAMES, type Model, type OneLineNode, type PlacedUnit, type Rating as RatingSchema, type RoomPlan, type V3 } from '@openline3d/core';
+import { ASSEMBLY_NAMES, describe, TYPE_NAMES, type Model, type OneLineNode, type PlacedUnit, type OneLineRating as Rating, type RoomPlan, type V3 } from '@openline3d/core';
 import { OWN_FRONT, OWN_SET } from '../own';
 import { en, Lit, type Ref, Step, typed, type Value } from './step';
 import { planWalls, WALL } from './walls';
-
-type Rating = ReturnType<(typeof RatingSchema)['parse']>;
 
 /** IFC class, predefined type, and the text to use when the type is USERDEFINED. */
 type Class = [ifc: string, type: string, own?: string];
@@ -295,11 +293,15 @@ export function writeIfc(plan: RoomPlan, model: Model): string {
       ['Front', typed('IfcLabel', OWN_FRONT)],
       ['NodeIds', typed('IfcText', u.ids.join(', '))],
     ]);
-    const devices = u.ids.flatMap((id): [string, Value][] => {
+    const built = u.ids.flatMap((id) => {
       const d = model.nodes.get(id);
-      if (!d || d.node.type === 'bus' || (!a && id === u.ids[0])) return [];
+      return !d || d.node.type === 'bus' || (!a && id === u.ids[0]) ? [] : [{ id, tag: d.tag }];
+    });
+    const devices = built.map(({ id, tag }): [string, Value] => {
       const about = describe(model, id)!;
-      return [[d.tag, typed('IfcText', [about.title, ...about.ratings].join(', '))]];
+      // two properties of one set cannot have the same name
+      const twice = built.some((x) => x.id !== id && x.tag === tag);
+      return [twice ? `${tag} (${id})` : tag, typed('IfcText', [about.title, ...about.ratings].join(', '))];
     });
     facts(`unit/${u.key}`, 'OpenLine_Devices', el, devices);
   }

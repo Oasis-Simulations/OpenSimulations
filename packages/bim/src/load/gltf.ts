@@ -5,9 +5,9 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { LoadOptions } from '../types';
 import { aborted } from './ifc';
 import { BuildingError, type RawBuilding } from './ifc-read';
-import { Collector, count, median, type ElementMeta, type Rgba } from './merge';
+import { Collector, count, ELSEWHERE, median, type ElementMeta, type Rgba } from './merge';
 import { fromDataUrl, pictureSize } from './picture-size';
-import { isTagProperty, squash, Texts } from './tag-texts';
+import { isTagProperty, isWeak, squash, Texts } from './tag-texts';
 
 interface Json {
   asset?: { version?: string; generator?: string };
@@ -199,7 +199,11 @@ function clean(json: Json, bin: Uint8Array | null, notes: string[]) {
     delete m.weights;
     for (const p of m.primitives ?? []) delete p.targets;
   }
+  // only one scene is shown. The loader would read all of them, and know the parts of the last one only
+  const shown = json.scenes?.[json.scene ?? 0] ?? json.scenes?.[0];
+  if (shown) Object.assign(json, { scenes: [shown], scene: 0 });
   const nodes = json.nodes ?? [];
+  for (const x of [...nodes, ...(json.scenes ?? [])]) if (typeof x.name !== 'string') delete x.name;
   const parent = new Map<number, number>();
   nodes.forEach((n, i) => {
     for (const c of n.children ?? []) {
@@ -302,7 +306,12 @@ export async function readGltf(data: ArrayBuffer, options: LoadOptions, maxTrian
   const notes: string[] = [];
   onProgress?.(0.05, 'Opening the file');
   const { json, bin } = open(data);
-  clean(json, bin, notes);
+  try {
+    clean(json, bin, notes);
+  } catch (e) {
+    // a list that is no list, or a text that is no text
+    throw e instanceof BuildingError ? e : damaged('its description cannot be read');
+  }
 
   const manager = new THREE.LoadingManager();
   manager.setURLModifier((url) => (/^(data|blob):/.test(url) ? url : 'data:,'));
@@ -349,12 +358,21 @@ export async function readGltf(data: ArrayBuffer, options: LoadOptions, maxTrian
   const levels: { name: string; y: number }[] = [];
   const levelIndex = new Map<string, number>();
   const taken = new Map<string, number>();
+  const ids = new Set<string>();
   const slotOf = new Map<THREE.Object3D, number>();
   const title = (o: THREE.Object3D) => (nodeOf(o)?.name ?? '').trim();
   const visit = (o: THREE.Object3D, parent: number, level: number) => {
     const node = nodeOf(o);
     const name = title(o);
     let next = parent;
+    const texts = new Texts();
+    texts.add('Name', NAMELESS.test(name) ? '' : name);
+    const cls = o === scene ? undefined : fromExtras(node?.extras, texts);
+    /** a shape without a name of its own, but with a tag that the part around it does not have */
+    const tagged = () => {
+      const own = texts.done();
+      return own.texts.some((t, i) => isTagProperty(own.sources[i]!) && !isWeak(own.sources[i]!) && !meta[parent]?.texts.includes(t));
+    };
     if (o !== scene && node && LEVEL.test(name) && !(o as THREE.Mesh).isMesh) {
       let l = levelIndex.get(name);
       if (l === undefined) {
@@ -362,17 +380,17 @@ export async function readGltf(data: ArrayBuffer, options: LoadOptions, maxTrian
         levels.push({ name, y: Infinity });
       }
       level = l;
-    } else if (o !== scene && node && (!NAMELESS.test(name) || (parent < 0 && (o as THREE.Mesh).isMesh) || (parent < 0 && hasDirectMesh(o)))) {
-      const texts = new Texts();
-      texts.add('Name', NAMELESS.test(name) ? '' : name);
-      const cls = fromExtras(node.extras, texts);
+    } else if (o !== scene && node && (!NAMELESS.test(name) || (parent < 0 && ((o as THREE.Mesh).isMesh || hasDirectMesh(o))) || tagged())) {
       const base = name || 'part';
-      const n = (taken.get(base) ?? 0) + 1;
+      let n = (taken.get(base) ?? 0) + 1;
+      let id = n > 1 ? `${base} (${n})` : base;
+      while (ids.has(id)) id = `${base} (${++n})`;
       taken.set(base, n);
+      ids.add(id);
       const f = new THREE.Vector3().setFromMatrixColumn(new THREE.Matrix4().multiplyMatrices(root, o.matrixWorld), 2).normalize();
       next = meta.length;
       meta.push({
-        id: n > 1 ? `${base} (${n})` : base,
+        id,
         name: base,
         type: cls ?? 'Node',
         ...texts.done(),
@@ -419,39 +437,44 @@ export async function readGltf(data: ArrayBuffer, options: LoadOptions, maxTrian
         (m as THREE.InstancedMesh).getMatrixAt(k, one);
         world.multiply(one);
       }
-      collector.add(e, verts, 3, index, world.elements, keep.has(m) ? HIDDEN : rgba, normals);
+      collector.add(e, verts, 3, index, world.elements, keep.has(m) ? ELSEWHERE : rgba, normals);
     }
   }
   onProgress?.(0.92, 'Putting the building together');
   const merged = collector.finish(meta);
   if (!merged.elements.length) throw new BuildingError('The GLB file has no shapes that can be drawn.');
-  // shapes that keep their picture are drawn on their own; the packed copy only gave them a box
-  const ids = new Map(merged.elements.map((e, i) => [e.id, i]));
-  merged.meshes = merged.meshes.map(dropHidden).filter((x) => x.index.length > 0);
+  // shapes that keep their picture are drawn on their own
+  const place = new Map(merged.elements.map((e, i) => [e.id, i]));
   const extra: THREE.Mesh[] = [];
   const move = new THREE.Matrix4().makeTranslation(-merged.offset[0], -merged.offset[1], -merged.offset[2]);
   for (const m of keep) {
-    const e = ids.get(meta[slotOf.get(m)!]?.id ?? '');
-    if (e === undefined) continue;
+    const slot = slotOf.get(m)!;
+    const e = place.get(meta[slot]?.id ?? '');
+    if (e === undefined || collector.isBoxed(slot)) {
+      m.geometry.dispose();
+      continue;
+    }
     m.matrixWorld.premultiply(root).premultiply(move);
     m.matrixWorld.decompose(m.position, m.quaternion, m.scale);
     m.matrix.copy(m.matrixWorld);
     m.matrixAutoUpdate = false;
     m.removeFromParent();
+    // its parts are packed, or stand here on their own
+    m.clear();
     m.userData = { element: e };
     extra.push(m);
   }
   for (const m of meshes) if (!keep.has(m)) m.geometry.dispose();
   for (const e of merged.elements) if (e.level >= 0) levels[e.level]!.y = Math.min(levels[e.level]!.y, e.center[1] - e.size[1] / 2);
   const order = levels.map((l, i) => ({ l, i })).sort((a, b) => a.l.y - b.l.y);
-  const place = new Map(order.map((o, i) => [o.i, i]));
-  for (const x of [...merged.elements, ...merged.meshes]) if (x.level >= 0) x.level = place.get(x.level)!;
+  const rank = new Map(order.map((o, i) => [o.i, i]));
+  for (const x of [...merged.elements, ...merged.meshes]) if (x.level >= 0) x.level = rank.get(x.level)!;
   if (!merged.elements.some((e) => e.texts.length)) notes.push('No part of this file has a name, so equipment cannot be matched by tag. Export it again with names, or use IFC.');
   return {
     raw: {
       ...merged,
       notes: [...notes, ...merged.notes],
-      name: json.scenes?.[json.scene ?? 0]?.name ?? '',
+      name: json.scenes?.[0]?.name ?? '',
       levels: order.map((o) => ({ name: o.l.name, y: Number.isFinite(o.l.y) ? o.l.y : 0 })),
     },
     extra,
@@ -460,23 +483,6 @@ export async function readGltf(data: ArrayBuffer, options: LoadOptions, maxTrian
 
 function hasDirectMesh(o: THREE.Object3D) {
   return o.children.some((c) => (c as THREE.Mesh).isMesh);
-}
-
-/** Marks a shape that is packed for its box only. No real surface has this opacity. */
-const HIDDEN: Rgba = [0, 0, 0, 0];
-function dropHidden<M extends { color: Uint16Array; index: Uint32Array; runs: Uint32Array }>(m: M): M {
-  const index: number[] = [];
-  const runs: number[] = [];
-  let any = false;
-  for (let r = 0; r < m.runs.length; r += 3) {
-    const start = index.length;
-    for (let i = m.runs[r + 1]!; i < m.runs[r + 1]! + m.runs[r + 2]!; i++) {
-      if (m.color[m.index[i]! * 4 + 3] === 0) any = true;
-      else index.push(m.index[i]!);
-    }
-    if (index.length > start) runs.push(m.runs[r]!, start, index.length - start);
-  }
-  return any ? { ...m, index: new Uint32Array(index), runs: new Uint32Array(runs) } : m;
 }
 
 function plain(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): ArrayLike<number> {

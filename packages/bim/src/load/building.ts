@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Building, BuildingElement } from '../types';
-import { count, type MergedMesh } from './merge';
+import type { MergedMesh } from './merge';
 import type { RawBuilding } from './ifc-read';
 
 /** A mesh with many elements in it. It checks element boxes before triangles, so a click on a large model is quick. */
@@ -36,6 +36,9 @@ class ElementMesh extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMat
     ray.copy(raycaster.ray).applyMatrix4(inverse.copy(this.matrixWorld).invert());
     const pos = this.geometry.getAttribute('position');
     const index = this.geometry.getIndex()!;
+    // how far the ray has to go in this frame before it may hit, squared like the distances below
+    const step = at.copy(ray.origin).add(ray.direction).applyMatrix4(this.matrixWorld).distanceTo(raycaster.ray.origin);
+    const near = (Math.max(0, raycaster.near) / step) ** 2;
     for (let r = 0; r < this.runs.length; r += 3) {
       const e = this.runs[r]!;
       if (this.hidden.has(e) || !ray.intersectBox(this.boxes[e]!, at)) continue;
@@ -49,7 +52,7 @@ class ElementMesh extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMat
         c.fromBufferAttribute(pos, index.getX(i + 2));
         if (!ray.intersectTriangle(a, b, c, false, at)) continue;
         const d = at.distanceToSquared(ray.origin);
-        if (d < best) {
+        if (d >= near && d < best) {
           best = d;
           face = i / 3;
           point.copy(at);
@@ -58,7 +61,7 @@ class ElementMesh extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMat
       if (face < 0) continue;
       const world = point.clone().applyMatrix4(this.matrixWorld);
       const distance = raycaster.ray.origin.distanceTo(world);
-      if (distance < raycaster.near || distance > raycaster.far) continue;
+      if (distance > raycaster.far) continue;
       const [i0, i1, i2] = [index.getX(face * 3), index.getX(face * 3 + 1), index.getX(face * 3 + 2)];
       const normal = THREE.Triangle.getNormal(a.fromBufferAttribute(pos, i0), b.fromBufferAttribute(pos, i1), c.fromBufferAttribute(pos, i2), new THREE.Vector3());
       hits.push({ distance, point: world, object: this, faceIndex: face, face: { a: i0, b: i1, c: i2, normal, materialIndex: 0 } });
@@ -89,7 +92,17 @@ function geometryOf(m: MergedMesh, boxes: THREE.Box3[]): THREE.BufferGeometry {
   return g;
 }
 
-export function makeBuilding(raw: RawBuilding, format: Building['format'], name: string, started: number, extra: THREE.Mesh[] = []): Building {
+/** A geometry of its own with the same points: only what is set on it later is not shared. */
+function sameShape(from: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry().setIndex(from.getIndex());
+  for (const [k, v] of Object.entries(from.attributes)) g.setAttribute(k, v);
+  for (const x of from.groups) g.addGroup(x.start, x.count, x.materialIndex);
+  g.boundingBox = from.boundingBox;
+  g.boundingSphere = from.boundingSphere;
+  return g;
+}
+
+export function makeBuilding(raw: RawBuilding, format: Building['format'], name: string, started: number, extra: THREE.Mesh[]): Building {
   const elements: BuildingElement[] = raw.elements.map((e) => ({
     id: e.id,
     name: e.name,
@@ -135,10 +148,19 @@ export function makeBuilding(raw: RawBuilding, format: Building['format'], name:
     meshes.push(mesh);
     g.add(mesh);
   }
-  for (const m of extra) object.add(m);
+  for (const m of extra) {
+    // one shape at two places is one geometry in the file, and `aWhole` differs from place to place
+    m.geometry = sameShape(m.geometry);
+    // what is hidden cannot be hit, as in a mesh with many elements
+    const cast = m.raycast;
+    m.raycast = (raycaster, hits) => {
+      if (!hidden.has(m.userData.element as number)) cast.call(m, raycaster, hits);
+    };
+    object.add(m);
+  }
   const kept = new Map<ElementMesh, Map<number, Uint32Array>>();
   return {
-    name: name || raw.name,
+    name,
     format,
     object,
     elements,
@@ -223,4 +245,3 @@ export function makeBuilding(raw: RawBuilding, format: Building['format'], name:
 }
 
 export const sizeText = (bytes: number) => `${(bytes / 1048576).toFixed(bytes < 10_485_760 ? 1 : 0)} MB`;
-export { count };

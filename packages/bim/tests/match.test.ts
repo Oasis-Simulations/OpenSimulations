@@ -3,7 +3,7 @@ import type { OneLineInput } from '@openline3d/core';
 import { matchTags, type BuildingElement } from '../src/index';
 import { assign } from '../src/match/assign';
 import { doc, sample } from './helpers';
-import { SLOW } from '../../../tools/testing/pace';
+import { busy, SLOW } from '../../../tools/testing/pace';
 
 let n = 0;
 const el = (type: string, texts: Record<string, string> | string, more: Partial<BuildingElement> = {}): BuildingElement => {
@@ -145,23 +145,36 @@ describe('the best set of matches', () => {
     expect(r.matches.find((m) => m.id === 'MSB')).toMatchObject({ element: b.id, confirmed: true });
     expect(r.matches.find((m) => m.id === 'F1')).toMatchObject({ element: b.id, via: 'MSB', confirmed: true });
   });
+  it('lets go of an element that was kept for a unit which is gone', () => {
+    const a = el(BOARD, 'LP-1');
+    const r = matchTags(doc([unit('LP-1', 'panel')]), [a], [{ id: 'OLD', element: a.id, score: 1, why: 'Chosen by hand.' }]);
+    expect(r.matches).toMatchObject([{ id: 'LP-1', element: a.id }]);
+    expect(r.missing).toEqual([]);
+  });
+  it('stays quick when a large one-line has next to nothing in the building', () => {
+    const model = doc(Array.from({ length: 2000 }, (_, i) => unit(`LP-${i}`, 'panel')));
+    for (const elements of [[], [el(BOARD, 'LP-7')]]) {
+      const t = busy();
+      expect(matchTags(model, elements).missing).toHaveLength(2000 - elements.length);
+      expect(busy() - t).toBeLessThan(1000 * SLOW);
+    }
+  });
   it('stays quick on a large building', () => {
     const many = Array.from({ length: 20000 }, (_, i) => el(i % 3 ? 'IfcFlowTerminal' : 'IfcWall', { Name: `M_Fixture:Type ${i % 40}:${300000 + i}`, Mark: `L${i}` }));
-    const t = performance.now();
+    const t = busy();
     matchTags(sample('data-hall-2n'), many);
-    expect(performance.now() - t).toBeLessThan(3000 * SLOW);
+    expect(busy() - t).toBeLessThan(3000 * SLOW);
   });
 });
 
 describe('assign', () => {
   it('finds the best total, and leaves a row free when nothing fits', () => {
     const w = [
-      [0.9, 0.8, 0],
-      [0.85, 0, 0],
-      [0, 0, 0],
+      [0.9, 0.8],
+      [0.85, 0],
+      [0, 0],
     ];
-    const r = assign(3, 3, (i, j) => w[i]![j]!);
-    expect(r.slice(0, 2)).toEqual([1, 0]);
+    expect(assign(3, 2, (i, j) => w[i]![j]!)).toEqual([1, 0, -1]);
     expect(assign(0, 0, () => 0)).toEqual([]);
   });
 });

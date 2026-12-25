@@ -60,10 +60,13 @@ export function planWalls(plan: Pick<RoomPlan, 'rooms' | 'doors'>): PlanWall[] {
   }
   // walls along x run through the corners, and walls along z stop at their faces
   const crossing = out.filter((w) => w.along === 'x').map((w) => ({ ...w }));
+  /** the end of a wall that goes on where this one starts: there is no corner to fill */
+  const before = (w: PlanWall) => crossing.find((k) => Math.abs(k.a1 - w.a0) < 0.011 && Math.abs(k.c - w.c) < WALL)?.a1;
+  const goesOn = (w: PlanWall) => crossing.some((k) => Math.abs(k.a0 - w.a1) < 0.011 && Math.abs(k.c - w.c) < WALL);
   for (const w of out) {
     if (w.along === 'x') {
-      w.a0 -= WALL / 2;
-      w.a1 += WALL / 2;
+      w.a0 = before(w) ?? w.a0 - WALL / 2;
+      if (!goesOn(w)) w.a1 += WALL / 2;
     } else {
       const meets = (a: number) => crossing.some((k) => Math.abs(k.c - a) < SHARE && k.a0 <= w.c + WALL && k.a1 >= w.c - WALL);
       if (meets(w.a0)) w.a0 += WALL / 2;
