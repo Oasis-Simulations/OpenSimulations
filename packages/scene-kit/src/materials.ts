@@ -7,6 +7,7 @@ export { hashRng } from './drawn';
 export { onMissingFile, useConcreteFloorTextures, useMetalDetailTextures, useSealedConcreteTextures } from './files';
 export * from './finishes';
 export * from './floors';
+export * from './openings';
 export * from './paint';
-export { applyPerforationLod, applyPunched, applyWorldUv } from './shading';
+export { applyPerforationLod, applyWorldUv } from './shading';
 export * from './walls';

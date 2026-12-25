@@ -85,7 +85,7 @@ A scan or a photo works too, with a Claude API key of your own. Everything else 
 
 ![Twenty-one of the units: transformers, a generator, switchgear, transfer switches, a UPS with its batteries, distribution units, panels, a motor control center, a chiller, an air handler, a pump and a row of racks.](docs/images/units.webp)
 
-22 kinds of equipment. The handles move, the plates carry the names and ratings of your drawing, and the meters and displays read the plant. For each item the room takes the finished model that is nearest in kind, size and arrangement.
+22 kinds of equipment. The handles move, the plates carry the names and ratings of your drawing, and the meters and displays read the plant. Each unit is built from the ratings on your drawing: its size, its cabinets, breakers and lamps, and the lists on its panels.
 
 They are generic on purpose: typical sizes and arrangements, not a product that you can buy. Models of your own go into a [pack](docs/PACKS.md), which can stay private.
 
@@ -144,7 +144,7 @@ flowchart LR
 | [`session`](packages/session) | One live store that every pane reads |
 | [`layout`](packages/layout) | From the document to the 2D sheet and to the plan of the room |
 | [`sheet`](packages/sheet) and [`viewer`](packages/viewer) | The one-line pane and the 3D pane |
-| [`equipment`](packages/equipment) and [`scene-kit`](packages/scene-kit) | The equipment models, and what the 3D panes share |
+| [`equipment`](packages/equipment) and [`scene-kit`](packages/scene-kit) | The equipment, and the materials, labels, screens and shapes that it is built from |
 | [`import`](packages/import) and [`bim`](packages/bim) | Drawings and building models, in and out |
 
 ## Know the limits

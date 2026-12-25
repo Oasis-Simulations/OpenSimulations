@@ -193,14 +193,14 @@ cp samples/data-hall-2n.json ../my-app/src/one-line.json
 ```sh
 # in your app, with npm
 npm install ./vendor/*.tgz react@19 react-dom@19 three@0.185 @react-three/fiber@9 @types/three@0.185
-mkdir -p public && cp -R node_modules/@openline3d/scene-kit/assets/{textures,equipment} public/
+mkdir -p public && cp -R node_modules/@openline3d/scene-kit/assets/textures public/
 ```
 
 ```sh
 # in your app, with pnpm
 cat vendor/pnpm-overrides.yaml >> pnpm-workspace.yaml
 pnpm add ./vendor/*.tgz react@19 react-dom@19 three@0.185 @react-three/fiber@9 @types/three@0.185
-mkdir -p public && cp -R node_modules/@openline3d/scene-kit/assets/{textures,equipment} public/
+mkdir -p public && cp -R node_modules/@openline3d/scene-kit/assets/textures public/
 ```
 
 All nine files are needed, because the packages need each other. Name the version of `three`: without it you get a newer one, which the effects do not take. pnpm looks for the packages in the registry unless the first line tells it where they are. If your `pnpm-workspace.yaml` has a list `overrides` already, add the nine lines to that list by hand. On Windows, run these lines in Git Bash.

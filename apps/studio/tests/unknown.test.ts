@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseOneLine } from '@openline3d/core';
 import { createSession, type Session, type SessionState } from '@openline3d/session';
-import { sideOf } from '../../../packages/equipment/src/screens/head';
-import { readUps } from '../../../packages/equipment/src/screens/ups';
+import { sideOf } from '../../../packages/equipment/src/ups/head';
+import { readUps } from '../../../packages/equipment/src/ups/read';
 import { blankDocument } from '../src/doc/blank';
 import { sampleById, SAMPLES } from '../src/doc/samples';
 import { batteryOf, maybeOnBattery, onBattery, timeLeft } from '../src/inspector/battery-time';
@@ -141,7 +141,7 @@ describe('the battery of a UPS in its panel', () => {
         s.getState().advance(1);
         for (const u of d.nodes.filter((x) => x.type === 'ups')) {
           const state = s.getState();
-          const room = readUps(state, u.id, { tag: u.id, bypass: null, volts: null });
+          const room = readUps(state, u.id, { facts: { tag: u.id } } as Parameters<typeof readUps>[2]);
           const mine = facts(s, u.id);
           // the display goes blank as a whole when only its bypass is not known; the charge is known all the same
           if (room === 'unknown' && state.plant.positionKnown(u.id) && sideOf(state, u.id, 'bypass') === 'unknown') continue;

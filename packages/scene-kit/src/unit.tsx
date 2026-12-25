@@ -1,10 +1,13 @@
-/** Equipment registry and pointer selection for an embedded model. */
-import { type ComponentType, type ReactNode } from 'react';
+/**
+ * The 3D half of an equipment unit, and the parts every model shares: pointer handling, merged
+ * meshes, live screens. A model reads live state through `useNode` and never writes the plant.
+ */
+import { useEffect, useMemo, type ComponentType, type ReactNode } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { catalogOf, type Catalog, type PlacedUnit, type UnitSpec } from '@openline3d/core';
 import { useSessionStore, type Session } from '@openline3d/session';
-import type { V3 } from '@openline3d/core';
+import type { Part, V3 } from './batch';
 import { hitMaterial } from './materials';
 
 export interface UnitModelProps {
@@ -88,4 +91,70 @@ const unitBox = new THREE.BoxGeometry(1, 1, 1);
 /** An invisible box that is easier to hit than the small part inside it. */
 export function HitBox({ id, size, position }: { id: string; size: V3; position: V3 }) {
   return <mesh geometry={unitBox} material={hitMaterial()} scale={size} position={position} {...usePick(id)} />;
+}
+
+// ------------------------------------------------------------------ meshes
+
+/** Merged static parts: one mesh per material. */
+export function Parts({ parts, shadows = true }: { parts: readonly Part[]; shadows?: boolean }) {
+  return (
+    <>
+      {parts.map((p, i) => (
+        <mesh key={i} geometry={p.geometry} material={p.material} castShadow={shadows && p.shadow} receiveShadow />
+      ))}
+    </>
+  );
+}
+
+const unitPlane = new THREE.PlaneGeometry(1, 1);
+/**
+ * A lit display drawn on a canvas. It is drawn again only when `k` changes, so put every value
+ * the drawing uses into `k`. Faces +z.
+ */
+export function Screen({
+  w,
+  h,
+  position,
+  rotation,
+  k,
+  draw,
+  pxPerM = 1600,
+  glow = 0.9,
+}: {
+  w: number;
+  h: number;
+  position: V3;
+  rotation?: V3;
+  k: string;
+  draw: (g: CanvasRenderingContext2D, W: number, H: number) => void;
+  pxPerM?: number;
+  glow?: number;
+}) {
+  const { canvas, texture, material } = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(16, Math.round(w * pxPerM));
+    canvas.height = Math.max(16, Math.round(h * pxPerM));
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 8;
+    const material = new THREE.MeshStandardMaterial({ color: '#000', emissive: '#fff', emissiveMap: texture, emissiveIntensity: glow, roughness: 0.25, metalness: 0 });
+    return { canvas, texture, material };
+  }, [w, h, pxPerM, glow]);
+  useEffect(
+    () => () => {
+      texture.dispose();
+      material.dispose();
+    },
+    [texture, material],
+  );
+  useMemo(() => {
+    const g = canvas.getContext('2d')!;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    draw(g, canvas.width, canvas.height);
+    texture.needsUpdate = true;
+    // `draw` is a new function on every render; `k` says when its output changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canvas, texture, k]);
+  return <mesh geometry={unitPlane} material={material} position={position} rotation={rotation} scale={[w, h, 1]} />;
 }

@@ -1,7 +1,7 @@
 {
   "name": "@openline3d/scene-kit",
   "version": "0.1.0",
-  "description": "Shared assets and materials for displaying electrical rooms.",
+  "description": "Materials, geometry batching, printed labels and the live store that every 3D unit builds on.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -10,8 +10,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./textures/*": "./assets/textures/*",
-    "./package.json": "./package.json",
-    "./equipment/*": "./assets/equipment/*"
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
@@ -26,8 +25,7 @@
         "default": "./dist/index.js"
       },
       "./textures/*": "./assets/textures/*",
-      "./package.json": "./package.json",
-      "./equipment/*": "./assets/equipment/*"
+      "./package.json": "./package.json"
     }
   },
   "scripts": {
@@ -36,7 +34,8 @@
   },
   "dependencies": {
     "@openline3d/core": "workspace:*",
-    "@openline3d/session": "workspace:*"
+    "@openline3d/session": "workspace:*",
+    "@react-three/drei": "10.7.7"
   },
   "peerDependencies": {
     "@react-three/fiber": "^9.4.0",
