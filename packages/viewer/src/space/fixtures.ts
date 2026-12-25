@@ -9,12 +9,6 @@ export interface Fixture {
   len: number;
   axis: 'x' | 'z';
 }
-export interface Head {
-  room: string;
-  x: number;
-  y: number;
-  z: number;
-}
 /** height of the lens under the structure */
 export const DROP = 0.55;
 const LEN = 2.4;
@@ -56,15 +50,10 @@ function hitsTray(f: Fixture, plan: Pick<RoomPlan, 'trays'>): boolean {
   });
 }
 
-export function headsOf(rooms: readonly PlanRoom[]): Head[] {
-  const out: Head[] = [];
-  for (const r of rooms) {
-    if (r.outdoor) continue;
-    const [x0, z0, x1, z1] = r.rect;
-    const nx = Math.max(1, Math.round((x1 - x0) / 3.6));
-    const nz = Math.max(1, Math.round((z1 - z0) / 3.6));
-    for (let i = 0; i < nx; i++)
-      for (let k = 0; k < nz; k++) out.push({ room: r.id, x: x0 + ((x1 - x0) * (i + 0.5)) / nx + 0.42, y: r.ceilingY - 0.16, z: z0 + ((z1 - z0) * (k + 0.5)) / nz + 0.36 });
-  }
+export function headsOf({ rect: [x0, z0, x1, z1] }: Pick<PlanRoom, 'rect'>): { x: number; z: number }[] {
+  const out: { x: number; z: number }[] = [];
+  const nx = Math.max(1, Math.round((x1 - x0) / 3.6));
+  const nz = Math.max(1, Math.round((z1 - z0) / 3.6));
+  for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) out.push({ x: x0 + ((x1 - x0) * (i + 0.5)) / nx + 0.42, z: z0 + ((z1 - z0) * (k + 0.5)) / nz + 0.36 });
   return out;
 }

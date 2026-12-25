@@ -57,6 +57,8 @@ export function Rig({ place, mode, onMode, root }: { place: Place; mode: CameraM
       started: false,
       /** the user changed the distance, so the lens may follow it */
       zoomed: false,
+      /** the page chose the lens; it stays until something else moves the camera */
+      held: false,
       last: { x: Infinity, y: 0, z: 0, yaw: 0, pitch: 0 },
       euler: new THREE.Euler(0, 0, 0, 'YXZ'),
     }),
@@ -98,6 +100,7 @@ export function Rig({ place, mode, onMode, root }: { place: Place; mode: CameraM
       view.rig.aside = away;
       const flight = flightOf(from, pose, live.current.place.space);
       if (view.frozen) return;
+      me.held = false;
       me.keys.clear();
       if (reducedMotion() || !me.started) {
         me.going = null;
@@ -170,20 +173,20 @@ export function Rig({ place, mode, onMode, root }: { place: Place; mode: CameraM
     };
     const leaving = { current: false };
     /** Frame something for the pane as it is now. A flight under way gets the new end, else the picture changes at once. */
-    const show = (on: 'overview' | string | { id: string }) => {
+    const show = (on: 'overview' | { id: string }): boolean => {
       const { place, aspect } = live.current;
-      const id = typeof on === 'string' ? on : on.id;
-      const f = on === 'overview' ? { pose: overviewPose(place.space, place.targets, FOV.overview, aspect), fov: FOV.overview, focus: null, away: [] } : frame(id, false);
-      if (!f) return;
+      const f = on === 'overview' ? { pose: overviewPose(place.space, place.targets, FOV.overview, aspect), fov: FOV.overview, focus: null, away: [] } : frame(on.id, false);
+      if (!f) return false;
       if (me.going) go(f.pose, f.fov, 'orbit', f.focus, f.away);
       else {
-        me.zoomed = false;
+        me.zoomed = me.held = false;
         me.fov = me.wantFov = f.fov;
         view.rig.focus = f.focus;
         view.rig.aside = f.away;
         settle(f.pose, 'orbit');
       }
-      view.framed = on === 'overview' ? 'overview' : { id };
+      view.framed = on;
+      return true;
     };
     /** Stay with an item when the plant comes back with other models: false when it has to be framed anew. */
     const stay = (id: string, old: Pose, before: Place): boolean => {
@@ -209,7 +212,6 @@ export function Rig({ place, mode, onMode, root }: { place: Place; mode: CameraM
       now,
       go,
       stay,
-      frame,
       show,
       leaving,
       commands: {
@@ -222,7 +224,11 @@ export function Rig({ place, mode, onMode, root }: { place: Place; mode: CameraM
           view.framed = null;
           view.rig.focus = null;
           view.rig.aside = [];
-          if (fov) me.fov = me.wantFov = fov;
+          me.zoomed = false;
+          if (fov) {
+            me.fov = me.wantFov = fov;
+            me.held = true;
+          }
           settle(pose, live.current.mode);
         },
         look: (y: number, p: number) => {
@@ -255,12 +261,11 @@ export function Rig({ place, mode, onMode, root }: { place: Place; mode: CameraM
         const about = framed === 'overview' ? null : selected;
         if (!(before && about && !walking && !flying.current && api.stay(about, old, before))) {
           commands.put(old, walking ? FOV.walk : FOV.orbit);
-          if (before && about && !walking) api.show(about);
+          if (before && about && !walking) api.show({ id: about });
           else if (framed && !walking) api.show(framed);
         }
       } else if (walking) commands.home();
-      else if (before && selected && api.frame(selected, false)) api.show(selected);
-      else commands.overview();
+      else if (!(before && selected && api.show({ id: selected }))) commands.overview();
     }
     me.started = true;
     return () => {
@@ -413,7 +418,7 @@ export function Rig({ place, mode, onMode, root }: { place: Place; mode: CameraM
       if (me.zoomed) me.wantFov = d > 26 ? FOV.overview : FOV.orbit;
     }
     if (!g) {
-      const want = mode === 'walk' ? FOV.walk : me.wantFov;
+      const want = mode === 'walk' && !me.held ? FOV.walk : me.wantFov;
       if (Math.abs(me.fov - want) > 0.05) {
         me.fov = THREE.MathUtils.damp(me.fov, want, 6, dt);
         view.wake(100);
@@ -457,7 +462,8 @@ export function Rig({ place, mode, onMode, root }: { place: Place; mode: CameraM
       view.wake(250);
     }
     const t = rig.target;
-    view.pose = { eye: [p.x, p.y, p.z], at: [t.x, t.y, t.z] };
+    // the target of a walker is level with the eye; the pose looks up and down as well
+    view.pose = rig.walking && !rig.moving ? api.now() : { eye: [p.x, p.y, p.z], at: [t.x, t.y, t.z] };
   };
 
   if (mode !== 'orbit') return null;

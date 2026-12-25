@@ -10,21 +10,19 @@ function unit(key: string, room: string, pos: V3, rotY: number, size: V3, cells:
     pos,
     rotY,
     room,
-    siting: outdoor ? 'pad' : 'floor',
+    siting: outdoor ? 'outdoor' : 'floor',
     size,
-    front: 1,
-    rear: 0,
-    ports: {},
+    ports: [],
     parts: [{ id: key, part: 'body', center: [0, size[1] / 2, 0], size }, ...cells],
-  } as unknown as PlacedUnit;
+  };
 }
 
 /** North is -z. The electrical room is 10 x 6 m, the hall south of it 10 x 8 m, the yard lies to the west. */
 export const plan: RoomPlan = {
   rooms: [
-    { id: 'elec', use: 'electrical', name: 'Electrical room', rect: [0, 0, 10, 6], floorY: 0, ceilingY: 4, outdoor: false },
+    { id: 'elec', use: 'electrical-room', name: 'Electrical room', rect: [0, 0, 10, 6], floorY: 0, ceilingY: 4, outdoor: false },
     { id: 'hall', use: 'data-hall', name: 'Data hall', rect: [0, 6.2, 10, 14.2], floorY: 0.4, ceilingY: 4.4, outdoor: false },
-    { id: 'yard', use: 'yard', name: 'Yard', rect: [-12, 0, -0.5, 10], floorY: 0, ceilingY: 0, outdoor: true },
+    { id: 'yard', use: 'utility-yard', name: 'Yard', rect: [-12, 0, -0.5, 10], floorY: 0, ceilingY: 0, outdoor: true },
   ],
   doors: [
     { at: [5, 6.1], width: 1.8, height: 2.1, along: 'x', between: ['elec', 'hall'], exit: false },
@@ -83,4 +81,4 @@ export const plan: RoomPlan = {
   bounds: [-12, 0, 10, 14.2],
   start: { eye: [8, 1.65, 4.5], at: [5, 1.4, 1.6] },
   notes: [],
-} as RoomPlan;
+};

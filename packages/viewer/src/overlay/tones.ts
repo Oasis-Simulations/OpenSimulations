@@ -104,4 +104,7 @@ export function stripOf(v: Sides): number {
   const rank = [CODE.dead, CODE.unknown, CODE.live, CODE.backfeed, CODE.partly];
   return rank.indexOf(load as 0) > rank.indexOf(line as 0) ? load : line;
 }
-export const isOpen = (v: Pick<Shown, 'position'>) => v.position !== null && v.position !== 'closed';
+/** What the middle of a mark shows: closed or without contacts, open, or a position that is only the last one known. */
+export const BREAK = { none: 0, open: 1, doubt: 2 } as const;
+export const breakOf = (v: Pick<Shown, 'position' | 'positionKnown'>): number =>
+  v.position === null ? BREAK.none : !v.positionKnown ? BREAK.doubt : v.position === 'closed' ? BREAK.none : BREAK.open;

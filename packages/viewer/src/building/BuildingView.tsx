@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { BuildingElement } from '@openline3d/bim';
 import { useView, type Place } from '../view';
 import * as M from '../room/materials';
-import { intoHaze, patch } from '../room/patch';
+import { intoHaze, patch, sameLook } from '../room/patch';
 import { HAZE } from '../room/Site';
 import type { Space } from '../space/space';
 
@@ -76,9 +76,9 @@ export function BuildingView({ place }: { place: Place }) {
   const lid = useMemo(() => ({ value: 0 }), []);
   const land = useMemo(() => {
     const [a, b] = [building.bounds.min, building.bounds.max];
-    const m = M.grass().clone();
-    m.onBeforeCompile = M.grass().onBeforeCompile;
-    m.customProgramCacheKey = M.grass().customProgramCacheKey;
+    const m = sameLook(M.grass());
+    // the file gets the building and not the field that we put around it
+    m.userData.screenOnly = true;
     return intoHaze(m, { x: (a[0] + b[0]) / 2, z: (a[2] + b[2]) / 2, r: Math.hypot(b[0] - a[0], b[2] - a[2]) / 2 + 3 }, HAZE, lid);
   }, [building, lid]);
   useEffect(() => () => land.dispose(), [land]);

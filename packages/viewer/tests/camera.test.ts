@@ -1,13 +1,12 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildModel, parseOneLine, type V3 } from '@openline3d/core';
-import { openCatalog } from '@openline3d/equipment/catalog.ts';
-import { compileRoom } from '@openline3d/layout';
+import type { V3 } from '@openline3d/core';
+import { sample } from '../../layout/tests/room-cases';
 import { flightAt, flightOf, FOV, nearAngle, overviewPose, standAt, yawPitch, type Pose } from '../src/camera/poses';
 import { EYE, isFree } from '../src/camera/walk';
 import { shotsOf } from '../src/export/poses';
 import { blocked, spaceOf, walkable } from '../src/space/space';
 import { findTarget, targetsOf } from '../src/space/targets';
+import { placeOf } from './fixtures';
 import { plan } from './plan';
 
 const space = spaceOf(plan);
@@ -50,11 +49,7 @@ describe('standing in front', () => {
 });
 
 describe.each(['data-hall-2n', 'industrial-mv', 'commercial-service', 'server-room'])('the sample %s', (name) => {
-  const doc = parseOneLine(JSON.parse(readFileSync(new URL(`../../../samples/${name}.json`, import.meta.url), 'utf8')));
-  if (!doc.ok) throw new Error(`${name} is not valid`);
-  const real = compileRoom(buildModel(doc.doc), openCatalog);
-  const s = spaceOf(real);
-  const all = targetsOf(real);
+  const { plan: real, space: s, all } = placeOf(sample(name));
   it('has a free place in the same room, in sight, for every unit and every device', () => {
     const bad: string[] = [];
     for (const id of new Set(all.map((t) => t.id))) {

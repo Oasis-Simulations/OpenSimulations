@@ -1,7 +1,8 @@
 /**
  * State on the equipment itself. Each cell carries a slim bar on its hinge edge: the upper half is
  * the supply side, the lower half the load side, and an open device has a break between them, so a
- * bar reads like the symbol on the drawing. Each cabinet has a strip at its foot, and from far away
+ * bar reads like the symbol on the drawing. Where only the last position is known the middle is dotted.
+ * Each cabinet has a strip at its foot, and from far away
  * a painted outline on the floor.
  *
  * Live is solid, de-energized hollow, backfed barred, unknown dotted. A lineup that is only partly
@@ -14,7 +15,7 @@ import type { V3 } from '@openline3d/core';
 import { TONES, useSessionStore } from '@openline3d/session';
 import { MINOR, type Target } from '../space/targets';
 import { useView, type Place } from '../view';
-import { CODE, isOpen, sidesOf, stripOf, viewOf } from './tones';
+import { breakOf, CODE, sidesOf, stripOf, viewOf } from './tones';
 
 const vert = /* glsl */ `
 uniform sampler2D uState;
@@ -65,10 +66,13 @@ void main() {
     return;
   }
   bool bar = vShape < 0.5;
-  float open = vState.z;
+  bool open = vState.z > 0.5 && vState.z < 1.5;
   // a bar has a supply half and a load half; strips show the supply side of what they stand for
   float code = bar ? (vAt.x > 0.0 ? vState.x : vState.y) : vState.x;
-  if (bar && open > 0.5 && abs(vAt.x) < max(vSize.x * 0.09, px.x * 1.5)) discard;
+  if (bar && open && abs(vAt.x) < max(vSize.x * 0.09, px.x * 1.5)) discard;
+  // nobody knows whether there is a break: dots of the tone for unknown, and one of them right in the middle
+  bool doubt = bar && vState.z > 1.5 && abs(vAt.x) < max(vSize.x * 0.12, px.x * 3.5);
+  if (doubt) code = 3.0;
   float t = vSize.y;
   if (code > 3.5) {
     // partly live: two parts live, one part not, and never all of it in the colour of dead
@@ -78,7 +82,7 @@ void main() {
   vec3 c = uTone[int(code + 0.5)];
   float a = 1.0;
   vec2 q = half_ - abs(vAt);
-  if (bar && open > 0.5) q.x = min(q.x, abs(vAt.x) - vSize.x * 0.09);
+  if (bar && open) q.x = min(q.x, abs(vAt.x) - vSize.x * 0.09);
   if (code < 0.5) {
     // hollow: only the outline
     float w = max(t * 0.2, px.y * 0.9);
@@ -92,7 +96,7 @@ void main() {
     if (fract((vAt.x + vAt.y) / run) > 0.68) c = vec3(0.10, 0.06, 0.0);
   } else if (code > 2.5) {
     float run = max(t * 1.4, px.x * 5.0);
-    if (fract(vAt.x / run) > 0.45) discard;
+    if (fract(vAt.x / run + (doubt ? 0.225 : 0.0)) > 0.45) discard;
   }
   if (vShape > 1.5) a = uFar * 0.9;
   gl_FragColor = vec4(c, a);
@@ -240,7 +244,7 @@ export function Status({ place }: { place: Place }) {
         const [line, load] = sidesOf(v);
         const own = !!v.color && CSS.supports('color', v.color);
         if (own) color.set(v.color!);
-        data.set([t.body ? stripOf(v) : line, load, isOpen(v) ? 1 : 0, view.gone.has(t.host) ? 1 : 0, color.r, color.g, color.b, own ? 1 : 0], i * 8);
+        data.set([t.body ? stripOf(v) : line, load, breakOf(v), view.gone.has(t.host) ? 1 : 0, color.r, color.g, color.b, own ? 1 : 0], i * 8);
       });
       texture.needsUpdate = true;
       view.wake();

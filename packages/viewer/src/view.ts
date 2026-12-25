@@ -95,8 +95,6 @@ export class View {
   }
   /** layer over the canvas for tags */
   layer: HTMLDivElement | null = null;
-  /** pictures for export: no marks, no tags */
-  bare = false;
   /** last pose, kept when the graphics card is lost and the canvas starts again */
   pose: Pose | null = null;
   /** frames are drawn until this time (performance.now) */
@@ -125,13 +123,12 @@ export class View {
     if (this.camera) run(this.camera);
     else this.waiting = run;
   }
-  attach(c: CameraCommands | null): boolean {
+  attach(c: CameraCommands): boolean {
     this.camera = c;
     const w = this.waiting;
-    if (!c || !w) return false;
     this.waiting = null;
-    w(c);
-    return true;
+    w?.(c);
+    return !!w;
   }
 
   /** Something changed: draw for `ms` more, so that eased parts can settle. */

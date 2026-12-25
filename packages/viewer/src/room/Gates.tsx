@@ -160,6 +160,8 @@ export function Gates({ place, cut, steel, link }: { place: Place; cut: { value:
       if (now === want) return;
       const next = THREE.MathUtils.damp(now, want, near ? 5 : 2.2, Math.min(dt, 0.1));
       open.at[i] = Math.abs(next - want) < 0.002 ? want : next;
+      // the light map stands still; it is drawn again once, when the leaf has come to rest
+      if (open.at[i] === want) view.shadows = true;
       moved = true;
       view.wake(100);
     });

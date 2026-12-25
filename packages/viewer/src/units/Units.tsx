@@ -64,7 +64,7 @@ export function Units({ place, registry, onDone }: { place: Place; registry: Reg
               else groups.current.delete(u.key);
             }}
           >
-            <Guard fallback={<Plain unit={u} onArrive={arrive} />} onFail={(e) => view.fail(e, { part: 'unit', unit: u.key })}>
+            <Guard unit={u} model={registry.unit(u.kind)?.Model} fallback={<Plain unit={u} onArrive={arrive} />} onFail={(e) => view.fail(e, { part: 'unit', unit: u.key })}>
               <Suspense fallback={null}>
                 <One unit={u} registry={registry} onArrive={arrive} />
               </Suspense>
@@ -137,9 +137,16 @@ function Plain({ unit, onArrive }: { unit: PlacedUnit; onArrive?: (key: string) 
     </mesh>
   );
 }
-/** One broken model must not take the room down. */
-class Guard extends Component<{ fallback: ReactNode; onFail: (e: unknown) => void; children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
+interface Judged {
+  unit: PlacedUnit;
+  model: unknown;
+}
+/** One broken model must not take the room down. Another model, or the unit as it is laid out anew, gets another try. */
+class Guard extends Component<Judged & { fallback: ReactNode; onFail: (e: unknown) => void; children: ReactNode }, Partial<Judged> & { failed: boolean }> {
+  state: Partial<Judged> & { failed: boolean } = { failed: false };
+  static getDerivedStateFromProps({ unit, model }: Judged, was: Partial<Judged>) {
+    return unit === was.unit && model === was.model ? null : { failed: false, unit, model };
+  }
   static getDerivedStateFromError() {
     return { failed: true };
   }

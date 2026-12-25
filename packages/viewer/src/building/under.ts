@@ -9,8 +9,9 @@ export function elementUnder(building: Pick<Building, 'object' | 'elementAt'>, r
     if (!(hit.object instanceof THREE.Mesh) || !shown(hit.object)) continue;
     const material = hit.object.material as THREE.Material | THREE.Material[];
     const own = Array.isArray(material) ? material[hit.face?.materialIndex ?? 0] : material;
+    if (!own?.visible) continue;
     // the storey is cut open from above: nobody can mean a roof that is not there to see
-    const cut = own?.clippingPlanes?.some((p) => p.distanceToPoint(hit.point) < 0);
+    const cut = own.clippingPlanes?.some((p) => p.distanceToPoint(hit.point) < 0);
     const element = building.elementAt(hit);
     // but the machines are drawn whole
     if (cut && !(element && (building.object.userData.whole as ReadonlySet<string> | undefined)?.has(element.id))) continue;

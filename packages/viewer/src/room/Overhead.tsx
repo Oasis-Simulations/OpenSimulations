@@ -180,7 +180,7 @@ function buildLid(place: Place, segs: readonly Seg[], fade: { value: number }) {
       }
     }
     // sprinklers: a main down the room, branches to the heads
-    const heads = headsOf([r]);
+    const heads = headsOf(r);
     const zs = [...new Set(heads.map((h) => h.z.toFixed(3)))].map(Number);
     const py = closed ? y + 0.05 : y - 0.1;
     for (const h of heads) {

@@ -2,9 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import type { V3 } from '@openline3d/core';
-import { openCatalog } from '@openline3d/equipment/catalog.ts';
-import { compileRoom } from '@openline3d/layout';
-import { CASES, modelOf, sample } from '../../layout/tests/room-cases';
+import { CASES, sample } from '../../layout/tests/room-cases';
 import { FOV, overviewPose } from '../src/camera/poses';
 import { bracketSegments } from '../src/overlay/Brackets';
 import { busyOn } from '../src/overlay/busy';
@@ -15,53 +13,51 @@ import { roofCut } from '../src/room/open';
 import { roofShown } from '../src/room/Site';
 import { wallHit } from '../src/space/sight';
 import { wallUnder } from '../src/space/holds';
-import { footprint, spaceOf } from '../src/space/space';
-import { rayBox, targetsOf } from '../src/space/targets';
+import { footprint } from '../src/space/space';
+import { rayBox } from '../src/space/targets';
 import { wallHeight } from '../src/space/walls';
+import { placeOf } from './fixtures';
 
 const SAMPLES = ['data-hall-2n', 'industrial-mv', 'commercial-service', 'server-room'];
-const DOCS: [string, () => unknown][] = [...SAMPLES.map((n): [string, () => unknown] => [n, () => sample(n)]), ...CASES.filter(([n]) => !SAMPLES.includes(n))];
-const placeOf = (doc: unknown) => {
-  const model = modelOf(doc);
-  const plan = compileRoom(model, openCatalog);
-  return { model, plan, space: spaceOf(plan), all: targetsOf(plan) };
-};
 
 const MAIN = new Set(['lv-switchgear', 'mv-switchgear', 'switchboard']);
 describe('the first picture', () => {
-  let n = 0;
-  it.each(DOCS)('shows at least half of the front of every main lineup that faces it: %s', (name, doc) => {
+  it('shows at least half of the front of every main lineup that faces it', () => {
+    let n = 0;
     const bad: string[] = [];
-    const { plan, space, all } = placeOf(doc());
-    for (const aspect of [0.8, 1.5, 2.2]) {
-      const { eye, at } = overviewPose(space, all, FOV.overview, aspect);
-      const cut = space.walls.map((w) => wallHeight(w, true, eye[0], eye[2], at[0], at[2], w.y1));
-      for (const u of plan.units.filter((q) => MAIN.has(q.kind))) {
-        const t = all.find((q) => q.host === u.key && q.body)!;
-        const [c, s] = [Math.cos(t.rotY), Math.sin(t.rotY)];
-        if ((eye[0] - t.center[0]) * s + (eye[2] - t.center[2]) * c < t.size[2] / 2) continue;
-        n++;
-        let [seen, of] = [0, 0];
-        for (const a of [-0.4, -0.2, 0, 0.2, 0.4])
-          for (const b of [-0.4, -0.2, 0, 0.2, 0.4]) {
-            const [x, z] = [a * t.size[0], t.size[2] / 2 + 0.02];
-            const p: V3 = [t.center[0] + x * c + z * s, t.center[1] + b * t.size[1], t.center[2] - x * s + z * c];
-            const d: V3 = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
-            of++;
-            // the strip of roof counts as if it were solid
-            const roof = space.roofs.some(({ room: { rect, floorY } }) => {
-              const k = (floorY - eye[1]) / d[1];
-              const [rx, rz] = [eye[0] + d[0] * k, eye[2] + d[2] * k];
-              return k > 0 && k < 1 && rx > rect[0] && rx < rect[2] && rz > rect[1] && rz < rect[3];
-            });
-            if (!roof && !all.some((o) => o.body && o.host !== u.key && (rayBox(o, eye, d) ?? 9) < 0.985) && wallHit(space.walls, cut, [], eye, d) > 0.985) seen++;
-          }
-        if (seen < of / 2) bad.push(`${name} ${u.tag} at ${aspect}: ${seen} of ${of}`);
+    for (const [name, doc] of CASES) {
+      const { plan, space, all } = placeOf(doc());
+      for (const aspect of [0.8, 1.5, 2.2]) {
+        const { eye, at } = overviewPose(space, all, FOV.overview, aspect);
+        const cut = space.walls.map((w) => wallHeight(w, true, eye[0], eye[2], at[0], at[2], w.y1));
+        for (const u of plan.units.filter((q) => MAIN.has(q.kind))) {
+          const t = all.find((q) => q.host === u.key && q.body)!;
+          const [c, s] = [Math.cos(t.rotY), Math.sin(t.rotY)];
+          if ((eye[0] - t.center[0]) * s + (eye[2] - t.center[2]) * c < t.size[2] / 2) continue;
+          n++;
+          let [seen, of] = [0, 0];
+          for (const a of [-0.4, -0.2, 0, 0.2, 0.4])
+            for (const b of [-0.4, -0.2, 0, 0.2, 0.4]) {
+              const [x, z] = [a * t.size[0], t.size[2] / 2 + 0.02];
+              const p: V3 = [t.center[0] + x * c + z * s, t.center[1] + b * t.size[1], t.center[2] - x * s + z * c];
+              const d: V3 = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
+              of++;
+              // the strip of roof counts as if it were solid
+              const roof = space.roofs.some(({ room: { rect, floorY } }) => {
+                const k = (floorY - eye[1]) / d[1];
+                const [rx, rz] = [eye[0] + d[0] * k, eye[2] + d[2] * k];
+                return k > 0 && k < 1 && rx > rect[0] && rx < rect[2] && rz > rect[1] && rz < rect[3];
+              });
+              if (!roof && !all.some((o) => o.body && o.host !== u.key && (rayBox(o, eye, d) ?? 9) < 0.985) && wallHit(space.walls, cut, [], eye, d) > 0.985) seen++;
+            }
+          if (seen < of / 2) bad.push(`${name} ${u.tag} at ${aspect}: ${seen} of ${of}`);
+        }
       }
     }
     expect(bad).toEqual([]);
+    // enough lineups to mean something
+    expect(n).toBeGreaterThan(30);
   });
-  it('was judged on enough lineups to mean something', () => expect(n).toBeGreaterThan(30));
 });
 
 describe('the strip of roof', () => {

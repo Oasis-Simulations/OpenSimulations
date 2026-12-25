@@ -1,20 +1,14 @@
 /** Tags: what the pointer and the keys reach through them, and what a feed may write on them. */
-import { readFileSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
-import { parseOneLine } from '@openline3d/core';
-import { createSession, FEED_POSITION, type Session } from '@openline3d/session';
+import { describe, expect, it } from 'vitest';
+import { FEED_POSITION, type Session } from '@openline3d/session';
 import { canOperate, hintFor } from '../src/camera/operate';
 import { ARROWS, tagAt, tagBeside, type Standing } from '../src/overlay/reach';
 import { FIRST, roleOf } from '../src/overlay/rank';
 import { crownOf, onPlate, type Project } from '../src/overlay/spot';
 import { BACKFED, CLASH_WORDS, stateWords, tagHtml } from '../src/overlay/tagText';
 import { CODE, markOf, sidesOf, stripOf, viewOf } from '../src/overlay/tones';
+import { open } from './fixtures';
 
-const open = (name: string): Session => {
-  const doc = parseOneLine(JSON.parse(readFileSync(new URL(`../../../samples/${name}.json`, import.meta.url), 'utf8')));
-  if (!doc.ok) throw new Error(`${name} is not valid`);
-  return createSession(doc.doc);
-};
 const tag = (id: string, x: number, y: number, more: Partial<Standing> = {}) => ({ id, shown: true, weight: 100, x, y, w: 60, h: 20, ...more });
 
 describe('the tag under the pointer', () => {
@@ -112,7 +106,6 @@ it('offers no close that an interlock refuses, and says why', () => {
 });
 
 it('says that a feed does not match the model with and without the pointer on the tag, and never the state of the model as its word', () => {
-  vi.stubGlobal('CSS', { supports: () => true });
   const s = open('data-hall-2n');
   s.getState().feed({ 'MSB-BUS-A': { state: 'dead' } });
   const v = viewOf(s.getState(), 'MSB-BUS-A')!;
@@ -122,11 +115,9 @@ it('says that a feed does not match the model with and without the pointer on th
     expect(feed).toContain(CLASH_WORDS);
     expect(feed).not.toContain('Live');
   }
-  vi.unstubAllGlobals();
 });
 
 it('gives the word of the feed as its own, and the state of the model apart from it', () => {
-  vi.stubGlobal('CSS', { supports: () => true });
   const s = open('commercial-service');
   // the feed calls the generator dead, and the model does not know yet what it did before
   s.getState().feed({ UTIL: { state: 'energized' }, M1: { position: 'closed' }, 'GEN-1': { state: 'dead' }, F6: { position: 'open' } });
@@ -147,11 +138,9 @@ it('gives the word of the feed as its own, and the state of the model apart from
   // it told a position and no state, so no state is put into its mouth; and the line is never empty
   for (const strong of [false, true]) expect(lines('F6', strong)[1]).toBe('FEED Open');
   expect(lines('M1', true)).toEqual(['M1 Closed. Live', 'FEED Closed']);
-  vi.unstubAllGlobals();
 });
 
 it('writes a label from a feed only when it is a reference', () => {
-  vi.stubGlobal('CSS', { supports: () => true });
   const s = open('data-hall-2n');
   const shown = (label: string) => {
     s.getState().feed({ '52-M-A': { lockCount: 1, label } });
@@ -162,7 +151,6 @@ it('writes a label from a feed only when it is a reference', () => {
   expect(shown('JOB 4471')).toContain('1 lock reported');
   // without the pointer on it the tag has only a sign for the state, and that has words too
   expect(tagHtml('UTIL-A', viewOf(s.getState(), 'UTIL-A'), false)).toContain('aria-label="Live"');
-  vi.unstubAllGlobals();
 });
 
 describe('the place over an item', () => {

@@ -316,8 +316,7 @@ function Doors({ place, cut }: { place: Place; cut: { value: number[] } }) {
   const leaves = useMemo(() => leavesOf(place), [place]);
   const meshes = useMemo(() => {
     const tag = leaves.map((l) => [l.wall, 0, 0]).flat();
-    const make = (mat: THREE.Material, geos: THREE.BufferGeometry) => {
-      const g = geos.clone();
+    const make = (mat: THREE.Material, g: THREE.BufferGeometry) => {
       g.setAttribute('aPart', new THREE.InstancedBufferAttribute(new Float32Array(tag), 3));
       const m = new THREE.InstancedMesh(g, cutWithWall(mat, cut), leaves.length);
       m.frustumCulled = false;
@@ -336,11 +335,7 @@ function Doors({ place, cut }: { place: Place; cut: { value: number[] } }) {
       b.box(steel, [0.5, 0.055, s * (LEAF / 2 + 0.001)], [0.94, 0.1, 0.002]);
     }
     const parts = b.build();
-    const of = (m: THREE.Material) => {
-      const g = parts.find((p) => p.material === m)!.geometry;
-      g.deleteAttribute('aPart');
-      return g;
-    };
+    const of = (m: THREE.Material) => parts.find((p) => p.material === m)!.geometry;
     return [make(M.leafSteel(), of(leaf)), make(M.satin(), of(steel)), make(M.lite(), of(glass))];
   }, [leaves, cut]);
   useEffect(

@@ -51,8 +51,7 @@ export function Scene(p: SceneProps) {
   const { place, tiers } = p;
   const tier = useTier(tiers);
   const tags = useRef<Tag[]>([]);
-  const [loaded, setLoaded] = useState(!!place.building);
-  const done = useCallback(() => setLoaded(true), []);
+  const [loaded, done] = useLoaded(!!place.building);
   return (
     <>
       <Loop tier={tier} debug={p.debug} />
@@ -78,6 +77,13 @@ export function Scene(p: SceneProps) {
       <StudioLink {...p} tags={tags} />
     </>
   );
+}
+
+/** Whether everything has arrived. A building has nothing to wait for, also when it comes while the units of the room before it still load. */
+export function useLoaded(building: boolean): [boolean, () => void] {
+  const [loaded, setLoaded] = useState(building);
+  if (building && !loaded) setLoaded(true);
+  return [loaded, useCallback(() => setLoaded(true), [])];
 }
 
 function Room({ place, rich }: { place: Place; rich: boolean }) {
@@ -141,15 +147,15 @@ function Resolution({ tiers }: { tiers: Tiers }) {
 }
 
 /** Hands the parts that take pictures and write files to the pane outside the canvas. */
-function StudioLink({ studio, place, registry, tags }: SceneProps & { tags: { current: Tag[] } }) {
+function StudioLink({ studio, place, tags }: SceneProps & { tags: { current: Tag[] } }) {
   const get = useThree((s) => s.get);
   const view = useView();
   const session = useSessionStore();
   useEffect(() => {
-    studio.current = { get, view, place, registry, tags, tagText: (id) => tagOf(session.getState().model, id), model: () => session.getState().model };
+    studio.current = { get, view, place, tags, tagText: (id) => tagOf(session.getState().model, id), model: () => session.getState().model };
     return () => {
       studio.current = null;
     };
-  }, [studio, get, view, place, registry, tags, session]);
+  }, [studio, get, view, place, tags, session]);
   return null;
 }

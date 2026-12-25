@@ -9,7 +9,7 @@ import { fitText, SANS } from '@openline3d/scene-kit';
 import { useSession } from '@openline3d/session';
 import { footprint, type Space } from '../space/space';
 import { useView, type Place } from '../view';
-import { TEXT_H, zonesOf, type Rect, type Zone } from './zones';
+import { sizeOf, TEXT_H, zonesOf, type Rect, type Zone } from './zones';
 
 const PX = 150;
 
@@ -21,10 +21,7 @@ export function feet(m: number): string {
 
 /** One painted rectangle; its text reads from the open side, facing the equipment. */
 function paint(rect: Rect, y: number, turn: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void): THREE.Mesh {
-  const w = rect[2] - rect[0];
-  const d = rect[3] - rect[1];
-  const quarter = Math.abs(Math.sin(turn)) > 0.7;
-  const [tw, th] = quarter ? [d, w] : [w, d];
+  const [tw, th] = sizeOf({ rect, turn });
   const scale = Math.min(PX, 2048 / Math.max(tw, th));
   const c = document.createElement('canvas');
   c.width = Math.max(8, Math.round(tw * scale));

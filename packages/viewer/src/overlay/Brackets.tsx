@@ -4,7 +4,6 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
-import type { V3 } from '@openline3d/core';
 import { useSessionStore } from '@openline3d/session';
 import { findTarget, type Target } from '../space/targets';
 import { reducedMotion, useView, type Place } from '../view';
@@ -107,7 +106,7 @@ function draw(layers: Layer[], t: Target, grow: number) {
     l.line.geometry.dispose();
     l.line.geometry = new LineSegmentsGeometry();
     l.line.geometry.setPositions(pts);
-    l.line.position.set(...(t.center as V3));
+    l.line.position.set(...t.center);
     l.line.rotation.set(0, t.rotY + (back ? Math.PI : 0), 0);
   }
 }

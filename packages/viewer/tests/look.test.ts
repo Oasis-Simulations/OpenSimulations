@@ -1,29 +1,24 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { loadBuilding, writeIfc, type Building, type BuildingElement } from '@openline3d/bim';
-import { buildModel, parseOneLine, type V3 } from '@openline3d/core';
-import { openCatalog } from '@openline3d/equipment/catalog.ts';
-import { compileRoom, isRoof } from '@openline3d/layout';
+import type { V3 } from '@openline3d/core';
+import { isRoof } from '@openline3d/layout';
+import { sample } from '../../layout/tests/room-cases';
 import { elementUnder } from '../src/building/under';
 import { machinesOf, sectionHeight } from '../src/building/BuildingView';
 import { FOV, overviewPose } from '../src/camera/poses';
 import { besides, leads, type Spot } from '../src/flow/lead';
 import { tagged } from '../src/overlay/Labels';
 import { textRect, zonesOf } from '../src/overlay/zones';
-import { driveOf, fenceBetween } from '../src/room/Site';
+import { driveOf } from '../src/room/Site';
 import { besideDoor } from '../src/room/spots';
 import { spaceOfBuilding } from '../src/space/building';
-import { spaceOf } from '../src/space/space';
-import { targetsOf } from '../src/space/targets';
+import { fenceBetween } from '../src/space/space';
 import { Merged, mergeable } from '../src/units/batch';
+import { compiled, placeOf } from './fixtures';
 
 describe.each(['data-hall-2n', 'industrial-mv', 'commercial-service', 'server-room'])('the room of %s', (name) => {
-  const doc = parseOneLine(JSON.parse(readFileSync(new URL(`../../../samples/${name}.json`, import.meta.url), 'utf8')));
-  if (!doc.ok) throw new Error(`${name} is not valid`);
-  const plan = compileRoom(buildModel(doc.doc), openCatalog);
-  const space = spaceOf(plan);
-  const all = targetsOf(plan);
+  const { plan, space, all } = placeOf(sample(name));
 
   it('names every item once', () => {
     const ids = tagged(all).map((t) => t.id);
@@ -115,9 +110,7 @@ describe('lines in a tray', () => {
 
 describe('the site', () => {
   it('leads the road to the yard gate', () => {
-    const d = driveOf({ bounds: { x0: -5, x1: 5, z0: -12, z1: 5 }, fences: [{ a: [-5, -12], b: [5, -12], gate: { x: 2, z: -12, w: 3 } }] } as unknown as Parameters<
-      typeof driveOf
-    >[0]);
+    const d = driveOf({ bounds: { x0: -5, x1: 5, z0: -12, z1: 5 }, fences: [{ a: [-5, -12], b: [5, -12], gate: { x: 2, z: -12, w: 3 } }] });
     expect(d.axis).toBe('z');
     expect(d.c).toBe(2);
     expect(d.to).toBeLessThan(-12);
@@ -148,6 +141,9 @@ describe('a click on a building model', () => {
     floor.visible = false;
     expect(elementUnder(building, ray)).toBeNull();
     floor.visible = true;
+    floor.material.visible = false;
+    expect(elementUnder(building, ray)).toBeNull();
+    floor.material.visible = true;
   });
   it('meets a machine that is taller than the cut, because that is drawn whole', () => {
     const named = { object, elementAt: (h: THREE.Intersection) => ({ id: h.object.name }) as unknown as BuildingElement } as unknown as Pick<Building, 'object' | 'elementAt'>;
@@ -164,10 +160,7 @@ describe('a click on a building model', () => {
 
 describe('the section through a loaded building', () => {
   const load = async (name: string) => {
-    const doc = parseOneLine(JSON.parse(readFileSync(new URL(`../../../samples/${name}.json`, import.meta.url), 'utf8')));
-    if (!doc.ok) throw new Error(`${name} is not valid`);
-    const model = buildModel(doc.doc);
-    const plan = compileRoom(model, openCatalog);
+    const { model, plan } = compiled(sample(name));
     const b = await loadBuilding(new TextEncoder().encode(await writeIfc(plan, model)).buffer as ArrayBuffer, `${name}.ifc`);
     return { plan, b };
   };
@@ -211,7 +204,7 @@ describe('the section through a loaded building', () => {
         e('above', 'IfcElectricDistributionBoard', 5.4, [2, 2.2, 1]),
         e('wall', 'IfcWallStandardCase', 2, [9, 4, 0.2]),
         e('known', 'Node', 6, [1, 1, 1]),
-      ] as unknown as BuildingElement[],
+      ],
       0,
       new Set(['known']),
     );
@@ -221,7 +214,7 @@ describe('the section through a loaded building', () => {
 
 describe('merged equipment', () => {
   const steel = new THREE.MeshStandardMaterial();
-  const set = () => {
+  const set = (first = 1) => {
     const root = new THREE.Group();
     const parts = [0, 1, 2].map((x) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), steel);
@@ -229,6 +222,7 @@ describe('merged equipment', () => {
       root.add(m);
       return m;
     });
+    parts[0]!.scale.setScalar(first);
     const scene = new THREE.Scene().add(root);
     const merged = new Merged(root);
     merged.build();
@@ -255,6 +249,25 @@ describe('merged equipment', () => {
     expect(merged.swapIn(scene, null, 0, 4)).toBe(false);
     expect(parts.map((p) => p.layers.mask)).toEqual([0, 0, 0]);
     merged.swapOut();
+  });
+  it('knows how large a part is after it was scaled', () => {
+    const { scene, parts, merged } = set(0.001);
+    const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
+    camera.position.z = 10;
+    camera.updateMatrixWorld();
+    const drawn = () => {
+      const batch = merged.group.children[0] as THREE.BatchedMesh;
+      return [0, 1, 2].map((i) => batch.getVisibleAt(i));
+    };
+    merged.swapIn(scene, camera, 0.002, 1);
+    merged.swapOut();
+    expect(drawn()).toEqual([false, true, true]);
+    parts[0]!.scale.setScalar(1);
+    merged.swapIn(scene, camera, 0.002, 1);
+    merged.swapOut();
+    merged.swapIn(scene, camera, 0.002, 4);
+    merged.swapOut();
+    expect(drawn()).toEqual([true, true, true]);
   });
   it('leaves out what is hidden, or has another finish now', () => {
     const { scene, parts, merged } = set();

@@ -192,7 +192,9 @@ export class Merged {
       else if (p.loose > 0) {
         p.loose = 0;
         p.batch.setMatrixAt(p.id, p.at);
-        p.center.copy(p.geometry.boundingSphere!.center).applyMatrix4(p.at);
+        const s = p.geometry.boundingSphere!;
+        p.center.copy(s.center).applyMatrix4(p.at);
+        p.radius = s.radius * p.at.getMaxScaleOnAxis();
       }
       const here = p.seen === frame && !p.gone && still && m.layers.test(SEEN);
       // half a pixel or less adds nothing but shimmer

@@ -3,11 +3,12 @@ export const css = `
 .ol3d:focus-visible:not([data-pointer])::after{content:"";position:absolute;inset:0;border:2px solid #15181b;box-shadow:inset 0 0 0 1px #fff;pointer-events:none;z-index:6}
 .ol3d canvas{display:block;outline:none}
 .ol3d-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}
-.ol3d-tag{position:absolute;left:0;top:0;width:max-content;max-width:350px;background:rgba(24,29,32,.92);color:#f5f6f5;border-radius:3px;font-size:12px;line-height:15px;transition:opacity .14s linear;will-change:transform}
+.ol3d-tag{position:absolute;left:0;top:0;width:max-content;max-width:min(350px,calc(100% - 12px));background:rgba(24,29,32,.92);color:#f5f6f5;border-radius:3px;font-size:12px;line-height:15px;transition:opacity .14s linear;will-change:transform}
 .ol3d-tag[data-off]{visibility:hidden;transition:opacity .14s linear,visibility 0s linear .14s}
 .ol3d-tag:focus{outline:none}
 .ol3d-tag p{margin:0;padding:3px 7px;display:flex;align-items:center;gap:5px;white-space:nowrap}
-.ol3d-tag b{font-weight:600}
+.ol3d-tag b{flex:none;max-width:100%;font-weight:600;white-space:normal;overflow-wrap:anywhere}
+.ol3d-tag svg+b{max-width:calc(100% - 15px)}
 .ol3d-tag span{display:inline-flex;align-items:center;gap:3px;overflow:hidden;text-overflow:ellipsis}
 .ol3d-tag svg{flex:none}
 .ol3d-tag[data-strong]{outline:1px solid rgba(255,255,255,.75)}

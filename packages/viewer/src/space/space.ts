@@ -104,7 +104,6 @@ export function fencesOf(plan: RoomPlan, walls: readonly Wall[]): Fence[] {
       const [a, c] = w.axis === 'x' ? [x, z] : [z, x];
       return Math.abs(c - w.c) < 1.2 && a > w.a0 - 0.4 && a < w.a1 + 0.4;
     });
-  const seen: Fence[] = [];
   for (const r of yards) {
     const [x0, z0, x1, z1] = r.rect;
     const mine: Fence[] = [];
@@ -133,7 +132,7 @@ export function fencesOf(plan: RoomPlan, walls: readonly Wall[]): Fence[] {
       const at = (k: number): [number, number] => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
       for (let k = 0; k <= n; k++) {
         const m = k < n ? at(k + 0.5) : null;
-        const closed = !m || nearWall(m[0], m[1]) || seen.some((f) => onFence(f, m[0], m[1]));
+        const closed = !m || nearWall(m[0], m[1]) || out.some((f) => onFence(f, m[0], m[1]));
         if (!closed && from === null) from = k;
         if (closed && from !== null) {
           if (k - from > 1) mine.push({ a: at(from), b: at(k) });
@@ -141,7 +140,6 @@ export function fencesOf(plan: RoomPlan, walls: readonly Wall[]): Fence[] {
         }
       }
     }
-    seen.push(...mine);
     const len = (f: Fence) => Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
     const longest = [...mine].sort((p, q) => len(q) - len(p))[0];
     // the plan's own gates come first; a yard without one gets it in its longest side
@@ -160,6 +158,11 @@ export function fencesOf(plan: RoomPlan, walls: readonly Wall[]): Fence[] {
 function onFence(f: Fence, x: number, z: number): boolean {
   const e = 0.7;
   return x > Math.min(f.a[0], f.b[0]) - e && x < Math.max(f.a[0], f.b[0]) + e && z > Math.min(f.a[1], f.b[1]) - e && z < Math.max(f.a[1], f.b[1]) + e;
+}
+/** Does this fence stand between the eye and a point? */
+export function fenceBetween(f: Pick<Fence, 'a' | 'b'>, ex: number, ez: number, x: number, z: number): boolean {
+  const side = (px: number, pz: number, ax: number, az: number, bx: number, bz: number) => (px - ax) * (bz - az) - (pz - az) * (bx - ax);
+  return side(ex, ez, ...f.a, ...f.b) * side(x, z, ...f.a, ...f.b) < 0 && side(...f.a, ex, ez, x, z) * side(...f.b, ex, ez, x, z) < 0;
 }
 function fenceBlockers(fences: readonly Fence[]): Box2[] {
   const h = 0.05;

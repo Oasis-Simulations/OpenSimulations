@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { traceUpstream, type ElectricalState, type Model, type PlanRoute, type V3 } from '@openline3d/core';
-import { cableBundleTextures, galvanized } from '@openline3d/scene-kit';
+import { cableBundleTextures, galvanized, tiled } from '@openline3d/scene-kit';
 import { TONES, useSessionStore, type EdgeView } from '@openline3d/session';
 import { BUSWAY, RUNG } from '../room/Overhead';
 import { GONE_HEAD, goesWith, type Gone } from '../room/gone';
@@ -298,11 +298,7 @@ export function Conductors({ place, gone }: { place: Place; gone: Gone }) {
     // both share the numbers that change
     over.uniforms = { ...material.uniforms, uTop: { value: 1 } };
     const src = cableBundleTextures();
-    const [map, normalMap] = [src.map.clone(), src.normalMap.clone()];
-    for (const t of [map, normalMap]) {
-      t.repeat.set(0.3, 2);
-      t.needsUpdate = true;
-    }
+    const [map, normalMap] = [tiled(src.map, 0.3, 2), tiled(src.normalMap, 0.3, 2)];
     const jacketMat = goesWith(
       new THREE.MeshStandardMaterial({ color: '#34383c', map, normalMap, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.62, envMapIntensity: 0.55 }),
       gone,

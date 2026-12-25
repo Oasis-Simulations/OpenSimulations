@@ -1,22 +1,17 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildModel, parseOneLine, type V3 } from '@openline3d/core';
-import { openCatalog } from '@openline3d/equipment/catalog.ts';
-import { compileRoom } from '@openline3d/layout';
+import type { V3 } from '@openline3d/core';
+import { sample } from '../../layout/tests/room-cases';
 import { cornersOf, extent, frameOf, MOST_TURN, subjectOf, WIDEST } from '../src/camera/frame';
 import { EYE, isFree } from '../src/camera/walk';
-import { spaceOf, walkable } from '../src/space/space';
-import { findTarget, MINOR, rayBox, targetsOf } from '../src/space/targets';
+import { walkable } from '../src/space/space';
+import { findTarget, MINOR, rayBox } from '../src/space/targets';
+import { placeOf } from './fixtures';
 
 /** the pane of the studio at 1440 x 900, the pane alone on a wide screen, and a phone */
 const SHAPES = { studio: 830 / 550, wide: 2.2, phone: 0.62 };
 
 describe.each(['data-hall-2n', 'industrial-mv', 'commercial-service', 'server-room'])('every item of %s', (name) => {
-  const doc = parseOneLine(JSON.parse(readFileSync(new URL(`../../../samples/${name}.json`, import.meta.url), 'utf8')));
-  if (!doc.ok) throw new Error(`${name} is not valid`);
-  const plan = compileRoom(buildModel(doc.doc), openCatalog);
-  const space = spaceOf(plan);
-  const all = targetsOf(plan);
+  const { plan, space, all } = placeOf(sample(name));
   const bodies = plan.units.map((u) => findTarget(all, all.find((t) => t.host === u.key && t.body)!.id)!);
   const show = (id: string, aspect: number, walking = false) => {
     const s = subjectOf(findTarget(all, id)!, all);

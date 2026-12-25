@@ -3,12 +3,11 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useView, type Place, type Rig } from '../view';
-import { standing, type Fence, type Space } from '../space/space';
+import { fenceBetween, standing, toWorld, type Fence, type Space } from '../space/space';
 import { isLot, isRoof } from '@openline3d/layout';
 import { RoomBatch } from './batch';
 import type { PlacedUnit } from '@openline3d/core';
 import { onRoof, wallUnder } from '../space/holds';
-import { toWorld } from '../space/space';
 import { goesWith, type Gone } from './gone';
 import { cutWithWall, intoHaze, litByPlan, sameLook, type PlanLight } from './patch';
 import * as M from './materials';
@@ -201,11 +200,6 @@ function poleSign(b: RoomBatch, u: Pick<PlacedUnit, 'pos' | 'rotY' | 'tag'>, she
   for (const y of [SIGN.y - 0.1, SIGN.y + 0.1]) b.rod(steel, toWorld(u, [0, y, 0]), toWorld(u, [0, y, SIGN.off]), 0.014, 8);
 }
 
-/** Does this fence stand between the eye and a point? */
-export function fenceBetween(f: Pick<Fence, 'a' | 'b'>, ex: number, ez: number, x: number, z: number): boolean {
-  const side = (px: number, pz: number, ax: number, az: number, bx: number, bz: number) => (px - ax) * (bz - az) - (pz - az) * (bx - ax);
-  return side(ex, ez, ...f.a, ...f.b) * side(x, z, ...f.a, ...f.b) < 0 && side(...f.a, ex, ez, x, z) * side(...f.b, ex, ez, x, z) < 0;
-}
 /** Taller than any fence: a power pole, which is looked at over the fence and through its mesh. */
 const POLE = 6;
 /** A fence in front of the item the camera went to is left out, the way a wall is. A walker sees them all, and before a pole they stay. */
@@ -237,9 +231,10 @@ export function roofShown(rig: Pick<Rig, 'high' | 'walking' | 'target'>, roofs: 
   if (!wallStands) return 'none';
   return rig.high ? 'back' : 'all';
 }
-function useRoof({ space, plan }: Place, back: RoofSkin, front: RoofSkin) {
+export function useRoof({ space, plan }: Pick<Place, 'space' | 'plan'>, back: RoofSkin, front: RoofSkin) {
   const view = useView();
   const now = useRef(-1);
+  const skin = useRef(front);
   const up = useMemo(() => {
     const rooms = new Set(space.roofs.map((r) => r.room.id));
     return new Set(plan.units.filter((u) => rooms.has(u.room)).map((u) => u.key));
@@ -263,6 +258,11 @@ function useRoof({ space, plan }: Place, back: RoofSkin, front: RoofSkin) {
     }
     for (const m of Object.values(back)) m.visible = !none;
     const want = what === 'all' ? 1 : 0;
+    // a finish that was just made shows all of the roof
+    if (skin.current !== front) {
+      skin.current = front;
+      now.current = -1;
+    }
     if (now.current === want) return;
     const next = now.current < 0 || none ? want : THREE.MathUtils.damp(now.current, want, 8, Math.min(dt, 0.1));
     now.current = Math.abs(next - want) < 0.02 ? want : next;
@@ -305,6 +305,7 @@ export function Site({ place, light, gone }: { place: Place; light: PlanLight; g
       const layer = (m: THREE.MeshStandardMaterial) => {
         const c = goesWith(sameLook(m), gone);
         c.transparent = fades;
+        c.userData.byCamera = true;
         return c;
       };
       return { deck: layer(M.roofSteel()), core: layer(M.insulation()), top: layer(M.membrane()), steel: layer(M.roofSteel()) };

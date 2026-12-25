@@ -9,7 +9,7 @@
  * item fills the same share of the pane whatever its size and the shape of the pane.
  */
 import type { V3 } from '@openline3d/core';
-import { blocked, type Space } from '../space/space';
+import { blocked, fenceBetween, type Space } from '../space/space';
 import { wallHit } from '../space/sight';
 import { rayBox, type Target } from '../space/targets';
 import { wallBetween, type Wall } from '../space/walls';
@@ -384,11 +384,7 @@ function inFrontOf(s: Subject, eye: V3, space: Place): number {
     // a pipe at arm's length covers a good part of the pane even when it stands beside the item
     if (ahead > 0 && ahead < l && side < ahead * (ahead < 1.2 ? 0.95 : half / l)) price += 0.05 + (k * (l - ahead)) / l;
   }
-  for (const f of space.fences) {
-    const d = (p: readonly [number, number]) => (p[0] - eye[0]) * vz - (p[1] - eye[2]) * vx;
-    const e = (x: number, z: number) => (x - f.a[0]) * (f.b[1] - f.a[1]) - (z - f.a[1]) * (f.b[0] - f.a[0]);
-    if (d(f.a) * d(f.b) < 0 && e(eye[0], eye[2]) * e(s.center[0], s.center[2]) < 0) price += FENCE;
-  }
+  for (const f of space.fences) if (fenceBetween(f, eye[0], eye[2], s.center[0], s.center[2])) price += FENCE;
   return price;
 }
 /** Boxes on a wall that is cut away would hang in the air in the middle of the picture. */

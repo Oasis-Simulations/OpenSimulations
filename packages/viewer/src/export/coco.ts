@@ -21,7 +21,6 @@ export function boxesOf(px: Uint8Array | Uint8ClampedArray, w: number, h: number
         if (x < b.x0) b.x0 = x;
         if (x + 1 > b.x1) b.x1 = x + 1;
         if (y < b.y0) b.y0 = y;
-        if (y + 1 > b.y1) b.y1 = y + 1;
         b.pixels++;
       }
     }

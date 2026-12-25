@@ -116,6 +116,8 @@ export function Labels({ place, on, tags, operable }: { place: Place; on: boolea
   const view = useView();
   const session = useSessionStore();
   const size = useThree((s) => s.size);
+  /** in a pane narrower than the widest tag its width sets where a long name breaks, see styles.ts */
+  const most = Math.min(size.width, 362);
   const st = useMemo(() => {
     const { model } = session.getState();
     const twin = (id: string) => {
@@ -162,7 +164,6 @@ export function Labels({ place, on, tags, operable }: { place: Place; on: boolea
       flying: false,
       /** the one tag that the Tab key goes to; the arrow keys go on from there */
       stop: null as Tag | null,
-      o: [0, 0, 0] as V3,
       d: [0, 0, 0] as V3,
     };
   }, [place, session]);
@@ -196,7 +197,7 @@ export function Labels({ place, on, tags, operable }: { place: Place; on: boolea
         if (!t.selected) t.was = null;
         if (t.weight < 0) continue;
         t.hint = operable && t.selected ? hintFor(v) : '';
-        const key = `${t.strong}|${t.selected}|${t.hint}|${v ? [v.tone, v.lineState, v.loadBackfed, v.position, v.lockCount, v.label, v.color, v.conflict, v.from, v.said, v.stale, v.positionKnown, v.fed?.state, v.fed?.position].join('|') : ''}`;
+        const key = `${most}|${t.strong}|${t.selected}|${t.hint}|${v ? [v.tone, v.lineState, v.loadBackfed, v.position, v.lockCount, v.label, v.color, v.conflict, v.from, v.said, v.stale, v.positionKnown, v.fed?.state, v.fed?.position].join('|') : ''}`;
         if (key === t.key && t.el) continue;
         t.key = key;
         if (!t.el) {
@@ -224,7 +225,7 @@ export function Labels({ place, on, tags, operable }: { place: Place; on: boolea
     return session.subscribe((s, p) => {
       if (s.views !== p.views || s.groups !== p.groups || s.edges !== p.edges || s.selected !== p.selected || s.hovered !== p.hovered) sync(s);
     });
-  }, [session, st, on, view, operable, place]);
+  }, [session, st, on, view, operable, place, most]);
 
   // the keyboard: one stop for the Tab key, the arrow keys go from tag to tag
   useEffect(() => {
@@ -377,15 +378,12 @@ export function Labels({ place, on, tags, operable }: { place: Place; on: boolea
           const at = device ? onFace(target, t.seat?.u ?? 0, t.seat?.v ?? 0) : ([cx, cy + target.size[1] / 2 - 0.1, cz] as const);
           alpha = t.weight >= 1500 || !inside ? 1 : 1 - THREE.MathUtils.smoothstep(Math.hypot(dx, dy, dz), 13, 21);
           if (inside && !place.building && (st.n + i) % 5 === 0) {
-            st.o[0] = camera.position.x;
-            st.o[1] = camera.position.y;
-            st.o[2] = camera.position.z;
             st.d[0] = at[0] - camera.position.x;
             st.d[1] = at[1] - camera.position.y;
             st.d[2] = at[2] - camera.position.z;
             t.behind =
               !t.selected &&
-              (wallHit(place.space.walls, view.cut, view.doors, st.o, st.d) < 0.98 || st.bodies.some((b) => b.host !== target.host && (rayBox(b, st.o, st.d) ?? 9) < 0.97));
+              (wallHit(place.space.walls, view.cut, view.doors, eye, st.d) < 0.98 || st.bodies.some((b) => b.host !== target.host && (rayBox(b, eye, st.d) ?? 9) < 0.97));
           }
           if (inside && t.behind) alpha = 0;
           if (inside && !t.selected && target.body && alpha > 0) {
@@ -429,7 +427,7 @@ export function Labels({ place, on, tags, operable }: { place: Place; on: boolea
               const [sx, sy] = SLOTS[slot]!;
               const x = Math.max(t.w / 2 + 6, Math.min(size.width - t.w / 2 - 6, top[0] + sx * t.rest));
               const y = Math.max(t.h + 8, top[1] + sy * t.h);
-              if (!free([x - t.w / 2 - 3, y - t.h - 3, x + t.w / 2 + 3, y + 3])) continue;
+              if (!free(chipAt(t, x, y))) continue;
               found = true;
               t.slot = slot;
               t.x = x;
@@ -441,8 +439,7 @@ export function Labels({ place, on, tags, operable }: { place: Place; on: boolea
         }
       }
       if (alpha > 0.02) {
-        rects.set([t.x - t.w / 2 - 3, t.y - t.h - 3, t.x + t.w / 2 + 3, t.y + 3], used * 4);
-        used++;
+        rects.set(chipAt(t, t.x, t.y), used++ * 4);
       }
       t.shown = alpha > 0.02;
       t.line = t.shown ? line : null;

@@ -94,11 +94,27 @@ const PLAIN = '400 12px system-ui, sans-serif';
 const SMALL = '400 11px system-ui, sans-serif';
 const feedLine = (v: Shown, strong: boolean) =>
   ['FEED', fedWord(v, strong), v.lockCount > 0 ? lockWords(v.lockCount) : null, v.stale ? STALE_WORDS : null, v.conflict ? CLASH_WORDS : null].filter(Boolean).join('  ');
-function widthOf(g: CanvasRenderingContext2D, t: Pick<Painted, 'text' | 'view' | 'strong'>): number {
+/** height of a line of the page */
+const LINE = 15;
+/** The name in lines, broken where the page breaks it: only when it alone is wider than the tag. */
+export function nameLines(g: Pick<CanvasRenderingContext2D, 'font' | 'measureText'>, t: Pick<Painted, 'text' | 'view' | 'w'>): string[] {
   g.font = BOLD;
-  let w = (t.view ? 21 : 7) + g.measureText(t.text).width + 7;
+  const room = t.w - (t.view ? 28 : 14);
+  // the letters of the picture can be a little wider than those of the page
+  if (g.measureText(t.text).width <= room * 1.1) return [t.text];
+  const out = [''];
+  for (const c of t.text) {
+    const longer = out[out.length - 1]! + c;
+    if (longer.length > 1 && g.measureText(longer).width > room) out.push(c);
+    else out[out.length - 1] = longer;
+  }
+  return out;
+}
+function widthOf(g: CanvasRenderingContext2D, t: Pick<Painted, 'view' | 'strong'>, lines: readonly string[]): number {
+  g.font = BOLD;
+  let w = (t.view ? 21 : 7) + Math.max(...lines.map((l) => g.measureText(l).width)) + 7;
   if (!t.view) return w;
-  const head = shownWord(t.view, t.strong);
+  const head = lines.length === 1 && shownWord(t.view, t.strong);
   if (head) {
     g.font = PLAIN;
     w += g.measureText(head).width + 7;
@@ -115,9 +131,12 @@ export function paintTags(g: CanvasRenderingContext2D, tags: readonly Painted[],
   for (const t of [...tags].sort((a, b) => Number(a.strong) - Number(b.strong))) {
     if (!t.shown) continue;
     // the letters of the picture can be wider than those of the page
-    const w = Math.max(t.w, widthOf(g, t));
+    const lines = nameLines(g, t);
+    const w = Math.max(t.w, widthOf(g, t, lines));
+    const more = (lines.length - 1) * LINE;
+    const h = Math.max(t.h, 21 + more + (t.view && hasFeed(t.view) ? 21 : 0));
     const x = t.x - w / 2;
-    const y = t.y - t.h;
+    const y = t.y - h;
     if (t.line) {
       const [x0, y0, x1, y1] = t.line;
       for (const [color, width] of [
@@ -134,17 +153,17 @@ export function paintTags(g: CanvasRenderingContext2D, tags: readonly Painted[],
     }
     g.fillStyle = 'rgba(24,29,32,0.92)';
     g.beginPath();
-    g.roundRect(x, y, w, t.h, 3);
+    g.roundRect(x, y, w, h, 3);
     g.fill();
     const mid = y + 10.5;
     const v = t.view;
-    if (v) glyph(g, markOf(v), x, mid);
+    if (v) glyph(g, markOf(v), x, mid + more / 2);
     g.fillStyle = '#f5f6f5';
     g.font = BOLD;
     const at = x + (v ? 21 : 7);
-    g.fillText(t.text, at, mid);
+    lines.forEach((l, i) => g.fillText(l, at, mid + i * LINE));
     if (!v) continue;
-    const head = shownWord(v, t.strong);
+    const head = lines.length === 1 && shownWord(v, t.strong);
     if (head) {
       const name = g.measureText(t.text).width;
       g.font = PLAIN;
@@ -152,7 +171,7 @@ export function paintTags(g: CanvasRenderingContext2D, tags: readonly Painted[],
     }
     if (hasFeed(v)) {
       g.font = SMALL;
-      g.fillText(feedLine(v, t.strong), x + 10, y + 31);
+      g.fillText(feedLine(v, t.strong), x + 10, y + 31 + more);
     }
   }
   g.restore();

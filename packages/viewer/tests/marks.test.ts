@@ -1,29 +1,24 @@
-import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { parseOneLine, type V3 } from '@openline3d/core';
+import type { V3 } from '@openline3d/core';
 import { openCatalog } from '@openline3d/equipment/catalog.ts';
 import { compileRoom } from '@openline3d/layout';
-import { createSession, type Session } from '@openline3d/session';
+import type { Session } from '@openline3d/session';
 import { frameOf, subjectOf } from '../src/camera/frame';
 import { canOperate, handleOf, hintFor, onHandle } from '../src/camera/operate';
 import { weightOf } from '../src/overlay/rank';
 import { aroundOf, asides, cellAt, faceOf, outlineOf, READ, seatOf, spotFor, within, type Project, type Rect } from '../src/overlay/spot';
 import { marksOf, unwritten } from '../src/overlay/Status';
-import { lockWords, NOTICE, paintNotice, stateWords } from '../src/overlay/tagText';
-import { CODE, sidesOf, stripOf, viewOf } from '../src/overlay/tones';
+import { lockWords, NOTICE, paintNotice, paintTags, stateWords } from '../src/overlay/tagText';
+import { BREAK, breakOf, CODE, sidesOf, stripOf, viewOf } from '../src/overlay/tones';
 import { tagged } from '../src/overlay/Labels';
 import { Pace, SLOW } from '../src/pace';
 import { cableOf } from '../src/space/cable';
 import { spaceOf } from '../src/space/space';
-import { findTarget, targetsOf } from '../src/space/targets';
+import { findTarget, targetsOf, type Target } from '../src/space/targets';
+import { open } from './fixtures';
 
 const NAMES = ['data-hall-2n', 'industrial-mv', 'commercial-service', 'server-room'];
-function open(name: string): Session {
-  const doc = parseOneLine(JSON.parse(readFileSync(new URL(`../../../samples/${name}.json`, import.meta.url), 'utf8')));
-  if (!doc.ok) throw new Error(`${name} is not valid`);
-  return createSession(doc.doc);
-}
 const roomOf = (s: Session) => {
   const plan = compileRoom(s.getState().model, openCatalog);
   return { plan, space: spaceOf(plan), all: targetsOf(plan) };
@@ -67,6 +62,23 @@ describe('a lineup of which only a part is live', () => {
   });
 });
 
+it('marks no break where only the last position is known, and keeps what is known of both sides', () => {
+  for (const position of ['open', 'closed'] as const) {
+    const s = open('industrial-mv');
+    // every switch as it stands, so that the sides of the tie are known without it
+    const all = Object.entries(s.getState().views).flatMap(([id, v]) => (v.position ? [[id, { position: v.position }] as const] : []));
+    const feed = (LT: { position: typeof position; stale?: boolean }) => s.getState().feed({ ...Object.fromEntries(all), LT });
+    feed({ position });
+    const at = () => viewOf(s.getState(), 'LT')!;
+    expect(breakOf(at())).toBe(position === 'open' ? BREAK.open : BREAK.none);
+    expect(sidesOf(at())).toEqual([CODE.live, CODE.live]);
+    feed({ position, stale: true });
+    expect(at().position).toBe(position);
+    expect(breakOf(at())).toBe(BREAK.doubt);
+    expect(sidesOf(at())).toEqual([CODE.live, CODE.live]);
+  }
+});
+
 describe('words', () => {
   const v = { tone: 'dead', said: 'model', position: 'open', positionKnown: true, lineup: false, lineState: 'dead', loadBackfed: false } as const;
   it('names the source of a de-energized state, and a position that is only the last one known', () => {
@@ -85,6 +97,25 @@ describe('words', () => {
     expect(fillText.mock.calls[0]![0]).toBe(NOTICE);
     expect(fillText.mock.calls[0]![2]).toBeLessThan(450);
   });
+});
+
+it('keeps the whole of a long name on its tag in a picture', () => {
+  const box = { x: 0, y: 0, w: 0, h: 0 };
+  const written: [string, number, number][] = [];
+  const g = {
+    ...Object.fromEntries(['save', 'restore', 'scale', 'beginPath', 'fill'].map((k) => [k, () => undefined])),
+    measureText: (s: string) => ({ width: s.length * 11 }),
+    roundRect: (x: number, y: number, w: number, h: number) => Object.assign(box, { x, y, w, h }),
+    fillText: (s: string, x: number, y: number) => written.push([s, x, y]),
+  } as unknown as CanvasRenderingContext2D;
+  const text = 'W'.repeat(64);
+  paintTags(g, [{ text, view: null, strong: false, shown: true, x: 400, y: 300, w: 350, h: 51, line: null }], 1);
+  expect(box).toEqual({ x: 225, y: 249, w: 350, h: 51 });
+  expect(written.map(([s]) => s).join('')).toBe(text);
+  for (const [s, x, y] of written) {
+    expect(x + s.length * 11).toBeLessThanOrEqual(box.x + box.w);
+    expect(y).toBeLessThan(box.y + box.h);
+  }
 });
 
 describe('which tags stay', () => {
@@ -109,6 +140,20 @@ describe('which tags stay', () => {
 describe.each(NAMES)('the tag of a selected device in %s', (name) => {
   const s = open(name);
   const { space, all } = roomOf(s);
+  /** The camera before an item, and where a point lands in the pane from there. */
+  const before = (t: Target, pane: { width: number; height: number }, far: number) => {
+    const { pose, fov } = frameOf(subjectOf(t, all), space, all, { aspect: pane.width / pane.height });
+    const cam = new THREE.PerspectiveCamera(fov, pane.width / pane.height, 0.1, far);
+    cam.position.set(...pose.eye);
+    cam.lookAt(...pose.at);
+    cam.updateMatrixWorld();
+    const v = new THREE.Vector3();
+    const project: Project = (p) => {
+      v.set(...p).project(cam);
+      return v.z < 1 ? [(v.x * 0.5 + 0.5) * pane.width, (0.5 - v.y * 0.5) * pane.height] : null;
+    };
+    return { pose, project };
+  };
   const pane = { width: 830, height: 550 };
   const hit = (a: Rect, b: Rect) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 1 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 1;
 
@@ -116,16 +161,7 @@ describe.each(NAMES)('the tag of a selected device in %s', (name) => {
     const bad: string[] = [];
     let n = 0;
     for (const t of tagged(all).filter((q) => !q.body)) {
-      const { pose, fov } = frameOf(subjectOf(t, all), space, all, { aspect: pane.width / pane.height });
-      const cam = new THREE.PerspectiveCamera(fov, pane.width / pane.height, 0.1, 500);
-      cam.position.set(...pose.eye);
-      cam.lookAt(...pose.at);
-      cam.updateMatrixWorld();
-      const v = new THREE.Vector3();
-      const project: Project = (p) => {
-        v.set(...p).project(cam);
-        return v.z < 1 ? [(v.x * 0.5 + 0.5) * pane.width, (0.5 - v.y * 0.5) * pane.height] : null;
-      };
+      const { pose, project } = before(t, pane, 500);
       const a = aroundOf(t, all, pose.eye, project, pane)!;
       const [w, h] = [190, 38];
       const p = spotFor(w, h, a);
@@ -148,16 +184,7 @@ describe.each(NAMES)('the tag of a selected device in %s', (name) => {
     const cells = all.filter((t) => t.part === 'cell' && !t.body);
     const at = (p: readonly [number, number], q: Rect) => p[0] > q[0] && p[0] < q[2] && p[1] > q[1] && p[1] < q[3];
     for (const t of tagged(all).filter((q) => q.part === 'cell' && !q.body)) {
-      const { pose, fov } = frameOf(subjectOf(t, all), space, all, { aspect: pane.width / pane.height });
-      const cam = new THREE.PerspectiveCamera(fov, pane.width / pane.height, 0.1, 1000);
-      cam.position.set(...pose.eye);
-      cam.lookAt(...pose.at);
-      cam.updateMatrixWorld();
-      const v = new THREE.Vector3();
-      const project: Project = (p) => {
-        v.set(...p).project(cam);
-        return v.z < 1 ? [(v.x * 0.5 + 0.5) * pane.width, (0.5 - v.y * 0.5) * pane.height] : null;
-      };
+      const { pose, project } = before(t, pane, 1000);
       const body = outlineOf(all.find((q) => q.body && q.host === t.host)!, true, project);
       for (const n of cells.filter((q) => q.host === t.host && q.id !== t.id)) {
         const others = cells.filter((q) => q.host === t.host && q.id !== n.id);
@@ -202,7 +229,6 @@ describe.each(NAMES)('the tag of a selected device in %s', (name) => {
 it('draws the state line of a wall unit at the unit, not on the floor under it', () => {
   const { plan, space, all } = roomOf(open('commercial-service'));
   const wall = new Set(plan.units.filter((u) => u.siting === 'wall').map((u) => u.key));
-  expect(wall.size).toBeGreaterThan(0);
   const marks = marksOf(all, space.floorAt, (k) => wall.has(k)).filter((m) => m.shape === 2 && wall.has(all[m.target]!.host));
   expect(marks.length).toBeGreaterThan(0);
   for (const m of marks) {

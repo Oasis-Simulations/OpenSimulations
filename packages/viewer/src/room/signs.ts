@@ -35,7 +35,7 @@ export class SignSheet {
     this.items.push(item);
     return item;
   }
-  private pending: { geometry: THREE.PlaneGeometry; item: { x: number; w: number; row: number } }[] = [];
+  private pending: { geometry: THREE.PlaneGeometry; item: { x: number; w: number; row: number }; add: () => void }[] = [];
   /** Put a sign into a batch. The face looks along `rotY` from +z. */
   add(b: RoomBatch, key: string, c: V3, w: number, h: number, rotY: number, draw: Draw): void {
     this.put(b, key, w, h, new THREE.Matrix4().makeRotationY(rotY).setPosition(...c), draw);
@@ -47,11 +47,9 @@ export class SignSheet {
   private put(b: RoomBatch, key: string, w: number, h: number, at: THREE.Matrix4, draw: Draw): void {
     const item = this.slot(key, w / h, draw);
     const geometry = new THREE.PlaneGeometry(w, h);
-    this.pending.push({ geometry, item });
     // UVs need the final height of the sheet, which is known in finish()
-    this.later.push(() => b.push(geometry, this.material, at));
+    this.pending.push({ geometry, item, add: () => b.push(geometry, this.material, at) });
   }
-  private later: (() => void)[] = [];
   /** Draw the sheet and add the faces that were asked for. Call it once, before the batch is built. */
   finish(wrap: (f: () => void, i: number) => void = (f) => f()): void {
     const rows = THREE.MathUtils.ceilPowerOfTwo(Math.max(1, this.cursor.length));
@@ -77,13 +75,12 @@ export class SignSheet {
       this.material.emissiveMap = t;
       this.material.emissiveIntensity = 0.75;
     }
-    for (const { geometry, item } of this.pending) {
+    this.pending.forEach(({ geometry, item, add }, n) => {
       const uv = geometry.getAttribute('uv');
       const top = 1 - item.row / rows;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, (item.x + uv.getX(i) * item.w) / W, top - (1 - uv.getY(i)) / rows);
-    }
-    this.later.forEach(wrap);
-    this.later = [];
+      wrap(add, n);
+    });
     this.pending = [];
   }
   dispose(): void {

@@ -1,7 +1,8 @@
 /** Training pictures: a walk past every unit, with a box for each lineup, device and nameplate in view. */
 import * as THREE from 'three';
 import { strToU8, zip, type AsyncZippable } from 'fflate';
-import type { LabelExport } from '../index';
+import type { LabelExport, RoomViewHandle } from '../index';
+import { cornersOf } from '../camera/frame';
 import { EYE } from '../camera/walk';
 import { FOV } from '../camera/poses';
 import { rayBox, type Target } from '../space/targets';
@@ -9,18 +10,13 @@ import { boxesOf, Coco, hullArea, inFront, readme, worthABox, type Found } from 
 import { shotsOf } from './poses';
 import { drawNow, frame, setMarks, toBlob, type Studio } from './studio';
 
-export interface LabelOptions {
-  width?: number;
-  height?: number;
-  onProgress?(done: number): void;
-  signal?: AbortSignal;
-}
+type LabelOptions = NonNullable<Parameters<RoomViewHandle['exportLabels']>[0]>;
 type Pass = 'assembly' | 'device' | 'nameplate';
 const PASSES: readonly Pass[] = ['assembly', 'device', 'nameplate'];
 const PLATES = new Set(['nameplate', 'label']);
 
 /** What a box is called: the kind of unit, the kind of device, or a nameplate. */
-export function classOf(t: Target, s: Pick<Studio, 'place' | 'registry' | 'model'>): { pass: Pass; name: string } | null {
+export function classOf(t: Target, s: Pick<Studio, 'place' | 'model'>): { pass: Pass; name: string } | null {
   const model = s.model();
   if (PLATES.has(t.part)) return { pass: 'nameplate', name: 'nameplate' };
   if (t.body) {
@@ -30,6 +26,24 @@ export function classOf(t: Target, s: Pick<Studio, 'place' | 'registry' | 'model
   if (t.part !== 'cell') return null;
   const type = model.nodes.get(t.id)?.node.type;
   return type ? { pass: 'device', name: type } : null;
+}
+
+/** One zip of all files. It rejects when the signal says stop, whether before it began or half way. */
+export async function zipped(files: AsyncZippable, signal?: AbortSignal): Promise<Uint8Array> {
+  signal?.throwIfAborted();
+  let halt = () => undefined as void;
+  try {
+    return await new Promise((ok, no) => {
+      const stop = zip(files, (e, d) => (e ? no(e) : ok(d)));
+      halt = () => {
+        stop();
+        no(signal!.reason);
+      };
+      signal?.addEventListener('abort', halt);
+    });
+  } finally {
+    signal?.removeEventListener('abort', halt);
+  }
 }
 
 export async function exportLabels(s: Studio, o: LabelOptions = {}): Promise<LabelExport> {
@@ -47,6 +61,7 @@ export async function exportLabels(s: Studio, o: LabelOptions = {}): Promise<Lab
     fov: camera.fov,
     rig: { ...view.rig, target: view.rig.target.clone() },
     sight: view.sight,
+    away: view.away,
   };
   const model = s.model();
   const shots = shotsOf(place.targets, place.space, FOV.walk, width / height);
@@ -59,12 +74,13 @@ export async function exportLabels(s: Studio, o: LabelOptions = {}): Promise<Lab
     height,
   );
   view.frozen = true;
-  view.bare = true;
   const showMarks = setMarks(scene, false);
   try {
     setDpr(1);
     setSize(width, height, size.top, size.left);
     Object.assign(view.rig, { high: false, walking: true, outside: false, moving: false, lid: 1 });
+    // units that stood in the way of the camera before are in these pictures
+    view.stepAside(false);
     await frame();
     await frame();
     let left = -1;
@@ -103,13 +119,7 @@ export async function exportLabels(s: Studio, o: LabelOptions = {}): Promise<Lab
     const title = model.doc.name;
     files['annotations.json'] = strToU8(JSON.stringify(coco.toJSON(title)));
     files['README.txt'] = strToU8(readme(title, images, boxes, [...names].sort()));
-    const data = await new Promise<Uint8Array>((ok, no) => {
-      const stop = zip(files, (e, d) => (e ? no(e) : ok(d)));
-      o.signal?.addEventListener('abort', () => {
-        stop();
-        no(o.signal!.reason);
-      });
-    });
+    const data = await zipped(files, o.signal);
     o.onProgress?.(1);
     return { file: new Blob([data as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), images, boxes };
   } finally {
@@ -122,11 +132,11 @@ export async function exportLabels(s: Studio, o: LabelOptions = {}): Promise<Lab
     Object.assign(view.rig, rig);
     view.rig.target.copy(target);
     view.sight = was.sight;
+    view.away = was.away;
     setDpr(was.dpr);
     setSize(was.size.width, was.size.height, was.size.top, was.size.left);
     camera.aspect = was.size.width / Math.max(1, was.size.height);
     camera.updateProjectionMatrix();
-    view.bare = false;
     view.frozen = false;
     view.wake();
   }
@@ -172,7 +182,7 @@ class IdPass {
     const hidden: THREE.Object3D[] = [];
     scene.traverseVisible((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-      if (o.name === 'sky' || (m && !Array.isArray(m) && (m.transparent || m.alphaTest > 0 || !m.visible))) hidden.push(o);
+      if ((o.name === 'sky' && o.parent === scene) || (m && !Array.isArray(m) && (m.transparent || m.alphaTest > 0 || !m.visible))) hidden.push(o);
     });
     hidden.forEach((o) => (o.visible = false));
     const keep = {
@@ -215,16 +225,13 @@ class IdPass {
   private area(t: Target, camera: THREE.PerspectiveCamera): number | null {
     if (rayBox(t, camera.position.toArray(), [0, 1, 0]) === 0 && Math.abs(camera.position.y - t.center[1]) < t.size[1] / 2) return null;
     const v = new THREE.Vector3();
-    const c = Math.cos(t.rotY);
-    const s = Math.sin(t.rotY);
-    const corners: [number, number, number][] = [];
-    for (const x of [-0.5, 0.5])
-      for (const y of [-0.5, 0.5])
-        for (const z of [-0.5, 0.5]) {
-          const [lx, lz] = [x * t.size[0], z * t.size[2]];
-          v.set(t.center[0] + lx * c + lz * s, t.center[1] + y * t.size[1], t.center[2] - lx * s + lz * c).applyMatrix4(camera.matrixWorldInverse);
-          corners.push([v.x, v.y, v.z]);
-        }
+    // in the order of `cornersOf`, by which `inFront` finds the edges
+    const corners = cornersOf(t).map((p) =>
+      v
+        .set(...p)
+        .applyMatrix4(camera.matrixWorldInverse)
+        .toArray(),
+    );
     const pts = inFront(corners, camera.near).map((p): [number, number] => {
       v.set(...p).applyMatrix4(camera.projectionMatrix);
       return [(v.x * this.w) / 2, (v.y * this.h) / 2];

@@ -1,24 +1,18 @@
 /** A power pole stands beside a building, and the picture of it must not be a picture of the building. */
 import { describe, expect, it } from 'vitest';
-import { openCatalog } from '@openline3d/equipment/catalog.ts';
-import { compileRoom } from '@openline3d/layout';
-import { CASES, modelOf, sample } from '../../layout/tests/room-cases';
+import { CASES, sample } from '../../layout/tests/room-cases';
 import { carried, frameOf, subjectOf, wallShare, cornersOf, extent } from '../src/camera/frame';
-import { spaceOf } from '../src/space/space';
-import { findTarget, targetsOf, type Target } from '../src/space/targets';
+import { findTarget, type Target } from '../src/space/targets';
+import { placeOf } from './fixtures';
 
-const SAMPLES = ['data-hall-2n', 'industrial-mv', 'commercial-service', 'server-room'];
-const DOCS: [string, () => unknown][] = [...SAMPLES.map((n): [string, () => unknown] => [n, () => sample(n)]), ...CASES.filter(([n]) => !SAMPLES.includes(n))];
 /** a narrow column, the pane of the studio, and the pane alone on a wide screen */
 const SHAPES = [0.62, 1.51, 2.2];
 
 it('shows no building over more than a tenth of the picture of any utility pole', () => {
   const bad: string[] = [];
   let n = 0;
-  for (const [name, doc] of DOCS) {
-    const plan = compileRoom(modelOf(doc()), openCatalog);
-    const space = spaceOf(plan);
-    const all = targetsOf(plan);
+  for (const [name, doc] of CASES) {
+    const { plan, space, all } = placeOf(doc());
     for (const u of plan.units.filter((q) => q.kind === 'utility-service')) {
       const s = subjectOf(findTarget(all, u.ids[0]!)!, all);
       for (const aspect of SHAPES) {
@@ -34,8 +28,7 @@ it('shows no building over more than a tenth of the picture of any utility pole'
 });
 
 describe('the same item with another model', () => {
-  const plan = compileRoom(modelOf(sample('data-hall-2n')), openCatalog);
-  const [space, all] = [spaceOf(plan), targetsOf(plan)];
+  const { space, all } = placeOf(sample('data-hall-2n'));
   const moved = (by: number, turn: number, grow = 1): Target[] =>
     all.map((t) => {
       const [c, s] = [Math.cos(turn), Math.sin(turn)];

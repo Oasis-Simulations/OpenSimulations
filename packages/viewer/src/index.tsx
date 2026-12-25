@@ -53,7 +53,8 @@ export interface RoomViewProps {
   debug?: boolean;
   /**
    * A click in a loaded building model: the element that is drawn under the pointer, or null for the
-   * sky and the ground. What is cut away or hidden is never returned. Runs before an item is
+   * sky and the ground. A click on a tag gives the element that the tag belongs to. What is cut away
+   * or hidden is never returned. Runs before an item is
    * selected; return true to keep the click, and nothing gets selected by it. Not called without
    * `building`.
    */
@@ -128,8 +129,6 @@ export function RoomView(props: RoomViewProps) {
   useEffect(() => tiers.ask(quality), [tiers, quality]);
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [trouble, setTrouble] = useState<Trouble>('none');
-  /** goes up to start the canvas again after the graphics card was lost */
-  const [life, setLife] = useState(0);
   const [ready, setReady] = useState(false);
   const studio = useRef<Studio | null>(null);
   const cb = useRef(props);
@@ -167,7 +166,6 @@ export function RoomView(props: RoomViewProps) {
     view.settled = false;
     setReady(false);
     setTrouble('none');
-    setLife((n) => n + 1);
   }, [view]);
   // a new canvas gets a new context; give the driver a moment first
   useEffect(() => {
@@ -237,7 +235,6 @@ export function RoomView(props: RoomViewProps) {
       </style>
       {root && trouble === 'none' && (
         <Catch
-          key={life}
           onFail={(e) => {
             setTrouble('failed');
             view.fail(e, { part: 'room' });

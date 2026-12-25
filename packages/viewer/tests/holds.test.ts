@@ -1,26 +1,22 @@
 /** Nothing hangs in the air: whatever is selected, each piece of cable, conduit and pipe ends at something that is drawn. */
 import { describe, expect, it } from 'vitest';
 import type { V3 } from '@openline3d/core';
-import { openCatalog } from '@openline3d/equipment/catalog.ts';
-import { compileRoom } from '@openline3d/layout';
-import { CASES, modelOf, sample } from '../../layout/tests/room-cases';
+import { CASES, sample } from '../../layout/tests/room-cases';
 import { crosses, frameOf, subjectOf } from '../src/camera/frame';
 import { layRoutes } from '../src/flow/Conductors';
 import { restOnWall } from '../src/room/Struts';
 import { dropsOf, endsOf, hungOn, liftIn, onTray, RAIL_HALF, runsOf, wallUnder } from '../src/space/holds';
-import { spaceOf, toRoof } from '../src/space/space';
-import { findTarget, rayBox, targetsOf } from '../src/space/targets';
+import { toRoof } from '../src/space/space';
+import { findTarget, rayBox } from '../src/space/targets';
 import { wallHeight } from '../src/space/walls';
 import { waterPipes } from '../src/space/water';
+import { placeOf } from './fixtures';
 
 const SAMPLES = ['data-hall-2n', 'industrial-mv', 'commercial-service', 'server-room'];
 const DOCS: [string, () => unknown][] = [...SAMPLES.map((n): [string, () => unknown] => [n, () => sample(n)]), ...CASES.filter(([n]) => !SAMPLES.includes(n)).slice(0, 8)];
 
 describe.each(DOCS)('%s', (_, doc) => {
-  const model = modelOf(doc());
-  const plan = compileRoom(model, openCatalog);
-  const space = spaceOf(plan);
-  const all = targetsOf(plan);
+  const { model, plan, space, all } = placeOf(doc());
   const bodies = all.filter((t) => t.body);
   const ends = endsOf(plan, model.edges);
   const { trays } = plan;
@@ -43,7 +39,6 @@ describe.each(DOCS)('%s', (_, doc) => {
 
   it('draws no cable, conduit or pipe whose unit is not there, for any item', () => {
     const bad = new Set<string>();
-    let hidden = 0;
     const seen = new Set<string>();
     for (const id of new Set(all.map((t) => t.id))) {
       const f = frameOf(subjectOf(findTarget(all, id)!, all), space, all, { aspect: 1.5 });
@@ -52,15 +47,15 @@ describe.each(DOCS)('%s', (_, doc) => {
       seen.add(key);
       const gone = new Set(f.away);
       for (const { what, of, pts } of [...cables, ...conduit, ...water]) {
-        if (of.some((k) => k !== null && gone.has(k))) {
-          hidden++;
-          continue;
-        }
+        if (of.some((k) => k !== null && gone.has(k))) continue;
         const tips = pts.length > 1 ? [pts[0]!, pts[pts.length - 1]!] : pts;
         for (const p of tips) if (!touches(p, gone)) bad.add(`${id}: ${what} ends in the air at ${p.map((v) => v.toFixed(1)).join(' ')}`);
       }
       if (gone.size && [...gone].some((k) => plan.routes.some((r) => ends(r.edge).includes(k) && r.kind !== 'internal' && r.kind !== 'underground')))
-        expect(hidden).toBeGreaterThan(0);
+        expect(
+          cables.some((c) => c.of.some((k) => k !== null && gone.has(k))),
+          `a cable goes with ${key}`,
+        ).toBe(true);
     }
     expect([...bad]).toEqual([]);
   });

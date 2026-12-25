@@ -2,11 +2,10 @@
 import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import type { V3 } from '@openline3d/core';
 import type { BuildingElement } from '@openline3d/bim';
 import { useSessionStore } from '@openline3d/session';
 import { elementUnder } from '../building/under';
-import { pick } from '../space/targets';
+import { pick, type Target } from '../space/targets';
 import { wallHit } from '../space/sight';
 import { useView, type Place } from '../view';
 import { viewOf } from '../overlay/tones';
@@ -37,8 +36,7 @@ export function Picker({ place, root, tags, onElement, onOperate }: PickerProps)
       x: 0,
       y: 0,
       dirty: false,
-      inside: false,
-      down: null as null | { x: number; y: number; moving: boolean; tag: string | null },
+      down: null as null | { x: number; y: number; moving: boolean; tag: Target | null },
       picked: 0,
       ray: new THREE.Raycaster(),
       ndc: new THREE.Vector2(),
@@ -46,12 +44,12 @@ export function Picker({ place, root, tags, onElement, onOperate }: PickerProps)
     [],
   );
 
-  /** The item whose tag is under the pointer. A tag names one item, so a click on it can mean no other. */
+  /** The box whose tag is under the pointer. A tag names one item, so a click on it can mean no other. */
   const named = useMemo(
     () =>
-      (px: number, py: number): string | null => {
+      (px: number, py: number): Target | null => {
         const b = gl.domElement.getBoundingClientRect();
-        return tagAt(tags.current, px - b.left, py - b.top)?.target.id ?? null;
+        return tagAt(tags.current, px - b.left, py - b.top)?.target ?? null;
       },
     [gl, tags],
   );
@@ -62,8 +60,8 @@ export function Picker({ place, root, tags, onElement, onOperate }: PickerProps)
         st.ndc.set(((px - b.left) / b.width) * 2 - 1, 1 - ((py - b.top) / b.height) * 2);
         camera.updateMatrixWorld();
         st.ray.setFromCamera(st.ndc, camera);
-        const o = st.ray.ray.origin.toArray() as V3;
-        const d = st.ray.ray.direction.toArray() as V3;
+        const o = st.ray.ray.origin.toArray();
+        const d = st.ray.ray.direction.toArray();
         const seen =
           view.sight || view.gone.size ? place.targets.filter((t) => (!view.sight || t.room === null || view.sight.has(t.room)) && !view.gone.has(t.host)) : place.targets;
         return pick(seen, o, d, place.building ? Infinity : wallHit(place.space.walls, view.cut, view.doors, o, d))?.target.id ?? null;
@@ -77,7 +75,7 @@ export function Picker({ place, root, tags, onElement, onOperate }: PickerProps)
       (id: string | null): boolean => {
         const s = session.getState();
         if (!onOperate || !id || id !== s.selected || view.rig.high || !canOperate(viewOf(s, id))) return false;
-        return onHandle(place.targets, id, st.ray.ray.origin.toArray() as V3, st.ray.ray.direction.toArray() as V3);
+        return onHandle(place.targets, id, st.ray.ray.origin.toArray(), st.ray.ray.direction.toArray());
       },
     [onOperate, place, session, st, view],
   );
@@ -92,12 +90,10 @@ export function Picker({ place, root, tags, onElement, onOperate }: PickerProps)
     const move = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
       [st.x, st.y] = locked() ? middle() : [e.clientX, e.clientY];
-      st.inside = true;
       st.dirty = true;
       view.invalidate();
     };
     const leave = () => {
-      st.inside = false;
       st.dirty = false;
       el.style.cursor = '';
       session.getState().hover(null);
@@ -112,9 +108,11 @@ export function Picker({ place, root, tags, onElement, onOperate }: PickerProps)
       if (!d || (!locked() && Math.hypot(e.clientX - d.x, e.clientY - d.y) > (e.pointerType === 'touch' ? DRAG.touch : DRAG.mouse))) return;
       const s = session.getState();
       if (d.tag && !locked()) {
-        if (place.building) onElement(null);
-        if (d.tag !== s.selected) st.picked = performance.now();
-        return s.select(d.tag);
+        const { id, host } = d.tag;
+        // in a building model the tag speaks for the element it belongs to
+        if (place.building && onElement(place.building.elements.find((q) => q.id === host) ?? null)) return;
+        if (id !== s.selected) st.picked = performance.now();
+        return s.select(id);
       }
       const id = locked() ? find(...middle()) : find(e.clientX, e.clientY);
       // the ray still points where the click went
@@ -150,9 +148,9 @@ export function Picker({ place, root, tags, onElement, onOperate }: PickerProps)
   }, [find, named, handle, onOperate, gl, root, session, st, view, place, onElement]);
 
   useFrame(() => {
-    if (!st.inside || !st.dirty || st.down || view.rig.moving || view.frozen) return;
+    if (!st.dirty || st.down || view.rig.moving || view.frozen) return;
     st.dirty = false;
-    const id = (document.pointerLockElement === root ? null : named(st.x, st.y)) ?? find(st.x, st.y);
+    const id = (document.pointerLockElement === root ? null : named(st.x, st.y)?.id) ?? find(st.x, st.y);
     gl.domElement.style.cursor = id ? 'pointer' : '';
     session.getState().hover(id);
   });

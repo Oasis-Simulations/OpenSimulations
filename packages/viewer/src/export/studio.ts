@@ -2,7 +2,6 @@
 import type { RootState } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Model } from '@openline3d/core';
-import type { Registry } from '@openline3d/scene-kit';
 import { paintedOf, type Tag } from '../overlay/Labels';
 import { paintNotice, paintTags } from '../overlay/tagText';
 import type { Place, View } from '../view';
@@ -11,7 +10,6 @@ export interface Studio {
   get: () => RootState;
   view: View;
   place: Place;
-  registry: Registry;
   tags: { current: Tag[] };
   tagText: (id: string) => string;
   model: () => Model;
@@ -23,15 +21,19 @@ export const frame = () => new Promise<void>((r) => requestAnimationFrame(() => 
 export function drawNow(s: Studio): void {
   s.get().advance(performance.now(), true);
 }
+/** What is in these has the names that the plant and the building file give it. */
+const NAMED_BY_OTHERS = new Set(['units', 'building']);
 /** Show or hide everything that is not part of the building: status, brackets, floor marks, flow. */
 export function setMarks(scene: THREE.Object3D, visible: boolean): () => void {
   const changed: THREE.Object3D[] = [];
-  scene.traverse((o) => {
-    if ((o.name === 'marks' || o.name === 'floor-marks') && o.visible !== visible) {
-      o.visible = visible;
-      changed.push(o);
-    }
-  });
+  const own = scene.children.filter((o) => !NAMED_BY_OTHERS.has(o.name));
+  for (const root of own)
+    root.traverse((o) => {
+      if ((o.name === 'marks' || o.name === 'floor-marks') && o.visible !== visible) {
+        o.visible = visible;
+        changed.push(o);
+      }
+    });
   return () => changed.forEach((o) => (o.visible = !visible));
 }
 

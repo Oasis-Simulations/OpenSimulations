@@ -1,6 +1,6 @@
 /** Finishes of the building and the ground. Equipment finishes come from scene-kit. */
 import * as THREE from 'three';
-import { applyWorldUv, blockWallMaterial, cached, hashRng, once, raisedFloorTexture } from '@openline3d/scene-kit';
+import { applyWorldUv, blockWallMaterial, cached, hashRng, once, raisedFloorTexture, tiled } from '@openline3d/scene-kit';
 import { calmMap, sawCuts } from './patch';
 
 const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
@@ -87,9 +87,7 @@ export const slab = (t: SlabTextures) =>
   );
 /** Access floor panels, 0.6 m, high pressure laminate. */
 export const raised = (kind: 'solid' | 'perf') => {
-  const t = raisedFloorTexture(kind).clone();
-  t.repeat.set(1, 1);
-  t.needsUpdate = true;
+  const t = tiled(raisedFloorTexture(kind), 1, 1);
   return applyWorldUv(std({ map: t, color: kind === 'perf' ? '#b4b9bc' : '#bcc1c3', roughness: 0.5, envMapIntensity: 0 }), 0.6, `viewer-tile-${kind}`);
 };
 export const plinth = () =>

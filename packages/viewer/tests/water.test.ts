@@ -1,11 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildModel, parseOneLine } from '@openline3d/core';
-import { openCatalog } from '@openline3d/equipment/catalog.ts';
-import { openEnds } from '@openline3d/equipment/shared/openEnds.ts';
-import { compileRoom } from '@openline3d/layout';
+import { openEnds } from '@openline3d/equipment/shared/openEnds';
+import { sample } from '../../layout/tests/room-cases';
 import { spaceOf } from '../src/space/space';
 import { waterPipes } from '../src/space/water';
+import { compiled } from './fixtures';
 
 describe.each([
   ['data-hall-2n', 12],
@@ -13,10 +11,7 @@ describe.each([
   ['commercial-service', 4],
   ['server-room', 0],
 ])('the water pipes of %s', (name, count) => {
-  const doc = parseOneLine(JSON.parse(readFileSync(new URL(`../../../samples/${name}.json`, import.meta.url), 'utf8')));
-  if (!doc.ok) throw new Error(`${name} is not valid`);
-  const model = buildModel(doc.doc);
-  const plan = compileRoom(model, openCatalog);
+  const { model, plan } = compiled(sample(name));
   const pipes = waterPipes(spaceOf(plan), model);
 
   it('go on from every flange, and end in a wall', () => {

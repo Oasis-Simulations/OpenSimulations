@@ -1,11 +1,11 @@
 /** What the hands do: drag, wheel and keys, for the view from above and for the walk. */
-import { useEffect, useRef, type ComponentRef, type RefObject } from 'react';
+import { useEffect, type ComponentRef, type RefObject } from 'react';
 import { useThree } from '@react-three/fiber';
 import type { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
-import type { Space } from '../space/space';
+import { walkable, type Space } from '../space/space';
 import { useView, type CameraCommands } from '../view';
-import { moveWithin } from './walk';
+import { EYE, moveWithin } from './walk';
 
 const clamp = THREE.MathUtils.clamp;
 export const MOVES: Readonly<Record<string, [number, number]>> = { KeyW: [1, 0], ArrowUp: [1, 0], KeyS: [-1, 0], ArrowDown: [-1, 0], KeyA: [0, -1], KeyD: [0, 1] };
@@ -25,14 +25,10 @@ export interface InputProps {
 export function useInput(props: InputProps): void {
   const view = useView();
   const gl = useThree((s) => s.gl);
-  const now = useRef(props);
-  now.current = props;
   const { root } = props;
   useEffect(() => {
-    const { camera, controls, me, api } = now.current;
-    const space = () => now.current.space();
-    const walking = () => now.current.walking();
-    const leaveWalk = () => now.current.leaveWalk();
+    // the functions look up what is true at the time of the event, so the first ones do for good
+    const { camera, controls, me, api, space, walking, leaveWalk } = props;
     let drag: { id: number; x: number; y: number } | null = null;
     const down = (e: PointerEvent) => {
       if (e.target !== gl.domElement) return;
@@ -65,9 +61,10 @@ export function useInput(props: InputProps): void {
       view.wake();
       if (!walking()) return void (me.zoomed = true);
       e.preventDefault();
-      const place = space();
+      const { x, y, z } = camera.position;
+      const { bounds, blockers } = walkable(space(), x, z, y - EYE);
       const k = clamp(-e.deltaY * (e.deltaMode === 1 ? 16 : 1), -120, 120) * 0.004;
-      const s = moveWithin(camera.position.x, camera.position.z, -Math.sin(me.yaw) * k, -Math.cos(me.yaw) * k, grow(place.bounds, 6), place.blockers);
+      const s = moveWithin(x, z, -Math.sin(me.yaw) * k, -Math.cos(me.yaw) * k, bounds, blockers);
       camera.position.x = s.x;
       camera.position.z = s.z;
     };
@@ -135,7 +132,7 @@ export function useInput(props: InputProps): void {
       window.removeEventListener('blur', clear);
       root.removeEventListener('blur', clear);
     };
-  }, [gl, root, view]);
+  }, [gl, root, view]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** The keys go to the pane. The focus ring is for people who came here with the keyboard. */

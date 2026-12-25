@@ -5,7 +5,7 @@
  */
 import type { Model, PlacedUnit, V3 } from '@openline3d/core';
 import { openEnds, type OpenEnd } from '@openline3d/equipment/shared/openEnds';
-import { footprint, toWorld, type Box2, type Space } from './space';
+import { footprint, toWorld, turn as turned, type Box2, type Space } from './space';
 
 export interface WaterPipe {
   unit: string;
@@ -69,8 +69,7 @@ export function waterPipes(space: Space, model: Model): WaterPipe[] {
     const mine: WaterPipe[] = [];
     for (const e of openEnds(model, u)) {
       const from = toWorld(u, e.at);
-      const tip = toWorld(u, [e.at[0] + e.dir[0], e.at[1] + e.dir[1], e.at[2] + e.dir[2]]);
-      const d: V3 = [tip[0] - from[0], tip[1] - from[1], tip[2] - from[2]];
+      const d = turned(u.rotY, e.dir);
       const over = e.r + COVER[e.skin];
       const step = bendOf(over) + 0.08;
       const turn: V3 = [from[0] + d[0] * step, from[1] + d[1] * step, from[2] + d[2] * step];
