@@ -193,14 +193,14 @@ cp samples/data-hall-2n.json ../my-app/src/one-line.json
 ```sh
 # in your app, with npm
 npm install ./vendor/*.tgz react@19 react-dom@19 three@0.185 @react-three/fiber@9 @types/three@0.185
-mkdir -p public && cp -R node_modules/@openline3d/scene-kit/assets/textures public/textures
+mkdir -p public && cp -R node_modules/@openline3d/scene-kit/assets/{textures,equipment} public/
 ```
 
 ```sh
 # in your app, with pnpm
 cat vendor/pnpm-overrides.yaml >> pnpm-workspace.yaml
 pnpm add ./vendor/*.tgz react@19 react-dom@19 three@0.185 @react-three/fiber@9 @types/three@0.185
-mkdir -p public && cp -R node_modules/@openline3d/scene-kit/assets/textures public/textures
+mkdir -p public && cp -R node_modules/@openline3d/scene-kit/assets/{textures,equipment} public/
 ```
 
 All nine files are needed, because the packages need each other. Name the version of `three`: without it you get a newer one, which the effects do not take. pnpm looks for the packages in the registry unless the first line tells it where they are. If your `pnpm-workspace.yaml` has a list `overrides` already, add the nine lines to that list by hand. On Windows, run these lines in Git Bash.
@@ -212,7 +212,7 @@ All nine files are needed, because the packages need each other. Name the versio
 | `@react-three/fiber` | 9.4 or a newer 9. React 19.3 needs 9.8 or newer | |
 | `@types/react`, `@types/three` | of the same versions | only with TypeScript, with `moduleResolution` set to `bundler` and `skipLibCheck` to `true`: the types of `pdfjs-dist` and `three-stdlib` have errors of their own |
 
-The packages take these from your app, so there is one copy of each. They are JavaScript modules with types. `node tools/build/consumer.mjs --as-written npm`, or `pnpm`, runs the lines above in an empty Vite app outside this repository and opens the example below in a browser. Without `--as-written` it tries single versions: it passed with the newest and with the oldest of this table. Other bundlers were not tried.
+The packages take these from your app, so there is one copy of each. They are JavaScript modules with types. The lines above are for Vite. Other bundlers were not tried.
 
 ```tsx
 import { useEffect, useMemo, useRef } from 'react';
@@ -260,7 +260,7 @@ export function Plant() {
 
 - **Styles of the drawing.** Import `@openline3d/sheet/sheet.css` once, as above. A production build can leave it out otherwise, and the drawing is then a black box.
 - **Size.** Both panes fill the box that you give them. A box without a height shows nothing.
-- **Surfaces.** The room reads its texture files from `/textures/`. For another place, call `setAssetBase('/my/folder/')` from `@openline3d/scene-kit` once before the first render: it then reads `/my/folder/textures/`. A missing file is drawn as a plain colour.
+- **Files.** The room reads its textures from `/textures/` and its equipment models from `/equipment/`. For another place, call `setAssetBase('/my/folder/')` from `@openline3d/scene-kit` once before the first render: it then reads `/my/folder/textures/`. A missing file is drawn as a plain colour.
 - **A document must be checked.** `createSession` takes `result.doc` of `parseOneLine`, never raw JSON. When `result.ok` is false, `result.issues` says what is wrong and with which item.
 - **Render `RoomView` in the browser only.** `core` and `layout` also run in Node.
 

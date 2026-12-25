@@ -82,10 +82,10 @@ At the end of a run the wall counts as a neighbour. A unit that stands flat on a
 
 - Text in `room` on a node or a lineup comes first: units with the same text share a room with that name. A utility pole stays outdoors whatever the text says. Outdoor gear that the text puts indoors gives a warning.
 - A and B get electrical rooms of their own, with a wall between them and no door in it, when each side has at least two floor-standing units and no lineup holds both sides. Otherwise they share a room and a note says why.
-- `where: "roof"` in the params of a load or a disconnect puts it on a strip along the back of the roof, at least 0.55 m from the edge (typical). The strip belongs to the open: it has no door and no fence. A whole machine or a lineup with this mark stays below, because the plan knows nothing about the structure, and a note says so.
+- `where: "roof"` in the params of a load or a disconnect puts it on a strip along the back of the roof, at least 0.55 m from the edge (typical). The strip belongs to the open: it has no door and no fence. A whole machine or a lineup with this mark stays below, because the plan knows nothing about the structure, and a note says so. Units that do not fit on the building stay below as well, also with a note.
 - A charger stands at a parking bay of 2.75 by 5.3 m with a wheel stop (typical), without a fence.
 - More than 24 wall units are spread over several rooms.
-- Two indoor rooms stand side by side with a door between them. Three or more get a 2.1 m corridor.
+- Two indoor rooms stand side by side with a door between them, except two rooms of different sides, which get none. Three or more get a 2.1 m corridor.
 
 ## Placing gear
 
@@ -137,7 +137,7 @@ A data hall takes its racks in through the double door from the corridor. Its wa
 
 - `internal`: both ends are in the same unit.
 - `underground`: one end is outdoors, or both ends enter from below. Runs lie 0.9 m or more under the ground and come up on the outside wall next to the unit they feed. The depth is typical.
-- `busway`: the document asks for it, or a lineup in the same room has 3000 A or more on both ends.
+- `busway`: the document asks for it, or a lineup in the same room has 3000 A or more on both ends. A busway that the document asks for stays one on its way to another room.
 - `tray`: everything else. Conductors rise from the port to a tray, follow the trays and drop to the next port.
 
 Trays run over each row, over the row ends and along the corridor. They start 0.45 m above the tallest indoor unit, and each side has its own trays at its own height, 0.35 m apart. They cross walls at right angles, above the doors. What feeds a unit on the roof comes through the deck or up the outside of the wall, always behind the units, so that nothing crosses the way in front of them. A tray is wide enough for one conductor per 90 mm, up to 0.9 m. This is a drawing rule. It is not a fill or ampacity calculation.
