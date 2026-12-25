@@ -1,4 +1,9 @@
 packages:
   - packages/*
+  - apps/*
+  - examples/*
 allowBuilds:
   esbuild: true
+onlyBuiltDependencies:
+  - esbuild
+verifyDepsBeforeRun: error

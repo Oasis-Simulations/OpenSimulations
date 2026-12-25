@@ -1,0 +1,19 @@
+open-line-3d
+Copyright (c) 2026 The open-line-3d authors
+MIT License, see LICENSE.
+
+This repository contains, beside its own code:
+
+- Surface textures under CC0 1.0 from ambientCG and Poly Haven.
+  The list: packages/scene-kit/assets/textures/LICENSE.txt
+- Licence texts of other projects in tools/build/licences. They belong to the programs that they name,
+  and are here because those programs do not bring them along.
+
+It contains no other code of other people. `pnpm install` fetches that, in the versions of
+pnpm-lock.yaml. What a build of the studio ships is in the file third-party-notices.txt that the
+build writes beside index.html: each part with its licence, its address and the full text. Among them
+are React, three.js and React Three Fiber (MIT), IBM Plex (OFL-1.1), web-ifc (MPL-2.0), pdf.js
+(Apache-2.0) and postprocessing (Zlib).
+
+Names of makers and standards appear only where a document is cited as a source. They belong to their
+owners, who have nothing to do with this project.

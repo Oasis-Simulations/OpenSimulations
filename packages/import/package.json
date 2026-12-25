@@ -1,19 +1,48 @@
 {
   "name": "@openline3d/import",
-  "private": true,
-  "type": "module",
   "version": "0.1.0",
+  "description": "Reads one-lines from PDF, DXF, CSV and images, and writes PDF and DXF.",
   "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
     "./direction": "./src/direction.ts",
     "./names": "./src/names.ts",
     "./package.json": "./package.json"
   },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./direction": {
+        "types": "./dist/direction.d.ts",
+        "default": "./dist/direction.js"
+      },
+      "./names": {
+        "types": "./dist/names.d.ts",
+        "default": "./dist/names.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node ../../tools/build/packages.mjs import"
+  },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "@openline3d/core": "workspace:*",
     "@openline3d/layout": "workspace:*",
     "pdfjs-dist": "5.4.394"
-  },
-  "sideEffects": false
+  }
 }

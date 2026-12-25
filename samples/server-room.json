@@ -485,8 +485,8 @@
         {
           "id": "3",
           "target": "STS-1",
-          "title": "Source 2",
-          "note": "Select STS-1 and press \"Source 2\" in the panel below the drawing.",
+          "title": "Transfer to source 2",
+          "note": "Select STS-1 and press \"Transfer to source 2\" in the panel below the drawing.",
           "expect": {
             "id": "STS-1",
             "state": "on-source-2"

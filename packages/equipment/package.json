@@ -1,0 +1,77 @@
+{
+  "name": "@openline3d/equipment",
+  "version": "0.1.0",
+  "description": "Interactive 3D equipment and placement data for electrical one-lines.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./catalog": "./src/catalog.ts",
+    "./catalog.ts": "./src/catalog.ts",
+    "./package.json": "./package.json",
+    "./shared/openEnds": "./src/shared/openEnds.ts",
+    "./shared/piping": "./src/shared/piping.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./catalog": {
+        "types": "./dist/catalog.d.ts",
+        "default": "./dist/catalog.js"
+      },
+      "./package.json": "./package.json",
+      "./shared/openEnds": {
+        "types": "./dist/shared/openEnds.d.ts",
+        "default": "./dist/shared/openEnds.js"
+      },
+      "./shared/piping": {
+        "types": "./dist/shared/piping.d.ts",
+        "default": "./dist/shared/piping.js"
+      }
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node ../../tools/build/packages.mjs equipment"
+  },
+  "dependencies": {
+    "@openline3d/core": "workspace:*",
+    "@openline3d/scene-kit": "workspace:*",
+    "@openline3d/session": "workspace:*"
+  },
+  "peerDependencies": {
+    "@react-three/fiber": "^9.4.0",
+    "@types/react": "^19.0.0",
+    "@types/three": ">=0.180.0 <0.186.0",
+    "react": ">=19.0.0 <19.4.0",
+    "react-dom": ">=19.0.0 <19.4.0",
+    "three": ">=0.180.0 <0.186.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    },
+    "@types/three": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@react-three/fiber": "9.6.1",
+    "@types/react": "19.2.2",
+    "@types/three": "0.185.1",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "three": "0.185.1"
+  }
+}

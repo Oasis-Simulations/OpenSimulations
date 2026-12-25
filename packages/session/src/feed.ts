@@ -52,7 +52,8 @@ export const checkStates = (value: unknown): FeedResult => check(value, AgedPatc
 
 function check(value: unknown, schema: typeof ExternalPatchesSchema | typeof AgedPatchesSchema): FeedResult {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return { ok: false, error: 'The message must be an object with one entry for each item id.' };
-  const count = Object.keys(value).length;
+  const ids = Object.keys(value);
+  const count = ids.length;
   if (count > MAX_FEED_ITEMS) return { ok: false, error: `The message has ${count} items. The limit is ${MAX_FEED_ITEMS}.` };
   const r = schema.safeParse(value);
   if (!r.success) {
@@ -61,8 +62,15 @@ function check(value: unknown, schema: typeof ExternalPatchesSchema | typeof Age
     ).map((m) => m.text);
     return { ok: false, error: [...wrong.slice(0, 3), ...(wrong.length > 3 ? [`And ${wrong.length - 3} more.`] : [])].join(' ') };
   }
-  // no prototype: an id called "constructor" is an id like any other
-  return { ok: true, states: Object.assign(Object.create(null) as ExternalPatches, r.data), count };
+  const states = Object.assign(Object.create(null) as ExternalPatches, r.data);
+  // The record parser skips this key entirely. Check it as a patch before preserving
+  // it as an ordinary ID, so a nonempty message cannot turn into an end of feed.
+  if (ids.includes('__proto__')) {
+    const patch = schema.valueType.safeParse((value as Record<string, unknown>)['__proto__']);
+    if (!patch.success) return { ok: false, error: 'The entry for __proto__ is invalid.' };
+    states['__proto__'] = patch.data;
+  }
+  return { ok: true, states, count };
 }
 
 /** What a session did with a feed. */
@@ -219,7 +227,8 @@ export function newsOf(
   for (const [id, x] of Object.entries(now)) {
     const old = was[id];
     const named = patches[id];
-    const time = (k: 'position' | 'state'): number => named?.times?.[k] ?? (sentAt(named ?? {}, clock.ms) || clock.ms);
+    const sent = sentAt(named ?? {}, clock.ms);
+    const time = (k: 'position' | 'state'): number => named?.times?.[k] ?? (Number.isFinite(sent) ? sent : clock.ms);
     if (named?.state) {
       fresh.push(id);
       said[id] = time('state');
@@ -295,15 +304,21 @@ export function readingTime(r: Reading, field?: 'position' | 'state'): number {
   return Number.isFinite(at) ? at : r.received;
 }
 
+// Replacement clears labels, locks and colours. Only a new position can clear a withdrawal.
+const retained = ({ position, state, at, stale }: ExternalState): ExternalState => ({
+  ...(position ? { position } : {}),
+  ...(state ? { state } : {}),
+  ...(at ? { at } : {}),
+  ...(stale ? { stale } : {}),
+});
+
 /** Put one message into the readings. In `replace` mode, what it does not name stays, and ages. */
 export function takeReadings(readings: Map<string, Reading>, patches: ExternalPatches, mode: 'replace' | 'merge', received: number): void {
   const whole = messageTime(patches, received);
   if (mode === 'replace')
     for (const [id, r] of readings) {
       if (Object.hasOwn(patches, id) || newerThan(r.sent, whole)) continue;
-      const { position, state, at, stale } = r.value;
-      if (position || state)
-        readings.set(id, { ...r, left: true, value: { ...(position ? { position } : {}), ...(state ? { state } : {}), ...(at ? { at } : {}), ...(stale ? { stale } : {}) } });
+      if (r.value.position || r.value.state) readings.set(id, { ...r, left: true, value: retained(r.value) });
       else readings.delete(id);
     }
   for (const [id, raw] of Object.entries(patches)) {
@@ -314,10 +329,7 @@ export function takeReadings(readings: Map<string, Reading>, patches: ExternalPa
     }
     const { patch, late } = notOlder(old?.sent ?? {}, raw, received);
     if (late && !FIELDS.some((k) => patch[k] !== undefined)) continue;
-    const base =
-      old && mode === 'replace' && !late
-        ? { ...(old.value.position ? { position: old.value.position } : {}), ...(old.value.state ? { state: old.value.state } : {}), at: old.value.at }
-        : old?.value;
+    const base = old && mode === 'replace' && !late ? retained(old.value) : old?.value;
     const value = mergeState(base, patch);
     if (!value) {
       readings.delete(id);
@@ -353,7 +365,7 @@ const timesOf = (r: Reading): ReadingTimes => ({
  * an old state is unknown. How far that reaches in the network is for the solver to say.
  */
 export function applyAge(readings: ReadonlyMap<string, Reading>, now: number, limitS: number): { states: ExternalStates; stale: string[] } {
-  const states: ExternalStates = {};
+  const states: ExternalStates = Object.create(null);
   const stale: string[] = [];
   for (const [id, r] of readings) {
     const old = (field?: 'position' | 'state') => (now - readingTime(r, field)) / 1000 > limitS;

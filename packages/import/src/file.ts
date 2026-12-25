@@ -35,14 +35,28 @@ export interface ImportResult {
   others?: { page: number; title: string }[];
 }
 
+/** A page that is a picture: only a model can read it, and only the page of the app can draw it. */
+export interface Scan {
+  page: number;
+  pages: number;
+  others: { page: number; title: string }[];
+  /** what to tell the person */
+  first: string;
+  more: string;
+}
 export type FileKind = 'json' | 'csv' | 'dxf' | 'pdf';
 export interface FileRead {
-  result: ImportResult;
+  result?: ImportResult;
   /** the drawing of a DXF as a picture */
   svg?: { text: string; w: number; h: number };
+  scan?: Scan;
 }
 
 export const CHECK = 'The reader makes mistakes. Compare every item and every connection with the drawing before you use the result.';
+// the numbers come from the count by hand in docs/IMPORTERS.md
+const FOREIGN =
+  'On clean CAD one-lines nearly all symbols came out right in our tests. On drawings the reader had not seen before, about 3 of 4 symbols and 7 of 10 connections were right, some of those pointed the wrong way, and busy sheets got many extra items.';
+
 export async function readFile(kind: FileKind, name: string, data: ArrayBuffer, o: { page?: number; svg: boolean }, budget: Budget): Promise<FileRead> {
   switch (kind) {
     case 'json':
@@ -99,7 +113,7 @@ async function fromDxf(name: string, data: ArrayBuffer, svg: boolean, budget: Bu
   const odd = look(drawing, f);
   const r = finish(f.draft);
   return {
-    result: { ...r, issues: [...doubts(odd, r.doc), ...three, ...r.issues], notes: [`Found ${count(r.doc)}.`, ...notes, ...f.notes, CHECK] },
+    result: { ...r, issues: [...doubts(odd, r.doc), ...three, ...r.issues], notes: [`Found ${count(r.doc)}.`, ...notes, ...f.notes, FOREIGN, CHECK] },
     ...(svg ? { svg: { text: picture, w: drawing.w, h: drawing.h } } : {}),
   };
 }
@@ -239,7 +253,7 @@ async function readPdf(name: string, file: PdfFile, page: number | undefined, bu
     .map((p) => ({ page: p.page, title: p.title }));
   const more = others.length ? ` Other pages that could be the one-line: ${others.map((p) => p.page).join(', ')}.` : '';
 
-  if (scan && (!best || best.good === 0)) throw new ImportError('scan', `Page ${scan} is a scan. Choose a vector PDF, DXF drawing or CSV schedule.${more}`);
+  if (scan && (!best || best.good === 0)) return { scan: { page: scan, pages, others, first: `Page ${scan} is a scan: a picture, without lines that can be followed.`, more } };
   if (!best) throw fault ?? new ImportError('nothing-found', `No one-line symbols were found.${more}`);
   budget.report(0.92, 'Checking the result');
   let r;
@@ -263,7 +277,7 @@ async function readPdf(name: string, file: PdfFile, page: number | undefined, bu
       page: best.n,
       pages,
       ...(others.length ? { others } : {}),
-      notes: [...notes, ...best.found.notes, CHECK],
+      notes: [...notes, ...best.found.notes, FOREIGN, CHECK],
     },
   };
 }

@@ -199,7 +199,7 @@ const kvarPerKw = (pf: number) => Math.tan(Math.acos(Math.min(1, pf)));
 export function ratedLoadKw(info: NodeInfo): number | null {
   const r = info.node.rating;
   if (r?.kw) return r.kw;
-  const pf = r?.pf ?? DEFAULT_PF;
+  const { pf } = loadPf(info);
   if (r?.kva) return r.kva * pf;
   if (r?.a && info.vaLine) return ((r.a * info.vaLine) / 1000) * pf;
   return null;
@@ -1222,7 +1222,10 @@ function hazyPower(model: Model, topo: Topology, st: ElectricalState, passes: re
     const ends = [at(node.id, 'line'), at(node.id, 'load')];
     const may = (p: Pass) => p.arcs[ends[0]!]!.some((x) => x.dev === node.id);
     if (!may(most) || may(least) || !ends.every((i) => [...most.reach[i]!.keys()].some((x) => most.without(node.id, x, i)))) continue;
-    for (const i of ends) mark(most, (k) => up(most, i)[k]!);
+    for (const i of ends) {
+      const share = up(most, i);
+      mark(most, (k) => share[k]!);
+    }
   }
   let left = [...inDoubt('sts'), ...inDoubt('ats')];
   for (let moved = true; moved && left.length; ) {
@@ -1660,9 +1663,13 @@ function findings(
     const s = nodes[id]!;
     if (node.type === 'load') {
       const feeds = normal[id]!.terminals.length;
-      const live = normal[id]!.terminals.filter((k) => s.terminals[k]!.live).length;
-      if (feeds && !live) add('load-lost', 'critical', [id], `${tag(id)} has lost power.`);
-      else if (feeds > 1 && live < feeds) add('load-one-feed', 'warning', [id], `${tag(id)} runs on ${live} of ${feeds} feeds.`);
+      // The drawing sets the usual number of feeds. A standby cord can carry the load now.
+      if (feeds && s.status === 'dead') add('load-lost', 'critical', [id], `${tag(id)} has lost power.`);
+      else if (feeds > 1 && s.status === 'energized') {
+        const ends = Object.values(s.terminals);
+        const live = ends.filter(sure).length;
+        if (live < feeds && !ends.some((t) => t.unknown)) add('load-one-feed', 'warning', [id], `${tag(id)} runs on ${live} of ${feeds} feeds.`);
+      }
     }
     if (node.type === 'ups' && !moot.has(id)) {
       const mode = st.ups[id] ?? 'inverter';

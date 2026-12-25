@@ -1,11 +1,39 @@
 /** What the model works out from a document, and what it leaves alone. */
 import { describe, expect, it } from 'vitest';
-import { buildModel, DOUBT, issuesText, MAX_EDGES, MAX_MISTAKES, MAX_NODES, parseOneLine, uncheckedOf, type OneLine, type OneLineInput } from '../src/index';
+import { buildModel, Plant, DOUBT, issuesText, MAX_EDGES, MAX_MISTAKES, MAX_NODES, parseOneLine, uncheckedOf, type OneLine, type OneLineInput } from '../src/index';
 import { doc, model } from './helpers';
 import { SLOW } from '../../../tools/testing/pace';
 
 type Nodes = OneLineInput['nodes'];
 const codes = (m: ReturnType<typeof model>) => m.issues.filter((i) => i.severity !== 'info' || i.code === 'lineup-guessed' || i.code === 'stands-alone').map((i) => i.code);
+
+it('keeps a connection selectable when an inferred lineup would have the same id', () => {
+  const input = doc(
+    [
+      { id: 'U', type: 'utility' },
+      { id: 'B', type: 'bus' },
+    ],
+    [],
+  );
+  const m = model({ ...input, edges: [{ id: 'B:gear', from: 'U', to: 'B' }] });
+  expect(m.edges.has('B:gear')).toBe(true);
+  expect(m.assemblies.has('B:gear')).toBe(false);
+  expect(m.assemblies.get(m.nodes.get('B')!.assembly!)?.buses).toEqual(['B']);
+});
+
+it('reports missing utility and generator inputs without ruling out power when a battery supplies a load', () => {
+  const m = model(
+    doc(
+      [
+        { id: 'B', type: 'battery' },
+        { id: 'L', type: 'load', rating: { kw: 1 } },
+      ],
+      [['B', 'L']],
+    ),
+  );
+  expect(new Plant(m).solution.nodes.L!.status).toBe('energized');
+  expect(m.issues.find((i) => i.code === 'no-source')).toMatchObject({ severity: 'warning', text: 'The one-line has no utility or generator.' });
+});
 
 describe('where a device is mounted', () => {
   const two = (tie: object = {}): Nodes => [

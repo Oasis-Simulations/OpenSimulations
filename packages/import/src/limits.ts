@@ -40,6 +40,8 @@ export const LIMITS = {
   jsonEdges: 40_000,
   /** milliseconds for one file */
   time: 90_000,
+  /** milliseconds for a picture, which a model reads over the network */
+  pictureTime: 900_000,
 } as const;
 
 /** An import that stopped for a reason the user can act on. The message is shown as it is. */

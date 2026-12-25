@@ -1,0 +1,320 @@
+/* The check of an import: the questions on the left, the drawing beside them. */
+.check-body {
+  position: relative;
+  display: grid;
+  grid-row: 3;
+  grid-template: minmax(0, 1fr) / 320px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+.check-body > .review-sheet {
+  grid-area: 1 / 2;
+}
+.check-body > .import-check {
+  grid-area: 1 / 1;
+}
+.check-body:not(:has(> .import-check)) {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+/* the same list, without the page and the reasons */
+.check-body:has(> .import-check) .ols-section[aria-label='Readings to check'] {
+  display: none;
+}
+.import-check {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px 14px;
+  overflow: hidden auto;
+  border-right: 1px solid var(--rule);
+  background: var(--panel);
+}
+.import-check .line {
+  flex-wrap: wrap;
+}
+.check-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.check-head .btn {
+  display: none;
+}
+.check-sum {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.check-sum p,
+.import-check h3,
+.import-check h4 {
+  margin: 0;
+}
+.check-bar {
+  width: 100%;
+  height: 4px;
+  background: var(--rule);
+}
+.check-bar i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+}
+.check-first {
+  padding-left: 9px;
+  border-left: 3px solid var(--warn);
+}
+.check-page {
+  flex: none;
+  margin: 0;
+  border: 1px solid var(--rule);
+  background: #fff;
+}
+.check-page svg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+.check-page rect {
+  fill: none;
+  stroke: var(--warn);
+  stroke-dasharray: 2% 1%;
+}
+.check-page figcaption {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 9px;
+  border-top: 1px solid var(--rule);
+  background: var(--panel);
+  color: var(--ink-2);
+}
+.check-page figcaption span {
+  flex: 1;
+}
+.check-read {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.check-read dt {
+  font-weight: 600;
+}
+.check-read dd {
+  margin: 0;
+}
+.check-tiles,
+.check-lines {
+  display: grid;
+  gap: 6px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.check-tiles {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.check-tiles li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.check-tiles button {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.check-tiles svg {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--rule);
+  background: #fff;
+}
+.check-tiles rect {
+  fill: none;
+  stroke: var(--warn);
+}
+.check-tiles :is(b, span) {
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+.check-tiles b {
+  font-weight: 600;
+}
+.check-tiles button span {
+  color: var(--ink-2);
+}
+.check-tiles label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  font-size: 12px;
+}
+.check-tiles [data-off] button {
+  opacity: 0.55;
+}
+.check-lines label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.check-list {
+  display: grid;
+  margin: 0 -14px;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+  list-style: none;
+}
+.check-list button {
+  display: grid;
+  width: 100%;
+  padding: 7px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--rule-soft);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.check-list button:hover,
+.check-list [aria-current] {
+  background: var(--paper);
+}
+.check-list [aria-current] {
+  box-shadow: inset 3px 0 0 var(--ink);
+}
+/* what the whole room hangs on */
+.check-list [data-first] b::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  background: var(--warn);
+}
+.check-list span {
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.check-remarks summary {
+  padding-block: 4px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.check-remarks ul {
+  display: grid;
+  margin: 0 -14px;
+  padding: 0;
+  list-style: none;
+}
+.check-remarks :is(button, p) {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 6px 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.check-remarks button {
+  cursor: pointer;
+}
+.check-remarks button:hover {
+  background: var(--paper);
+}
+.check-remarks .mark {
+  margin-top: 4px;
+}
+/* the sheet itself, so that a wrong one is seen at a glance */
+/* a wide picture or a row of buttons may not push the words off a phone */
+.import-step {
+  grid-template-columns: minmax(0, 1fr);
+}
+.import-step > .line {
+  flex-wrap: wrap;
+}
+.wrong-sheet {
+  max-width: 100%;
+  max-height: 34vh;
+  border: 1px solid var(--rule);
+  background: #fff;
+}
+
+@media (max-width: 760px) {
+  .check-body {
+    grid-template: minmax(0, 46%) minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .check-body:not(:has(> .import-check)) {
+    grid-template: 0 minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .check-body > .review-sheet {
+    grid-area: 2 / 1;
+  }
+  .import-check {
+    border-right: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  /* While one item is checked the drawing takes at least 45 of 100 lines. The question stands over it
+     with its answers, and what belongs to the whole import comes back when nothing is picked. */
+  .review[data-checking] :is(.review-name, .reader-notes, .choice, .small-field, .review-open) {
+    display: none;
+  }
+  .review[data-checking] .review-head {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+  }
+  .review[data-checking] .review-head > div:first-child {
+    min-width: 0;
+  }
+  .review[data-checking] .review-head h2 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .review[data-checking] .check-body {
+    grid-template-rows: fit-content(26%) minmax(0, 1fr);
+  }
+  .review[data-checking] .import-check[data-step] :is(.check-sum, .check-page) {
+    display: none;
+  }
+  .review[data-checking] .import-check {
+    gap: 6px;
+    padding-block: 8px;
+  }
+  .review[data-checking] .check-head .btn {
+    display: inline-flex;
+  }
+  .review[data-checking] .check-go {
+    position: sticky;
+    z-index: 1;
+    bottom: -8px;
+    flex-wrap: nowrap;
+    margin: 0 -14px;
+    padding: 6px 14px 8px;
+    background: var(--panel);
+  }
+  .review[data-checking] .ols-panel:not(:focus-within) {
+    max-height: 92px;
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "name": "@openline3d/viewer",
+  "version": "0.1.0",
+  "description": "The embeddable 3D room: cameras, conductors, live state, building models and image export.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./src/index.tsx",
+  "types": "./src/index.tsx",
+  "exports": {
+    ".": "./src/index.tsx",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node ../../tools/build/packages.mjs viewer"
+  },
+  "dependencies": {
+    "@openline3d/bim": "workspace:*",
+    "@openline3d/core": "workspace:*",
+    "@openline3d/equipment": "workspace:*",
+    "@openline3d/layout": "workspace:*",
+    "@openline3d/scene-kit": "workspace:*",
+    "@openline3d/session": "workspace:*",
+    "@react-three/drei": "10.7.7",
+    "@react-three/postprocessing": "3.0.4",
+    "fflate": "0.8.4",
+    "postprocessing": "6.39.2"
+  },
+  "peerDependencies": {
+    "@react-three/fiber": "^9.4.0",
+    "@types/react": "^19.0.0",
+    "@types/three": ">=0.180.0 <0.186.0",
+    "react": ">=19.0.0 <19.4.0",
+    "react-dom": ">=19.0.0 <19.4.0",
+    "three": ">=0.180.0 <0.186.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    },
+    "@types/three": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@react-three/fiber": "9.6.1",
+    "@types/react": "19.2.2",
+    "@types/three": "0.185.1",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "three": "0.185.1"
+  }
+}

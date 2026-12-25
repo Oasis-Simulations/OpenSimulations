@@ -1,0 +1,28 @@
+{
+  "name": "@openline3d/example-embed",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@openline3d/core": "workspace:*",
+    "@openline3d/equipment": "workspace:*",
+    "@openline3d/layout": "workspace:*",
+    "@openline3d/scene-kit": "workspace:*",
+    "@openline3d/session": "workspace:*",
+    "@openline3d/viewer": "workspace:*",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "@types/three": "0.185.1",
+    "@vitejs/plugin-react": "4.7.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "three": "0.185.1",
+    "vite": "6.4.6"
+  }
+}

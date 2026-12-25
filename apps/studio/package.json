@@ -1,0 +1,40 @@
+{
+  "name": "@openline3d/studio",
+  "private": true,
+  "version": "0.1.0",
+  "description": "The product: a one-line diagram next to the 3D room it describes.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "node ../../tools/build/studio.mjs",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-mono": "5.3.2",
+    "@fontsource/ibm-plex-sans": "5.3.1",
+    "@fontsource/ibm-plex-sans-condensed": "5.3.1",
+    "@openline3d/bim": "workspace:*",
+    "@openline3d/core": "workspace:*",
+    "@openline3d/equipment": "workspace:*",
+    "@openline3d/import": "workspace:*",
+    "@openline3d/layout": "workspace:*",
+    "@openline3d/scene-kit": "workspace:*",
+    "@openline3d/session": "workspace:*",
+    "@openline3d/sheet": "workspace:*",
+    "@openline3d/viewer": "workspace:*",
+    "@react-three/drei": "10.7.7",
+    "@react-three/fiber": "9.6.1",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "@types/three": "0.185.1",
+    "@vitejs/plugin-react": "4.7.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "three": "0.185.1",
+    "vite": "6.4.6",
+    "zod": "4.6.7",
+    "zustand": "5.0.8"
+  }
+}

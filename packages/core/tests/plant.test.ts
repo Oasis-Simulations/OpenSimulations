@@ -26,6 +26,69 @@ describe('plant', () => {
     }
   });
 
+  it.each(['normal', 'emergency'] as const)('refuses a manual transfer immediately after loss of the %s input', (to) => {
+    const p = new Plant(
+      model(
+        doc(
+          [
+            { id: 'U1', type: 'utility' },
+            { id: 'U2', type: 'utility' },
+            { id: 'A', type: 'ats' },
+            { id: 'L', type: 'load', rating: { kw: 10 } },
+          ],
+          [
+            ['U1', 'A', 'normal'],
+            ['U2', 'A', 'emergency'],
+            ['A', 'L'],
+          ],
+        ),
+      ),
+    );
+    p.step(1);
+    expect(p.apply({ cmd: 'ats.mode', id: 'A', to: 'manual' }).ok).toBe(true);
+    if (to === 'normal') {
+      expect(p.apply({ cmd: 'ats.transfer', id: 'A', to: 'emergency' }).ok).toBe(true);
+      p.step(1);
+    }
+    const before = p.state.ats.A!.position;
+    expect(p.apply({ cmd: 'utility.set', id: to === 'normal' ? 'U1' : 'U2', on: false }).ok).toBe(true);
+    expect(p.solution.nodes.A!.terminals[to]!.live).toBe(false);
+    const transfer = () => p.apply({ cmd: 'ats.transfer', id: 'A', to });
+    const refused = transfer();
+    expect(refused).toMatchObject({ ok: false, reason: expect.stringMatching(/source not available/) });
+    p.step(1);
+    expect(p.state.ats.A!.position).toBe(before);
+    expect(p.solution.nodes.L!.status).toBe('energized');
+    expect(transfer()).toEqual(refused);
+  });
+
+  it.each([true, false])('replays a feed gap without repeating a command, drained first: %s', (drained) => {
+    const p = new Plant(
+      model(
+        doc(
+          [
+            { id: 'U', type: 'utility' },
+            { id: 'M', type: 'breaker' },
+            { id: 'L', type: 'load', rating: { kw: 50 } },
+          ],
+          [
+            ['U', 'M'],
+            ['M', 'L'],
+          ],
+        ),
+      ),
+    );
+    p.follow({ M: 'closed' });
+    p.step(1);
+    expect(p.apply({ cmd: 'load.set', id: 'L', kw: 25 }).ok).toBe(true);
+    const earlier = drained ? p.drain() : [];
+    p.step(1);
+    p.follow({ M: 'closed' }, { stale: ['M'], silent: { M: { position: 2 } } });
+    expect(p.state.loads.L).toBe(25);
+    expect(p.solution.nodes.L!.status).toBe('unknown');
+    expect([...earlier, ...p.drain()].filter((e) => e.id === 'L' && e.kind === 'action')).toHaveLength(1);
+  });
+
   it('rides through a utility loss: battery, generator start, transfer, return', () => {
     const p = plant('data-hall-2n');
     expect(p.apply({ cmd: 'utility.set', id: 'UTIL-A', on: false }).ok).toBe(true);

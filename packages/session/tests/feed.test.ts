@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { claimsSafety, isReference, looksLikeState, parseOneLine, SCHEMA_ID, STATE_COLORS, type ExternalPatches, type OneLineInput } from '@openline3d/core';
-import { applyAge, createSession, MAX_FEED_CHARS, MAX_FEED_ITEMS, parseFeed, readingTime, takeReadings, type Reading, type Session } from '../src/index';
+import { applyAge, createSession, MAX_FEED_CHARS, MAX_FEED_ITEMS, newsOf, parseFeed, readingTime, takeReadings, type Reading, type Session } from '../src/index';
 import { SLOW } from '../../../tools/testing/pace';
 
 const read = (json: unknown) => {
@@ -48,10 +48,29 @@ describe('parseFeed', () => {
     expect(parseFeed(' '.repeat(MAX_FEED_CHARS + 1)).ok).toBe(false);
     expect(parseFeed(Object.fromEntries(Array.from({ length: MAX_FEED_ITEMS + 1 }, (_, i) => [`n${i}`, {}]))).ok).toBe(false);
   });
-  it('treats an id named like a builtin as an id', () => {
-    const r = parseFeed('{"__proto__":{"state":"dead"},"constructor":{"state":"dead"}}');
+  it('keeps a builtin id in a parsed message and reports it as unknown', () => {
+    const r = parseFeed('{"__proto__":{"state":"dead"}}');
+    if (!r.ok) throw new Error(r.error);
+    expect(r.count).toBe(1);
+    expect(Object.keys(r.states)).toEqual(['__proto__']);
+    expect(Object.getPrototypeOf(r.states)).toBeNull();
+    expect(r.states['__proto__']).toEqual({ state: 'dead' });
+    const s = open('server-room');
+    s.getState().feed({ DM: { position: 'open' } });
+    expect(s.getState().feed(r.states)).toMatchObject({ ok: true, unknownIds: ['__proto__'] });
+    expect(s.getState().external.DM).toMatchObject({ position: 'open', stale: true });
+    expect(s.getState().paced).toBe(true);
+    const readings = new Map<string, Reading>();
+    takeReadings(readings, r.states, 'replace', 100);
+    expect(Object.keys(applyAge(readings, 200, 30).states)).toEqual(['__proto__']);
+  });
+  it('validates a builtin id like any other entry', () => {
+    expect(parseFeed('{"__proto__":{"state":"bad"}}').ok).toBe(false);
+    const r = parseFeed('{"constructor":{"state":"dead"},"__proto__":null}');
+    if (!r.ok) throw new Error(r.error);
+    expect(r.states.constructor).toEqual({ state: 'dead' });
+    expect(r.states['__proto__']).toBeNull();
     expect(({} as Record<string, unknown>).state).toBeUndefined();
-    if (r.ok) expect(r.states.constructor).toEqual({ state: 'dead' });
   });
 });
 
@@ -254,20 +273,39 @@ describe('a session with a feed', () => {
     expect(codes(s).filter((c) => c === 'feed-conflict')).toHaveLength(3);
     for (const id of ['MSB-BUS-A', '52-P1-A', 'GEN-A']) expect(s.getState().views[id], id).toMatchObject({ tone: 'live', conflict: expect.any(String), alert: expect.any(String) });
   });
-  it('never shows green for what may be live, for every breaker of every sample', () => {
-    // truth: any position at all. The feed knows all but one breaker.
-    for (const id of ['industrial-mv', 'server-room', 'commercial-service']) {
-      const s = open(id);
-      const breakers = [...s.getState().model.nodes.values()].filter((n) => n.node.type === 'breaker').map((n) => n.node.id);
-      for (const hidden of breakers) {
-        s.getState().feed({ [hidden]: { position: 'open' } });
-        s.getState().feed({ [breakers.find((b) => b !== hidden)!]: { lockCount: 1 } });
-        const shown = Object.values(s.getState().views).filter((v) => v.tone === 'dead');
-        s.getState().feed({ [hidden]: { position: 'closed' } });
-        for (const v of shown) expect(tone(s, v.id), `${id}: ${v.id} with ${hidden} not known`).toBe('dead');
-        s.getState().feed({});
+  it.each([
+    ['industrial-mv', 20],
+    ['server-room', 10],
+    ['commercial-service', 14],
+    ['data-hall-2n', 42],
+  ] as const)('checks each breaker in %s against both possible positions', (id, expected) => {
+    const s = open(id);
+    const { feed, takeAsIs, doc } = s.getState();
+    const breakers = doc.nodes.filter((n) => n.type === 'breaker');
+    const exercised = new Set<string>();
+    // Start with normal wiring, then open all the breakers to include dead branches
+    // even in rooms where every load is normally supplied.
+    for (const allOpen of [false, true]) {
+      const known: ExternalPatches = Object.fromEntries(breakers.map((n) => [n.id, { position: allOpen ? 'open' : (n.normal ?? 'closed') }]));
+      for (const { id: hidden } of breakers) {
+        feed(known);
+        takeAsIs();
+        const partial = { ...known };
+        delete partial[hidden];
+        feed(partial);
+        expect(s.getState().views[hidden]!.positionKnown, hidden).toBe(false);
+        const dark = Object.values(s.getState().views).filter((v) => v.tone === 'dead');
+        for (const position of ['open', 'closed'] as const) {
+          feed({ ...known, [hidden]: { position } });
+          expect(s.getState().views[hidden], hidden).toMatchObject({ position, positionKnown: true });
+          const wrong = dark.filter((v) => tone(s, v.id) !== 'dead').map((v) => v.id);
+          expect(wrong, hidden + ' ' + position).toEqual([]);
+        }
+        if (dark.length) exercised.add(hidden);
       }
     }
+    expect(breakers).toHaveLength(expected);
+    expect(exercised.size).toBe(expected);
   });
 });
 
@@ -309,6 +347,40 @@ describe('a session', () => {
 describe('age', () => {
   const now = Date.parse('2026-01-15T10:00:00Z');
   const at = (s: number) => new Date(now - s * 1000).toISOString();
+  it('keeps a reading and loss stamped at the Unix epoch', () => {
+    const patch = { M: { position: 'open', state: 'dead', at: new Date(0).toISOString() } } as const;
+    const news = newsOf({}, patch, patch, { ms: 99_000, lastS: 0 });
+    expect(news.said).toEqual({ M: 0 });
+    expect(news.lossAt).toBe(0);
+    expect(newsOf({}, { M: { state: 'dead' } }, { M: { state: 'dead' } }, { ms: 99_000, lastS: 0 }).said).toEqual({ M: 99_000 });
+  });
+  it.each(['replace', 'merge'] as const)('does not revive a withdrawn position after a label-only %s message', (mode) => {
+    const s = make(
+      [
+        { id: 'U', type: 'utility' },
+        { id: 'M', type: 'breaker' },
+        { id: 'L', type: 'load', rating: { kw: 10 } },
+      ],
+      [
+        ['U', 'M'],
+        ['M', 'L'],
+      ],
+    );
+    const readings = new Map<string, Reading>();
+    const send = (patch: ExternalPatches, seconds: number) => {
+      const received = now + seconds * 1000;
+      takeReadings(readings, patch, mode, received);
+      const { states } = applyAge(readings, received, 30);
+      expect(s.getState().feed(states, false, received).ok).toBe(true);
+      return tone(s, 'L');
+    };
+    expect(send({ M: { position: 'open' } }, 0)).toBe('dead');
+    expect(send({ M: { position: null } }, 1)).toBe('unknown');
+    expect(send({ M: { label: 'WO-42' } }, 2)).toBe('unknown');
+    expect(s.getState().external.M).toMatchObject({ position: 'open', stale: true, label: 'WO-42', times: { position: now } });
+    expect(send({ M: { position: 'closed' } }, 3)).toBe('live');
+    expect(s.getState().views.M!.positionKnown).toBe(true);
+  });
   it('believes the older of the two times, and never a time in the future', () => {
     expect(readingTime({ value: { at: at(60) }, received: now })).toBe(now - 60_000);
     expect(readingTime({ value: { at: at(-60) }, received: now })).toBe(now);

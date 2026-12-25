@@ -61,6 +61,29 @@ describe('session', () => {
     expect(after['CHWP-B']).toBe(before['CHWP-B']);
     expect(after['PDU2-B']!.tone).toBe('live');
   });
+  it('distinguishes commas in one source id from a list of sources when restoring views', () => {
+    const names = ['a,b', 'a', 'b'];
+    const result = parseOneLine({
+      schema: 'open-line-3d/1',
+      id: 'supply',
+      name: 'Supply',
+      nodes: [...names.map((id) => ({ id, type: 'utility', syncGroup: 'grid' })), { id: 'bus', type: 'bus' }],
+      edges: names.map((from) => ({ from, to: 'bus' })),
+    });
+    if (!result.ok) throw new Error('Invalid supply document');
+    const s = createSession(result.doc);
+    const restore = (single: boolean) =>
+      s.getState().restore({
+        ...s.getState().plant.snapshot(),
+        utilities: { 'a,b': single, a: !single, b: !single },
+      });
+    restore(true);
+    expect(s.getState().views.bus!.sources).toEqual(['a,b']);
+    restore(false);
+    expect(s.getState().solution.nodes.bus!.sources).toEqual(['a', 'b']);
+    expect(s.getState().views.bus!.sources).toEqual(['a', 'b']);
+  });
+
   it('does not wake subscribers while nothing happens', () => {
     const s = open('commercial-service');
     let n = 0;
@@ -152,6 +175,22 @@ describe('what a step expects', () => {
 });
 
 describe('live feed', () => {
+  it('uses the incoming time of a late full message for omitted breakers', () => {
+    const s = open('server-room');
+    const at = (seconds: number) => new Date(seconds * 1000).toISOString();
+    const { feed } = s.getState();
+    feed({ DM: { position: 'closed', at: at(10) }, E1: { position: 'open', at: at(9) } }, false, 11000);
+    feed({ DM: { position: 'open', at: at(5) } }, false, 12000);
+    expect(s.getState().views.DM).toMatchObject({ position: 'closed', positionKnown: true });
+    expect(s.getState().views.E1).toMatchObject({ position: 'open', positionKnown: true, stale: false });
+    // A first lock count can be accepted without changing the newer position or its time.
+    feed({ DM: { position: 'open', lockCount: 2, at: at(6) } }, false, 12500);
+    expect(s.getState().external.DM).toMatchObject({ position: 'closed', at: at(10), lockCount: 2 });
+    // A genuinely newer full message does invalidate the omitted position.
+    feed({ DM: { position: 'closed', at: at(13) } }, false, 14000);
+    expect(s.getState().views.E1).toMatchObject({ positionKnown: false, stale: true });
+  });
+
   it('moves the breakers, carries the result downstream and locks out local commands', () => {
     const s = open('data-hall-2n');
     s.getState().feed({ '52-P1-A': { position: 'open', lockCount: 2, label: 'WO-118' }, nonsense: { position: 'open' } });

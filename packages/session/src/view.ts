@@ -247,7 +247,12 @@ export function edgeView(s: EdgeSolution): EdgeView {
 
 export function same<T extends object>(a: T, b: T): boolean {
   const ka = Object.keys(a) as (keyof T)[];
-  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k] || (Array.isArray(a[k]) && Array.isArray(b[k]) && String(a[k]) === String(b[k])));
+  if (ka.length !== Object.keys(b).length) return false;
+  return ka.every((k) => {
+    const x = a[k];
+    const y = b[k];
+    return x === y || (Array.isArray(x) && Array.isArray(y) && x.length === y.length && x.every((item, i) => item === y[i]));
+  });
 }
 
 /** Colours of the states, for screens. Never the only sign: every use also has a shape or a word. */

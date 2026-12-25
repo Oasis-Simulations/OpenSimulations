@@ -1,0 +1,19 @@
+Textures in this folder
+=======================
+
+All of them are CC0 1.0 Universal (public domain dedication). You may use, change and sell them, and
+no credit is needed. The full licence: https://creativecommons.org/publicdomain/zero/1.0/
+
+Files                                                Source asset                      Licence   Link
+---------------------------------------------------  --------------------------------  --------  ----------------------------------------------
+concrete/color.jpg, normal.jpg, roughness.jpg        ambientCG, Concrete034            CC0 1.0   https://ambientcg.com/view?id=Concrete034
+sealedconcrete/color.jpg, normal.jpg, roughness.jpg  Poly Haven, Concrete Floor 02     CC0 1.0   https://polyhaven.com/a/concrete_floor_02
+galvsteel/normal.jpg, roughness.jpg                  Poly Haven, Metal Plate 02        CC0 1.0   https://polyhaven.com/a/metal_plate_02
+
+The ambientCG files are the 1K set, made smaller (512 px wide). The Poly Haven files are the 1K set,
+compressed again. Nothing else was changed.
+
+The licence of each site: https://docs.ambientcg.com/license/ and https://polyhaven.com/license
+
+Every other texture of this package is drawn in code (src/drawn.ts and the files that use it, src/print.ts) and has the
+licence of the repository.

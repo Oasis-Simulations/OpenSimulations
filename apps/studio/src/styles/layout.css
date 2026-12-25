@@ -1,0 +1,552 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+.top {
+  position: relative;
+  z-index: 30;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--bar);
+  padding: 0 6px;
+  border-bottom: 1px solid var(--rule);
+}
+.top .bar {
+  width: 1px;
+  height: 18px;
+  margin: 0 5px;
+  background: var(--rule);
+}
+.product-name {
+  flex: none;
+  min-height: var(--control);
+  padding: 0 6px;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--ink-3);
+  font: 500 13px/18px var(--sans);
+  cursor: pointer;
+}
+.product-name:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.doc-menu {
+  min-width: 0;
+}
+.doc-menu > .btn {
+  max-width: 100%;
+}
+.doc-name {
+  overflow: hidden;
+  max-width: 330px;
+  font: 600 15px/20px var(--sans);
+  text-overflow: ellipsis;
+}
+.find {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-left: 6px;
+}
+.find > .icon {
+  position: absolute;
+  left: 7px;
+  color: var(--ink-3);
+}
+.find input {
+  width: 150px;
+  padding-left: 27px;
+}
+.find-list {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  width: 320px;
+  padding: 4px 0;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  background: var(--field);
+}
+.find-list li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.find-list li small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.find-list li[aria-selected='true'],
+.find-list li:hover {
+  background: var(--press);
+}
+.find-list .none {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.notice {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 3px 6px 3px 14px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--field);
+}
+
+.welcome small {
+  color: var(--ink-2);
+}
+[data-narrow] .notice.welcome > .btn-line {
+  grid-row: 2;
+  margin: 4px 0;
+}
+/* the window that the button opens says the same */
+[data-narrow] .welcome small {
+  display: none;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.work {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.work[data-hidden] {
+  visibility: hidden;
+}
+.panes {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.panes:not([data-single]) > .pane-drawing {
+  flex: 0 0 var(--split);
+}
+.pane[data-hidden] {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+}
+.pane-head {
+  position: relative;
+  z-index: 20;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--head);
+  padding: 0 4px 0 14px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--panel);
+}
+.pane-head h2 {
+  flex: 1;
+  overflow: hidden;
+  font: 600 13px/18px var(--sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pane-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pane-tools .choice button {
+  min-height: calc(var(--control) - 4px);
+}
+.pane-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.pane-drawing .pane-body {
+  background: var(--paper);
+}
+.pane-room .pane-body {
+  background: #cdd2d4;
+}
+.sheet-view,
+.room-view {
+  position: absolute;
+  inset: 0;
+}
+.ols.sheet-view,
+.ols.review-sheet {
+  --ols-desk: #cdd2d4;
+  --ols-paper: var(--paper);
+  --ols-ink: var(--ink);
+  --ols-soft: var(--ink-3);
+  --ols-panel: var(--panel);
+  --ols-panel-line: var(--rule);
+}
+.sheet-view .ols-controls {
+  border-radius: 2px;
+}
+.ol3d.room-3d {
+  font-family: var(--sans);
+}
+/* one loading text, the one that counts the files */
+.room-view .ol3d-veil p {
+  display: none;
+}
+.room-view[data-picking] canvas {
+  cursor: crosshair !important;
+}
+.room-loading {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #cdd2d4;
+}
+.no-room {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--panel);
+}
+.no-room-text {
+  max-width: 62ch;
+}
+.no-room-text .btn {
+  margin-top: 8px;
+}
+.floor-plan {
+  flex: 1;
+  min-height: 0;
+}
+.floor-plan svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.floor-plan .units [data-unit] {
+  cursor: pointer;
+}
+.floor-plan .units [data-on] rect {
+  fill: var(--press);
+  stroke-width: 5;
+}
+.pick-hint {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  background: var(--ink);
+  color: #fff;
+  transform: translateX(-50%);
+}
+
+.walk-hint {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 6px 12px;
+  border-radius: 2px;
+  background: var(--ink);
+  color: #fff;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.walk-hint kbd {
+  color: var(--ink);
+}
+/* beside the round pad, and not across the middle of a small room */
+@media (pointer: coarse) {
+  .walk-hint {
+    left: calc(max(18px, env(safe-area-inset-left)) + 126px);
+    bottom: max(22px, env(safe-area-inset-bottom));
+    max-width: calc(100% - 156px);
+    transform: none;
+  }
+}
+
+/* what a change of equipment did: over the picture, which must not change its size while two models are compared */
+.swap-note {
+  position: absolute;
+  z-index: 6;
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+  padding: 4px 38px 4px 12px;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  background: var(--field);
+}
+.swap-note > .btn-icon {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+}
+/* no keys on a telephone, and the picture under it is small */
+[data-narrow] .swap-note {
+  padding-block: 2px;
+}
+[data-narrow] .swap-note kbd {
+  display: none;
+}
+.swap-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+
+.splitter {
+  position: relative;
+  z-index: 10;
+  flex: none;
+  background: var(--rule);
+  touch-action: none;
+}
+.splitter::after {
+  content: '';
+  position: absolute;
+}
+.splitter-x {
+  width: 5px;
+  border: solid var(--rule);
+  border-width: 0 1px;
+  background: var(--chrome);
+  cursor: col-resize;
+}
+.splitter-y {
+  height: 5px;
+  border: solid var(--rule);
+  border-width: 1px 0;
+  background: var(--chrome);
+  cursor: row-resize;
+}
+.splitter-x::after {
+  inset: 0 -4px;
+}
+.splitter-y::after {
+  inset: -4px 0;
+}
+.splitter:hover,
+.splitter:focus-visible,
+.splitter:active {
+  background: var(--ink-2);
+  outline: 0;
+}
+
+.status {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 32px;
+  padding: 0 6px;
+  border-top: 1px solid var(--rule);
+}
+.status > button {
+  min-height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  cursor: pointer;
+}
+.status > button:hover {
+  background: var(--hover);
+}
+.status-problems {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 500;
+}
+.status-problems span {
+  white-space: nowrap;
+}
+.status-battery {
+  flex: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.status-feed {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-feed[data-level='stale'],
+.status-feed[data-level='bad'] {
+  font-weight: 600;
+}
+.status-text {
+  overflow: hidden;
+  flex: 0 1 auto;
+  color: var(--ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status > .model-note {
+  flex: none;
+  max-width: none;
+}
+@media (max-width: 1279px) {
+  .status-saved {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  /* the name of the drawing needs the room; Help still says what the page is */
+  .product-name,
+  .product-name + .bar {
+    display: none;
+  }
+  .status > .model-note {
+    display: none;
+  }
+}
+.clock {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.clock .choice button {
+  min-height: calc(var(--control) - 4px);
+  font: 500 12px/16px var(--mono);
+}
+/* disabled controls answer to nobody, so the reason stands beside them */
+.clock-why {
+  margin-right: 4px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.clock-time {
+  min-width: 56px;
+  margin-right: 4px;
+  text-align: right;
+}
+
+/* one pane at a time */
+[data-narrow] .top {
+  gap: 0;
+  padding: 0 2px;
+}
+/* the text over the way back, not beside it in a narrow column */
+[data-narrow] .notice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  justify-items: start;
+  gap: 0 10px;
+}
+[data-narrow] .notice > .btn-link {
+  grid-row: 2;
+  margin-left: -4px;
+}
+[data-narrow] .notice > .btn-icon {
+  grid-column: 2;
+  grid-row: 1;
+}
+[data-narrow] .doc-menu {
+  flex: 1;
+}
+[data-narrow] .menu-only > .btn > .icon:last-child {
+  display: none;
+}
+.narrow-switch {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--rule);
+}
+.narrow-switch .btn {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+[data-narrow] .work[data-dock='true'] > .panes {
+  flex: 1 1 56%;
+}
+[data-narrow] .status {
+  height: auto;
+  min-height: 40px;
+  gap: 4px;
+  padding: 2px 4px calc(2px + env(safe-area-inset-bottom));
+}
+[data-narrow] .status-text {
+  display: none;
+}
+[data-narrow] .status-problems {
+  gap: 6px;
+  padding: 0 4px;
+}
+/* the count and its mark are enough to see here; the words stay for a screen reader */
+[data-narrow] .status-problems .word {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+[data-narrow] .status-battery {
+  padding: 0 4px;
+}
+.app:not([data-narrow]) .narrow-only,
+[data-narrow] .wide-only,
+/* on a phone the time left is worth more than the time that has passed */
+[data-narrow] .status:has(.status-battery) .clock-time {
+  display: none;
+}
+[data-narrow] .status-feed {
+  display: none;
+}
+/* the switch above already says which pane this is */
+[data-narrow] .pane-drawing .pane-head {
+  display: none;
+}
+/* as wide as the page: a strip of buttons beside an open menu is easy to press by mistake */
+[data-narrow] .top .menu-panel {
+  position: fixed;
+  top: calc(var(--bar) + 2px);
+  right: 4px;
+  left: 4px;
+  max-width: none;
+}

@@ -1,0 +1,49 @@
+{
+  "name": "@openline3d/bim",
+  "version": "0.1.0",
+  "description": "Loads IFC and GLB building models, matches equipment tags to building elements, and writes IFC.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node ../../tools/build/packages.mjs bim"
+  },
+  "dependencies": {
+    "@openline3d/core": "workspace:*",
+    "web-ifc": "0.0.74"
+  },
+  "peerDependencies": {
+    "@types/three": ">=0.180.0 <0.186.0",
+    "three": ">=0.180.0 <0.186.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/three": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/three": "0.185.1",
+    "three": "0.185.1"
+  }
+}

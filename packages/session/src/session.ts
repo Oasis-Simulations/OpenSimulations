@@ -10,7 +10,6 @@ import {
   TICK_S,
   type Command,
   type CommandResult,
-  type ExternalPatch,
   type ExternalPatches,
   type ExternalStates,
   type Issue,
@@ -212,10 +211,13 @@ export function createSession(doc: OneLine): Session {
         const s = get();
         const r = checkStates(states);
         if (!r.ok) return { ok: false, error: r.error, unknownIds: [], ignored: [] };
+        // Only the incoming readings date this message. Retained positions can be newer.
+        const whole = messageTime(r.states, now);
         const fit = fitToModel(s.model, r.states);
         // only a full message with nothing in it ends the feed; one with ids that we do not have is still a message
         const over = !merge && !r.count;
         const patches: ExternalPatches = {};
+        const retained = new Set<string>();
         if (over) sent = new Map();
         for (const [id, x] of Object.entries(over ? {} : fit.states)) {
           if (!x) {
@@ -226,12 +228,12 @@ export function createSession(doc: OneLine): Session {
           const old = sent.get(id) ?? {};
           // with `times` it comes from `takeReadings`, which has put the messages in order
           const { patch, late } = x.times ? { patch: x, late: false } : notOlder(old, x, now);
-          // what a late full message has nothing new about stays as it is
-          patches[id] = late && !merge ? { ...patchOf(s.external[id]), ...patch } : patch;
+          // Keep the old fields in place without counting them as fresh readings.
+          if (late && !merge) retained.add(id);
+          patches[id] = patch;
           sent.set(id, sentNow(old, patch, now));
         }
-        const whole = messageTime(patches, now);
-        const external = over ? {} : nextStates(s.external, patches, merge, (id) => newerThan(sent.get(id), whole));
+        const external = over ? {} : nextStates(s.external, patches, merge, (id) => retained.has(id) || newerThan(sent.get(id), whole));
         const { positions, more } = factsOf(external);
         const paced = tells(external);
         if (paced && !s.paced) s.plant.loseTrack('A live feed began. What the devices did before is not known until they have settled');
@@ -259,9 +261,6 @@ export function createSession(doc: OneLine): Session {
   });
   return store;
 }
-
-/** What an item shows now, as a message would say it. */
-const patchOf = (x: ExternalStates[string] | undefined): ExternalPatch => ({ ...x });
 
 /** A feed that gives only locks, labels and colours tells nothing about the plant. */
 const tells = (x: ExternalStates): boolean => Object.values(x).some((v) => v.position || v.state);
@@ -309,32 +308,29 @@ function shows(s: Pick<SessionState, 'plant' | 'views'>, x: NonNullable<Procedur
   const v = s.views[x.id];
   if (!v) return false;
   const st = s.plant.state;
-  const met = (): boolean => {
-    if (v.tone === 'unknown') return (x.state === 'closed' || x.state === 'open') && v.positionKnown && (v.position === 'closed') === (x.state === 'closed') && v.position !== null;
-    // what a device did that hangs on something unknown is not known either
-    if (!v.positionKnown && x.state !== 'energized' && x.state !== 'dead') return false;
-    switch (x.state) {
-      case 'energized':
-        return v.tone === 'live' || v.tone === 'backfeed';
-      case 'dead':
-        return v.tone === 'dead';
-      case 'closed':
-        return v.position === 'closed';
-      case 'open':
-        return v.position !== null && v.position !== 'closed';
-      case 'on-inverter':
-      case 'on-bypass':
-      case 'on-battery':
-        return st.ups[x.id]?.mode === x.state.slice(3);
-      case 'on-normal':
-      case 'on-emergency':
-        return st.ats[x.id]?.position === x.state.slice(3);
-      case 'on-source-1':
-      case 'on-source-2':
-        return st.sts[x.id] === (x.state === 'on-source-1' ? 's1' : 's2');
-    }
-  };
-  return met();
+  if (v.tone === 'unknown') return (x.state === 'closed' || x.state === 'open') && v.positionKnown && (v.position === 'closed') === (x.state === 'closed') && v.position !== null;
+  // what a device did that hangs on something unknown is not known either
+  if (!v.positionKnown && x.state !== 'energized' && x.state !== 'dead') return false;
+  switch (x.state) {
+    case 'energized':
+      return v.tone === 'live' || v.tone === 'backfeed';
+    case 'dead':
+      return v.tone === 'dead';
+    case 'closed':
+      return v.position === 'closed';
+    case 'open':
+      return v.position !== null && v.position !== 'closed';
+    case 'on-inverter':
+    case 'on-bypass':
+    case 'on-battery':
+      return st.ups[x.id]?.mode === x.state.slice(3);
+    case 'on-normal':
+    case 'on-emergency':
+      return st.ats[x.id]?.position === x.state.slice(3);
+    case 'on-source-1':
+    case 'on-source-2':
+      return st.sts[x.id] === (x.state === 'on-source-1' ? 's1' : 's2');
+  }
 }
 
 /** The clock of a session, to bring its plant to this moment. */

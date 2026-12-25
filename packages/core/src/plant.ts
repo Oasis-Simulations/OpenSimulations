@@ -629,6 +629,8 @@ export class Plant {
     const mark = this.marks[start]!;
     const deeds = this.journal.slice(mark.at - this.dropped);
     const { events } = this;
+    // A replay reconstructs the state. Keep its events out of the pending history.
+    this.events = [];
     const here = this.stands();
     this.marks.length = start + 1;
     this.journal.length = mark.at - this.dropped;
@@ -1776,15 +1778,18 @@ export class Plant {
         if (!s.ats[c.id]) return no(`${info.tag} is not a transfer switch`);
         if (s.ats[c.id]!.mode === 'manual') {
           if (this.forced(c.id)) return no(`Nobody knows which source ${info.tag} is on`);
-          if (this.eyes.sure.good(c.id, c.to) === null) return no(`Nobody knows whether the ${c.to} source of ${info.tag} is there`);
+          // A command can arrive between controller ticks, after a source has dropped out.
+          const available = this.eyes.sure.good(c.id, c.to);
+          if (available === null) return no(`Nobody knows whether the ${c.to} source of ${info.tag} is there`);
+          const unavailable = () => no(`Interlock: ${c.to === 'normal' ? 'utility' : 'generator'} source not available`);
+          if (!available) return unavailable();
           const d = s.doubt?.ats[c.id];
           if (d && !d.position) {
             // wherever it stands, it stands on this source afterwards
             const a = s.ats[c.id]!;
             const there = a.position === c.to;
             // on site the controller has to see that source before it lets the switch go there
-            if (!(c.to === 'normal' ? a.s1Ok && d.sees && d.n > 1 : a.s2Ok && (d.o ?? 0) > 1))
-              return no(`Interlock: ${c.to === 'normal' ? 'utility' : 'generator'} source not available`);
+            if (!(c.to === 'normal' ? a.s1Ok && d.sees && d.n > 1 : a.s2Ok && (d.o ?? 0) > 1)) return unavailable();
             const r = there ? { ok: true } : manualTransfer(a, c.to, () => undefined);
             if (!r.ok) return r;
             this.log(c.id, 'action', `Manual transfer to ${c.to === 'normal' ? 'utility' : 'generator'}`);
@@ -1853,6 +1858,12 @@ export class Plant {
       k += GEN_RUNNING.includes(g.state) ? `|${t}` : `|${Math.round(g.coolantC * 10)},${Math.round(g.fuelPct * 10)},${Math.round(g.battV * 10)},${Math.round(g.oilPsi)}`;
     for (const since of this.dark.values()) k += `|${Math.min(DARK_S, Math.floor(t - since))}`;
     return k;
+  }
+
+  /** Model seconds since a transfer switch lost both inputs. Zero while either input is live. */
+  atsUnpoweredSeconds(id: string): number {
+    const since = this.dark.get(id);
+    return since === undefined ? 0 : r3(this.state.t - since);
   }
 
   /** The key interlock that refuses this close, in words, or null. For a person, a position that nobody knows counts as closed. */

@@ -1,0 +1,350 @@
+.dialog {
+  width: min(480px, calc(100vw - 24px));
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--ink);
+}
+.dialog-wide {
+  width: min(660px, calc(100vw - 24px));
+}
+.dialog::backdrop {
+  background: rgb(20 24 27 / 0.35);
+}
+.dialog-body {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 50px);
+}
+.dialog header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 8px 8px 18px;
+  border-bottom: 1px solid var(--rule);
+}
+.dialog-main {
+  display: grid;
+  /* in a window that is too low this scrolls as a whole, and no box in it shrinks to a slit */
+  grid-auto-rows: max-content;
+  gap: 14px;
+  min-width: 0;
+  overflow: auto;
+  padding: 16px 18px 18px;
+}
+.dialog-main > * {
+  min-width: 0;
+}
+.dialog-main > .btn {
+  justify-self: start;
+}
+.dialog footer {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--rule);
+}
+.file-picker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.facts {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 6px 12px;
+}
+.facts dt {
+  font-weight: 500;
+}
+.facts dd {
+  color: var(--ink-2);
+}
+.plain-list {
+  margin-top: -8px;
+}
+.keys {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 20px;
+}
+.keys div {
+  display: flex;
+  gap: 10px;
+}
+.keys dt {
+  flex: none;
+  min-width: 36px;
+  white-space: nowrap;
+}
+.keys-wide dt {
+  min-width: 68px;
+}
+.embed-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 18px;
+}
+.embed-form .choice {
+  justify-self: start;
+  align-self: flex-start;
+}
+.embed-form fieldset {
+  flex-flow: row wrap;
+  gap: 6px 14px;
+}
+.embed-form legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+.code {
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  background: var(--field);
+  font: 12px/18px var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.drop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  border: 3px solid var(--ink);
+  background: rgb(242 244 245 / 0.92);
+  text-align: center;
+}
+.drop b {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 20px;
+  line-height: 28px;
+}
+
+.import {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: var(--panel);
+}
+.import-step {
+  display: grid;
+  gap: 12px;
+  max-width: 520px;
+  margin: 12vh auto 0;
+  padding: 0 20px 24px;
+}
+.import-step > .btn {
+  justify-self: start;
+}
+.review {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
+  background: var(--panel);
+}
+.review-head {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.review-sheet {
+  position: relative;
+  grid-row: 3;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--paper);
+}
+.review-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.review-name input {
+  width: 200px;
+}
+.reader-notes {
+  grid-row: 2;
+  overflow: auto;
+  max-height: 24vh;
+  padding: 4px 14px 6px;
+  border-bottom: 1px solid var(--rule);
+}
+.reader-notes ul {
+  columns: 380px 3;
+  column-gap: 28px;
+  padding: 2px 0 4px;
+}
+.reader-notes li {
+  break-inside: avoid;
+  padding: 2px 0;
+}
+
+@media (max-width: 760px) {
+  .review-head {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    padding-block: 6px;
+  }
+  /* on a phone the drawing needs these lines more than the reader does */
+  .review-head > div > p {
+    display: none;
+  }
+  .review-name {
+    margin-left: 0;
+  }
+  .embed-form,
+  .keys {
+    grid-template-columns: 1fr;
+  }
+  .file-picker {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+/* what was read stands on a clear plate, so that it never mixes with the same text of the page under it */
+.review[data-shown='both'] .ols-label,
+.review[data-shown='both'] .ols-lineup-name {
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 7px;
+  stroke-linejoin: round;
+}
+/* the page itself, as it was drawn; what is picked or uncertain stays visible on it */
+.review[data-shown='page'] :is(.ols-label, .ols-lineup-name) {
+  visibility: hidden;
+}
+.review[data-shown='page'] :is(.ols-node, .ols-ewire):not(.ols-picked, .ols-doubt) {
+  opacity: 0;
+}
+.review[data-shown='page'] .ols-svg image {
+  opacity: 1 !important;
+}
+.review[data-shown='read'] .ols-svg image {
+  visibility: hidden;
+}
+.review-open {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.own-list,
+.room-notes {
+  display: grid;
+}
+.own {
+  display: grid;
+  gap: 4px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.own:first-child {
+  padding-top: 0;
+}
+.own-name input {
+  width: 100%;
+  font-weight: 600;
+}
+.room-notes li {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--rule-soft);
+}
+.room-notes .problem-items {
+  padding-left: 0;
+}
+.dialog h3 + .room-notes {
+  margin-top: -8px;
+}
+.embed-form small {
+  font-weight: 400;
+  line-height: 16px;
+}
+code {
+  font: 12px/16px var(--mono);
+  overflow-wrap: anywhere;
+}
+summary {
+  font-weight: 500;
+  cursor: pointer;
+}
+details[open] > summary {
+  margin-bottom: 8px;
+}
+details > * + * {
+  margin-top: 8px;
+}
+
+/* our own documents in a window */
+.prose {
+  display: grid;
+  gap: 10px;
+  max-width: 68ch;
+}
+.prose h3 {
+  margin-top: 6px;
+}
+.prose ul,
+.prose ol,
+.bullets {
+  display: grid;
+  gap: 4px;
+  padding-left: 18px;
+}
+.prose ul,
+.bullets {
+  list-style: disc;
+}
+.prose ol,
+.issue-list {
+  list-style: decimal;
+}
+.bullets {
+  margin: 4px 0;
+}
+.prose table {
+  border-collapse: collapse;
+}
+.prose :is(th, td) {
+  padding: 4px 12px 4px 0;
+  border-bottom: 1px solid var(--rule-soft);
+  text-align: left;
+  vertical-align: top;
+}
+.prose th {
+  font-weight: 600;
+}
+.issue-list {
+  display: grid;
+  gap: 6px;
+  padding-left: 24px;
+  overflow-wrap: anywhere;
+}
+.legend {
+  display: grid;
+  gap: 4px;
+}
+.legend div {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 12px;
+}
+.legend dt {
+  font-weight: 500;
+}
+.legend dt .mark {
+  margin-right: 5px;
+}

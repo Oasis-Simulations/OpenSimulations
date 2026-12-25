@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Unit gallery</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html,
+      body,
+      #root {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        font:
+          13px/1.4 system-ui,
+          sans-serif;
+        color: #15181b;
+        background: #cfd3d5;
+      }
+      .bar {
+        position: fixed;
+        inset: 0 0 auto;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 8px;
+        background: #f7f8f8;
+        border-bottom: 1px solid #b9bec2;
+        z-index: 1;
+      }
+      .bar a {
+        color: inherit;
+        padding: 2px 6px;
+      }
+      .bar a[aria-current] {
+        background: #15181b;
+        color: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -43,6 +43,29 @@ describe('load', () => {
     expect(s.nodes.NONE).toMatchObject({ status: 'energized', loadKnown: false });
     expect(m.issues).toContainEqual(expect.objectContaining({ code: 'no-load-rating' }));
   });
+  it.each([
+    [{ kva: 100 }, 100, 100],
+    [{ a: 100 }, 48 * SQ3, 48 * SQ3],
+    [{ kva: 100, pf: 0.8 }, 80, 100],
+  ] as const)('uses the load bank power factor to convert %j', (rating, kw, kva) => {
+    const p = new Plant(
+      model(
+        doc(
+          [
+            { id: 'U', type: 'utility', rating: { v: 480 } },
+            { id: 'L', type: 'load', load: 'load-bank', rating },
+          ],
+          [['U', 'L']],
+        ),
+      ),
+    );
+    for (const id of ['L', 'U']) {
+      const n = p.solution.nodes[id]!;
+      expect(n.kw).toBeCloseTo(kw, 0);
+      expect(n.kva).toBeCloseTo(kva, 0);
+      expect(n.amps).toBeCloseTo((kva * 1000) / (480 * SQ3), 0);
+    }
+  });
   it('gives a single-phase load and its cable the same current', () => {
     const e = Object.values(m.doc.edges).find((x) => x.to === 'ONE')!;
     expect(s.nodes.ONE!.amps).toBeGreaterThan(0);
@@ -66,6 +89,69 @@ describe('load', () => {
 });
 
 describe('cords and sources that meet', () => {
+  const dual = (normal: 'open' | 'closed') =>
+    new Plant(
+      model(
+        doc(
+          [
+            { id: 'A', type: 'utility', rating: { v: 480 } },
+            { id: 'B', type: 'utility', rating: { v: 480 } },
+            { id: 'C', type: 'breaker', normal },
+            { id: 'L', type: 'load', rating: { kw: 50 } },
+          ],
+          [
+            ['A', 'L', 'feedA'],
+            ['B', 'C'],
+            ['C', 'L', 'feedB'],
+          ],
+        ),
+      ),
+    );
+  it('counts a normally open alternate feed before reporting a lost load', () => {
+    const p = dual('open');
+    expect(p.apply({ cmd: 'switch.set', id: 'C', to: 'closed' }).ok).toBe(true);
+    expect(p.apply({ cmd: 'utility.set', id: 'A', on: false }).ok).toBe(true);
+    expect(p.solution.nodes.L).toMatchObject({ status: 'energized', kw: 50, loadKnown: true, sources: ['B'] });
+    expect(codes(p)).not.toContain('load-lost');
+    expect(p.apply({ cmd: 'switch.set', id: 'C', to: 'open' }).ok).toBe(true);
+    expect(codes(p)).toContain('load-lost');
+  });
+  it('does not count an uncertain cord as a running feed', () => {
+    const p = dual('closed');
+    p.follow({ C: 'closed' }, { stale: ['C'] });
+    expect(p.solution.nodes.L!.status).toBe('energized');
+    expect(codes(p)).not.toContain('load-one-feed');
+    p.apply({ cmd: 'utility.set', id: 'A', on: false });
+    expect(p.solution.nodes.L!.status).toBe('unknown');
+    expect(codes(p)).not.toContain('load-one-feed');
+    expect(codes(p)).not.toContain('load-lost');
+    p.follow({ C: 'closed' });
+    expect(codes(p)).toContain('load-one-feed');
+  });
+  it('marks the power on both supplies as uncertain when a live tie may be closed', () => {
+    const m = model(
+      doc(
+        [
+          { id: 'A', type: 'utility' },
+          { id: 'B', type: 'utility' },
+          { id: 'X', type: 'bus' },
+          { id: 'Y', type: 'bus' },
+          { id: 'T', type: 'breaker', normal: 'open' },
+          { id: 'L', type: 'load', rating: { kw: 10 } },
+        ],
+        [
+          ['A', 'X'],
+          ['B', 'Y'],
+          ['X', 'T'],
+          ['T', 'Y'],
+          ['Y', 'L'],
+        ],
+      ),
+    );
+    const { nodes } = solve(m, { ...normalElectrical(m), unknownPositions: ['T'] });
+    for (const id of ['A', 'B', 'X', 'Y']) expect(nodes[id], id).toMatchObject({ status: 'energized', loadKnown: false });
+    expect(nodes.L).toMatchObject({ status: 'energized', loadKnown: true, kw: 10 });
+  });
   it('gives each cord of a load its own terminal, whatever the document names', () => {
     for (const port of ['feedB', 'feedA', undefined]) {
       const m = model(

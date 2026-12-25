@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A product with its own drawing, and the room beside it</title>
+    <link rel="icon" href="data:," />
+    <style>
+      #root {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        grid-template-columns: 2fr 3fr;
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+        color: #1c2430;
+      }
+      section {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        background: #f4f6fa;
+      }
+      header {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        min-height: 48px;
+        padding: 0 16px;
+        background: #1c2430;
+        color: #fff;
+      }
+      header button:last-child {
+        margin-left: auto;
+      }
+      svg {
+        flex: 1;
+        min-height: 0;
+        font-size: 13px;
+      }
+      .link {
+        fill: none;
+        stroke: #8a94a6;
+      }
+      .item {
+        cursor: pointer;
+      }
+      .item rect {
+        fill: #1c2430;
+        stroke: #1c2430;
+        stroke-width: 1.5;
+      }
+      .item rect[data-open] {
+        fill: #f4f6fa;
+      }
+      .item[data-marked] rect {
+        stroke: #6d3df5;
+        stroke-width: 5;
+      }
+      .item[data-marked] text {
+        font-weight: 700;
+      }
+      /* the room fills the box that it gets */
+      .room {
+        position: relative;
+        min-width: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

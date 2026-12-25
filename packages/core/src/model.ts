@@ -214,6 +214,7 @@ export function buildModel(doc: OneLine): Model {
     });
 
   // ---------------------------------------------------------------- assemblies
+  const edges = new Map(doc.edges.map((e) => [e.id, e]));
   const assemblies = new Map<string, AssemblyInfo>();
   for (const a of doc.assemblies)
     assemblies.set(a.id, { ...a, tag: a.tag ?? a.id, name: a.name ?? a.tag ?? a.id, inferred: false, buses: [], devices: [], volts: a.rating?.v ?? 0 });
@@ -223,7 +224,7 @@ export function buildModel(doc: OneLine): Model {
     if (n.type !== 'bus' || home.has(n.id)) continue;
     const v = volts.get(n.id)?.line ?? 480;
     let id = `${n.id}:gear`;
-    while (byId.has(id) || assemblies.has(id)) id += '_';
+    while (byId.has(id) || assemblies.has(id) || edges.has(id)) id += '_';
     const tag = n.tag ?? n.id;
     assemblies.set(id, {
       id,
@@ -284,8 +285,7 @@ export function buildModel(doc: OneLine): Model {
     if (!a.side && n.side) a.side = n.side;
   }
   for (const a of assemblies.values()) {
-    const index = new Map(a.devices.map((d, i) => [d, i]));
-    a.devices.sort((x, y) => (ROLE_ORDER[roles.get(x) ?? 'feeder'] ?? 9) - (ROLE_ORDER[roles.get(y) ?? 'feeder'] ?? 9) || index.get(x)! - index.get(y)!);
+    a.devices.sort((x, y) => (ROLE_ORDER[roles.get(x) ?? 'feeder'] ?? 9) - (ROLE_ORDER[roles.get(y) ?? 'feeder'] ?? 9));
     if (!a.buses.length && !a.devices.length) issues.push({ severity: 'warning', code: 'empty-assembly', ids: [a.id], text: `${a.tag} has no devices.` });
   }
 
@@ -308,7 +308,7 @@ export function buildModel(doc: OneLine): Model {
       }
   }
   if (!doc.nodes.some((n) => n.type === 'utility' || n.type === 'generator'))
-    issues.push({ severity: 'warning', code: 'no-source', ids: [], text: 'The one-line has no utility or generator, so nothing can be energized.' });
+    issues.push({ severity: 'warning', code: 'no-source', ids: [], text: 'The one-line has no utility or generator.' });
 
   // ---------------------------------------------------------------- terminals and links
   const terminals = new Map<string, string[]>();
@@ -442,7 +442,7 @@ export function buildModel(doc: OneLine): Model {
     if (!incoming.get(n.id)!.length && !outgoing.get(n.id)!.length)
       issues.push({ severity: 'warning', code: 'not-connected', ids: [n.id], text: `${n.tag ?? n.id} is not connected to anything.` });
   }
-  return { doc, nodes, assemblies, edges: new Map(doc.edges.map((e) => [e.id, e])), incoming, outgoing, links, terminals, issues, unchecked: uncheckedOf(doc) };
+  return { doc, nodes, assemblies, edges, incoming, outgoing, links, terminals, issues, unchecked: uncheckedOf(doc) };
 
   /**
    * What `source` feeds. For each kind of item: is it fed by the source when `all` that feeds it is,

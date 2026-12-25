@@ -8,6 +8,8 @@ export * from './format';
 export { placesOf, toldApart } from './apart';
 export * from './external';
 export type * from './contracts';
+export { EQUIP_KINDS } from './contracts';
+export * from './catalog';
 export type { GenState } from './devices/standby-generator';
 export type { AtsState } from './devices/transfer-switch';
 export { GEN_FAILED, GEN_RUNNING } from './devices/standby-generator';

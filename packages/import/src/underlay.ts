@@ -6,9 +6,8 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { Drawing } from './drawing';
 import { Budget, ImportError } from './limits';
+import { canDraw } from './picture/image';
 import { openPdf } from './read/pdf';
-
-export const canDraw = () => typeof document !== 'undefined' && typeof createImageBitmap === 'function';
 
 /** `w` and `h` are in the units of `pos` on the items, not in pixels */
 export interface Underlay {

@@ -26,6 +26,69 @@ describe('document', () => {
     expect(r.ok).toBe(false);
     expect(r.issues.map((i) => i.code).sort()).toEqual(['duplicate-id', 'missing-assembly', 'missing-node']);
   });
+  it('rejects the same procedure id twice, even with different titles', () => {
+    const steps = [{ id: 'one', title: 'Inspect', target: 'M' }];
+    const procedures = ['First', 'Second'].map((title) => ({ id: 'run', title, steps }));
+    const result = parseOneLine(doc([{ id: 'M', type: 'breaker' }], [], { procedures }));
+    expect(result).toMatchObject({ ok: false, issues: [{ code: 'duplicate-id', ids: ['run'] }] });
+  });
+
+  it('uses one selection id space for devices, lineups and connections', () => {
+    const input = doc(
+      [
+        { id: 'U', type: 'utility' },
+        { id: 'M', type: 'breaker' },
+      ],
+      [],
+      { assemblies: [{ id: 'S', kind: 'switchboard' }] },
+    );
+    for (const id of ['M', 'S']) {
+      const result = parseOneLine({ ...input, edges: [{ id, from: 'U', to: 'M' }] });
+      expect(result).toMatchObject({ ok: false, issues: [{ code: 'duplicate-id', ids: [id] }] });
+    }
+  });
+
+  it('keeps generated selection ids clear of items and lineups', () => {
+    const input = doc(
+      [
+        { id: 'U', type: 'utility' },
+        { id: 'M', type: 'breaker' },
+        { id: 'U>M', type: 'bus' },
+      ],
+      [],
+      { assemblies: [{ id: 'U>M-2', kind: 'switchboard' }] },
+    );
+    const result = parseOneLine({
+      ...input,
+      edges: [
+        { from: 'U', to: 'M' },
+        { from: 'U', to: 'M', id: 'U>M-3' },
+      ],
+    });
+    expect(result.ok && result.doc.edges.map((e) => e.id)).toEqual(['U>M-4', 'U>M-3']);
+  });
+
+  it('gives parallel connections distinct ids within the length limit, even with four-digit suffixes', () => {
+    const from = 'A'.repeat(29);
+    const to = 'B'.repeat(30);
+    const input = doc(
+      [
+        { id: from, type: 'utility' },
+        { id: to, type: 'bus' },
+      ],
+      [],
+    );
+    const edges = Array.from({ length: 1000 }, () => ({ from, to }));
+    const result = parseOneLine({ ...input, edges });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const ids = result.doc.edges.map((e) => e.id);
+      expect(new Set(ids).size).toBe(edges.length);
+      expect(Math.max(...ids.map((id) => id.length))).toBeLessThanOrEqual(64);
+      expect(parseOneLine(result.doc).ok).toBe(true);
+    }
+  });
+
   it('needs a study name before it accepts an arc flash boundary', () => {
     const base = doc([{ id: 'a', type: 'bus', in: 'g' }], []);
     expect(parseOneLine({ ...base, assemblies: [{ id: 'g', kind: 'switchboard', arcFlash: { boundaryM: 2 } }] }).ok).toBe(false);

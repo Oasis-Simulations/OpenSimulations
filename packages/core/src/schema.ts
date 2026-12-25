@@ -38,10 +38,11 @@ export const PORTS_OF: Partial<Record<NodeType, readonly PortName[]>> = {
  * called `__proto__` or `constructor` would read and write the wrong thing.
  */
 export const isReservedId = (x: string) => x in Object.prototype || x === 'prototype';
+const MAX_ID_LENGTH = 64;
 const id = z
   .string()
   .min(1)
-  .max(64)
+  .max(MAX_ID_LENGTH)
   .refine((x) => !isReservedId(x), 'is a reserved name. Use another id');
 const positive = z.number().finite().positive();
 
@@ -330,45 +331,51 @@ function withEdgeIds(input: unknown): unknown {
   const bare = (e: unknown) =>
     typeof e === 'object' && e !== null && !Array.isArray(e) && at(e, ['id']) === undefined && typeof at(e, ['from']) === 'string' && typeof at(e, ['to']) === 'string';
   if (!edges.some(bare)) return input;
-  const used = new Set(edges.map((e) => at(e, ['id'])));
+  const used = new Set([...listOf(input, 'nodes'), ...listOf(input, 'assemblies'), ...edges].map((e) => at(e, ['id'])));
+  const nextSuffix = new Map<string, number>();
   const named = edges.map((e, i) => {
     if (!bare(e)) return e;
     const both = `${String(at(e, ['from']))}>${String(at(e, ['to']))}`;
-    const base = both.length <= 60 ? both : `connection-${i + 1}`;
+    const fallback = `connection-${i + 1}`;
+    const base = both.length <= 60 ? both : fallback;
     let own = base;
-    for (let k = 2; used.has(own); k++) own = `${base}-${k}`;
+    let k = nextSuffix.get(base) ?? 2;
+    while (used.has(own)) {
+      const suffix = `-${k++}`;
+      own = (base.length + suffix.length <= MAX_ID_LENGTH ? base : fallback) + suffix;
+    }
+    nextSuffix.set(base, k);
     used.add(own);
-    return { id: own, ...(e as object) };
+    return { ...(e as object), id: own };
   });
   return { ...(input as object), edges: named };
 }
 
-const keysOf = (shape: object) => Object.keys(shape);
-const NODE_FIELDS = [...keysOf(NodeSchema.shape), ...keysOf(Rating.shape).map((k) => `rating.${k}`)];
+const NODE_FIELDS = [...Object.keys(NodeSchema.shape), ...Object.keys(Rating.shape).map((k) => `rating.${k}`)];
 const LISTS: Readonly<Record<string, { name: string; fields: readonly string[] }>> = {
   nodes: { name: 'Item', fields: NODE_FIELDS },
-  edges: { name: 'Connection', fields: keysOf(EdgeSchema.shape) },
+  edges: { name: 'Connection', fields: Object.keys(EdgeSchema.shape) },
   assemblies: {
     name: 'Lineup',
-    fields: [...keysOf(AssemblySchema.shape), ...keysOf(Rating.shape).map((k) => `rating.${k}`), ...['boundaryM', 'incidentCal', 'study'].map((k) => `arcFlash.${k}`)],
+    fields: [...Object.keys(AssemblySchema.shape), ...Object.keys(Rating.shape).map((k) => `rating.${k}`), ...['boundaryM', 'incidentCal', 'study'].map((k) => `arcFlash.${k}`)],
   },
-  interlocks: { name: 'Interlock', fields: keysOf(InterlockSchema.shape) },
-  automation: { name: 'Automation', fields: keysOf(AutomationSchema.shape) },
-  procedures: { name: 'Procedure', fields: keysOf(ProcedureSchema.shape) },
+  interlocks: { name: 'Interlock', fields: Object.keys(InterlockSchema.shape) },
+  automation: { name: 'Automation', fields: Object.keys(AutomationSchema.shape) },
+  procedures: { name: 'Procedure', fields: Object.keys(ProcedureSchema.shape) },
 };
 
 /** `['nodes', 3, 'rating', 'a']` is about `Item CB-1`, field `rating.a`. */
 function subjectOf(path: readonly PropertyKey[], input: unknown): Subject {
   const [key, index, ...field] = path;
   const list = LISTS[String(key)];
-  if (!list || typeof index !== 'number') return { name: 'The document', ids: [], field: path, fields: keysOf(OneLineSchema.shape) };
+  if (!list || typeof index !== 'number') return { name: 'The document', ids: [], field: path, fields: Object.keys(OneLineSchema.shape) };
   const entry = at(input, [key!, index]);
   const own = at(entry, ['id']);
   const known = typeof own === 'string' && own !== '';
   const tag = at(entry, ['tag']) ?? at(entry, ['name']) ?? at(entry, ['title']);
   const name = known ? `${list.name} ${own.slice(0, 64)}` : `${list.name} number ${index + 1} in "${String(key)}"${typeof tag === 'string' ? ` ("${tag.slice(0, 40)}")` : ''}`;
   if (key === 'procedures' && field[0] === 'steps' && typeof field[1] === 'number')
-    return { name: `${name}, step ${field[1] + 1}`, ids: [], field: field.slice(2), fields: keysOf(StepSchema.shape) };
+    return { name: `${name}, step ${field[1] + 1}`, ids: [], field: field.slice(2), fields: Object.keys(StepSchema.shape) };
   return { name, ids: known ? [own] : [], field, fields: list.fields };
 }
 
@@ -402,17 +409,14 @@ function checkReferences(doc: OneLine): Issue[] {
   const out: Issue[] = [];
   const err = (code: string, ids: string[], text: string) => out.push({ severity: 'error', code, ids, text });
   const seen = new Set<string>();
-  for (const x of [...doc.nodes, ...doc.assemblies]) {
+  for (const x of [...doc.nodes, ...doc.assemblies, ...doc.edges]) {
     if (seen.has(x.id)) err('duplicate-id', [x.id], `The id ${x.id} is used more than once.`);
     seen.add(x.id);
   }
   const nodes = new Map(doc.nodes.map((n) => [n.id, n]));
   const asm = new Set(doc.assemblies.map((a) => a.id));
   for (const n of doc.nodes) if (n.in && !asm.has(n.in)) err('missing-assembly', [n.id], `${n.id} is built into ${n.in}, which is not in the document.`);
-  const edgeIds = new Set<string>();
   for (const e of doc.edges) {
-    if (edgeIds.has(e.id)) err('duplicate-id', [e.id], `The connection id ${e.id} is used more than once.`);
-    edgeIds.add(e.id);
     for (const end of [e.from, e.to]) if (!nodes.has(end)) err('missing-node', [e.id, end], `Connection ${e.id} ends at ${end}, which is not in the document.`);
     if (e.from === e.to) err('self-loop', [e.id], `Connection ${e.id} starts and ends at ${e.from}.`);
     const to = nodes.get(e.to);
@@ -442,7 +446,10 @@ function checkReferences(doc: OneLine): Issue[] {
     schemes.add(a.id);
     needContacts(`Automation ${a.id}`, [...a.mains, a.tie]);
   }
-  for (const p of doc.procedures)
+  const procedures = new Set<string>();
+  for (const p of doc.procedures) {
+    if (procedures.has(p.id)) err('duplicate-id', [p.id], `The procedure id ${p.id} is used more than once.`);
+    procedures.add(p.id);
     for (const s of p.steps) {
       if (!nodes.has(s.target) && !asm.has(s.target)) err('missing-node', [s.target], `Procedure ${p.id}, step ${s.id} names ${s.target}, which is not in the document.`);
       need(
@@ -450,5 +457,6 @@ function checkReferences(doc: OneLine): Issue[] {
         [...(s.expect ? [s.expect] : []), ...(s.also ?? [])].map((x) => x.id),
       );
     }
+  }
   return out;
 }

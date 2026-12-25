@@ -1,25 +1,17 @@
-import type { CommandResult } from '../plant';
-import type { SwitchPos } from '../solver';
-import { r3 } from './math';
+/**
+ * Diesel standby generator with its controller: the start sequence (start delay, crank, rest, a
+ * set number of attempts, run-up, synchronizing to a live bus or closing onto a dead bus,
+ * cooldown), latched alarms, engine readings and fuel burn from a fuel-against-load curve.
+ *
+ * Pure and deterministic: no clock, no Math.random. The host gives the generator breaker, the
+ * "another source is on the bus" check and the start signal. Voltage is modelled on a 480 V
+ * base; the host scales it to the rating. The machine has four poles: hertz are rpm / 30.
+ */
+import { approach, clamp, interp, r1, r2, r3, r4 } from './math';
 
-type FuelPoint = readonly [loadFraction: number, litresPerHour: number];
-
-export interface GenSettings {
-  start_delay_s: number;
-  crank_s: number;
-  rest_s: number;
-  attempts: number;
-  runup_s: number;
-  sync_s: number;
-  cooldown_s: number;
-  tank_l: number;
-  /** Points in order of increasing fraction of rated kW. */
-  fuel_curve_lph: readonly [FuelPoint, ...FuelPoint[]];
-}
-
-type Phase =
-  | 'auto_standby'
+export type GenStateName =
   | 'off'
+  | 'auto_standby'
   | 'start_delay'
   | 'cranking'
   | 'rest'
@@ -29,277 +21,375 @@ type Phase =
   | 'on_bus'
   | 'cooldown'
   | 'fail_to_start'
-  | 'shutdown';
-
-export const GEN_RUNNING: readonly Phase[] = ['warming', 'running_unloaded', 'syncing', 'on_bus', 'cooldown'];
-export const GEN_FAILED: readonly Phase[] = ['fail_to_start', 'shutdown'];
+  | 'shutdown_alarm'
+  | 'e_stop';
 
 export interface GenState {
-  state: Phase;
+  type: 'generator';
+  state: GenStateName;
+  /** only in `auto` does it start by itself when a transfer switch calls for it */
   mode: 'auto' | 'manual';
-  startSignal: boolean;
-  manualRun: boolean;
-  /** Seconds left in this phase. */
   timer: number;
-  attempt: number;
-  /** Simulate a failure to start until reset. */
-  fts: boolean;
-  shutdownCause: string | null;
-  closeRefused: string | null;
-  /** Shaft speed as a fraction of rated speed. */
-  speed: number;
+  attempts: number;
+  lastResult: 'ok' | 'fail' | null;
   rpm: number;
+  /** always rpm / 30 */
   hz: number;
   v: number;
   kw: number;
   kva: number;
+  pf: number;
+  oilPsi: number;
+  coolantC: number;
   fuelPct: number;
   fuelLph: number;
-  hours: number;
-  coolantC: number;
-  oilPsi: number;
   battV: number;
+  hours: number;
+  /** remote start from the ATS */
+  startSignal: boolean;
+  /** manual start requested from the controller */
+  manualRun: boolean;
+  /** why the controller may not close the generator breaker now, in words */
+  closeRefused: string | null;
+  /** injected fail-to-start cause */
+  fts: boolean;
+  shutdownCause: string | null;
+  slipHz: number;
+  phaseDeg: number;
+  /** what is left of the last load steps, as a share of the rating */
+  dip: number;
+  /** speed of the engine as a share of the rated one, without the dips of the load: what the controller goes by. 0 is standing still. */
+  speed: number;
 }
 
+/** Sequence timers in seconds and the fuel curve. */
+export interface GenSettings {
+  start_delay_s: number;
+  crank_s: number;
+  rest_s: number;
+  attempts: number;
+  runup_s: number;
+  sync_s: number;
+  cooldown_s: number;
+  tank_l: number;
+  /** [load fraction, litres per hour] */
+  fuel_curve_lph: [number, number][];
+}
+
+/** The generator breaker as the controller sees it. */
 export interface GeneratorBreaker {
-  readonly pos: SwitchPos;
-  automatic: boolean;
-  /** The plant owns the breaker and returns a reason if it cannot close. */
-  close: (how: 'in-sync' | 'dead-bus') => string | null;
-  open: () => void;
+  readonly pos: 'closed' | 'open' | 'tripped' | 'racked-out';
+  /** False when the controller has no say over it: a hand toggle, opened by a person, or moved by a live feed. */
+  readonly automatic: boolean;
+  /** Close it. Returns why not, or null when it closed. The host logs a success. */
+  close(how: 'dead-bus' | 'in-sync'): string | null;
+  /** Open it if the controller may. */
+  open(): void;
 }
 
+export interface GenResult {
+  ok: boolean;
+  reason?: string;
+}
+
+/** The generator, its breaker, and what it tells its host. Every call is for this generator. */
 export interface GeneratorIo {
-  g: GenState;
-  cb: GeneratorBreaker;
-  settings: GenSettings;
-  ratedKw: number;
-  ratedHz: number;
-  tankL: number;
-  busLiveExcept: () => boolean;
-  log: (kind: 'state' | 'alarm', text: string) => void;
-  refused: (why: string) => void;
+  readonly g: GenState;
+  readonly cb: GeneratorBreaker;
+  readonly settings: GenSettings;
+  readonly ratedKw: number;
+  /** 50 or 60 */
+  readonly ratedHz: number;
+  /** day tank litres */
+  readonly tankL: number;
+  /** True when another source holds the bus. Read when the controller needs it. */
+  busLiveExcept(): boolean;
+  log(kind: 'state' | 'action' | 'alarm', text: string): void;
+  /** the breaker did not close; called once for each reason */
+  refused(reason: string): void;
 }
 
 export function initGenerator(fuelPct: number, hours: number): GenState {
   return {
+    type: 'generator',
     state: 'auto_standby',
     mode: 'auto',
-    manualRun: false,
-    startSignal: false,
     timer: 0,
-    attempt: 0,
-    fts: false,
-    shutdownCause: null,
-    closeRefused: null,
-    speed: 0,
+    attempts: 0,
+    lastResult: null,
     rpm: 0,
     hz: 0,
     v: 0,
     kw: 0,
     kva: 0,
+    pf: 0,
+    oilPsi: 0,
+    coolantC: 43,
     fuelPct,
     fuelLph: 0,
+    battV: 27.2,
     hours,
-    coolantC: 25,
-    oilPsi: 0,
-    battV: 25,
+    startSignal: false,
+    manualRun: false,
+    closeRefused: null,
+    fts: false,
+    shutdownCause: null,
+    slipHz: 0,
+    phaseDeg: 0,
+    dip: 0,
+    speed: 0,
   };
 }
 
-/** Residual voltage while turning counts as live. Only the phases at rated speed can supply the load. */
-export const generatorTurns = (g: GenState): boolean => g.speed > 0;
-export const generatorGood = (g: GenState): boolean => g.state !== 'warming' && GEN_RUNNING.includes(g.state);
+/** Running states: the engine turns at speed. */
+export const GEN_RUNNING: readonly GenStateName[] = ['warming', 'running_unloaded', 'syncing', 'on_bus', 'cooldown'];
+/** Latched: nothing starts it until somebody resets it. */
+export const GEN_FAILED: readonly GenStateName[] = ['fail_to_start', 'shutdown_alarm', 'e_stop'];
 
-function enter(g: GenState, phase: Phase, seconds = 0): void {
-  g.state = phase;
-  g.timer = seconds;
+/** Shut down on an alarm: breaker open, latched until reset. */
+function shutdown(io: GeneratorIo, cause: string): void {
+  const gen = io.g;
+  gen.state = 'shutdown_alarm';
+  gen.shutdownCause = cause;
+  gen.manualRun = false;
+  io.cb.open();
+  io.log('alarm', `Shut down, ${cause.toLowerCase()}`);
 }
 
-function stop(g: GenState): void {
-  enter(g, g.mode === 'auto' ? 'auto_standby' : 'off');
-  g.attempt = 0;
-  g.closeRefused = null;
-}
-
-export function generatorCommand(io: GeneratorIo, key: 'start' | 'stop' | 'auto' | 'reset', log: (text: string) => void): CommandResult {
-  const { g } = io;
-  const failed = GEN_FAILED.includes(g.state);
-  if (key === 'reset') {
-    if (!failed) return { ok: false, reason: 'No generator alarm to reset' };
-    if (g.fuelPct <= 0) return { ok: false, reason: 'Fuel tank is empty' };
-    g.fts = false;
-    g.shutdownCause = null;
-    g.manualRun = false;
-    stop(g);
-    log('Generator alarm reset');
-    return { ok: true };
-  }
-  if (key === 'start' && failed) return { ok: false, reason: 'Generator has an active alarm' };
-  g.mode = key === 'auto' ? 'auto' : 'manual';
-  g.manualRun = key === 'start';
-  if (g.state === 'off' || g.state === 'auto_standby') {
-    if (key === 'start') enter(g, 'start_delay', io.settings.start_delay_s);
-    else stop(g);
-  }
-  log(key === 'auto' ? 'Set to automatic' : key === 'start' ? 'Manual start requested' : 'Manual stop requested');
-  return { ok: true };
-}
-
-function crank(io: GeneratorIo): void {
-  const { g, settings } = io;
-  g.attempt++;
-  enter(g, 'cranking', settings.crank_s);
-  io.log('state', `Cranking, attempt ${g.attempt}`);
-}
-
-/** A live bus adds a fixed wait to represent synchronization. The model does not calculate phase angles. */
-function connect(io: GeneratorIo): void {
-  const { g, cb, settings } = io;
-  if (cb.pos === 'closed') {
+/** One tick: the controller sequence, then the engine readings and the fuel. */
+export function stepGenerator(io: GeneratorIo, dt: number): void {
+  const g = io.g;
+  const gc = io.settings;
+  const cb = io.cb;
+  const demand = (g.mode === 'auto' && g.startSignal) || (g.mode === 'manual' && g.manualRun);
+  const ratedRpm = io.ratedHz * 30;
+  const close = (how: 'dead-bus' | 'in-sync') => {
+    const why = cb.close(how);
+    if (why && why !== g.closeRefused) io.refused(why);
+    g.closeRefused = why;
+    if (why) return;
+    g.state = 'on_bus';
+    g.slipHz = 0;
+    g.phaseDeg = 0;
+  };
+  const coolDown = () => {
+    // also when a person closed it before the set was ready: a set that is about to stop leaves the bus
+    cb.open();
+    g.state = 'cooldown';
+    g.timer = gc.cooldown_s;
     g.closeRefused = null;
-    enter(g, 'on_bus');
-    return;
-  }
-  if (g.mode !== 'auto' || !cb.automatic || cb.pos !== 'open') {
-    g.closeRefused = null;
-    enter(g, 'running_unloaded');
-    return;
-  }
-  const live = io.busLiveExcept();
-  if (live && g.state !== 'syncing') enter(g, 'syncing', settings.sync_s);
-  if (live && g.timer > 0) return;
-  const reason = cb.close(live ? 'in-sync' : 'dead-bus');
-  if (reason && g.closeRefused !== reason) io.refused(reason);
-  g.closeRefused = reason;
-  enter(g, reason ? 'running_unloaded' : 'on_bus');
-}
+  };
+  const crank = () => {
+    g.state = 'cranking';
+    g.attempts += 1;
+    g.timer = gc.crank_s;
+    io.log('state', `Cranking, attempt ${g.attempts}`);
+  };
 
-function outOfFuel(io: GeneratorIo): void {
-  const { g, cb } = io;
-  if (cb.automatic) cb.open();
-  g.fuelLph = 0;
-  g.closeRefused = null;
-  g.shutdownCause = 'Fuel tank empty';
-  enter(g, 'shutdown');
-  io.log('alarm', g.shutdownCause);
-}
-
-function advance(io: GeneratorIo, dt: number): void {
-  const { g, settings, cb } = io;
-  if (GEN_FAILED.includes(g.state)) return;
-  const run = g.mode === 'auto' ? g.startSignal : g.manualRun;
-  if (run && g.fuelPct <= 0) return outOfFuel(io);
-  g.timer = Math.max(0, r3(g.timer - dt));
-  if (!run) {
-    if (generatorGood(g) && g.state !== 'cooldown') {
-      if (cb.automatic) cb.open();
-      g.closeRefused = null;
-      enter(g, 'cooldown', settings.cooldown_s);
-      io.log('state', 'Cooling down');
-    }
-    if (g.state === 'cooldown' && g.timer > 0) return;
-    if (g.state !== 'off' && g.state !== 'auto_standby') io.log('state', 'Stopping');
-    stop(g);
-    return;
-  }
+  if (g.timer > 0) g.timer = Math.max(0, r2(g.timer - dt));
 
   switch (g.state) {
-    case 'auto_standby':
     case 'off':
-      if (settings.start_delay_s > 0) enter(g, 'start_delay', settings.start_delay_s);
-      else crank(io);
-      break;
-    case 'start_delay':
-    case 'rest':
-      if (!g.timer) crank(io);
-      break;
-    case 'cranking':
-      if (g.timer) break;
-      if (!g.fts) {
-        enter(g, 'warming', settings.runup_s);
-        io.log('state', 'Engine started');
-      } else if (g.attempt < settings.attempts) enter(g, 'rest', settings.rest_s);
-      else {
-        enter(g, 'fail_to_start');
-        io.log('alarm', 'Failed to start');
+      if (g.mode === 'auto') g.state = 'auto_standby';
+      if (g.mode === 'manual' && g.manualRun) {
+        g.state = 'start_delay';
+        g.timer = gc.start_delay_s;
+        g.attempts = 0;
       }
       break;
+    case 'auto_standby':
+      if (g.mode !== 'auto') g.state = 'off';
+      else if (demand) {
+        g.state = 'start_delay';
+        g.timer = gc.start_delay_s;
+        g.attempts = 0;
+      }
+      break;
+    case 'start_delay':
+      if (!demand) g.state = g.mode === 'auto' ? 'auto_standby' : 'off';
+      else if (g.timer <= 0) crank();
+      break;
+    case 'cranking': {
+      const fired = !g.fts && g.timer <= gc.crank_s - 1.8;
+      if (fired) {
+        g.state = 'warming';
+        g.timer = gc.runup_s;
+        g.lastResult = 'ok';
+        io.log('state', 'Engine fired, running up');
+      } else if (g.timer <= 0) {
+        g.lastResult = 'fail';
+        if (g.attempts >= gc.attempts) {
+          g.state = 'fail_to_start';
+          io.log('alarm', `Failed to start after ${g.attempts} attempts`);
+        } else {
+          g.state = 'rest';
+          g.timer = gc.rest_s;
+        }
+      }
+      break;
+    }
+    case 'rest':
+      if (!demand) g.state = g.mode === 'auto' ? 'auto_standby' : 'off';
+      else if (g.timer <= 0) crank();
+      break;
     case 'warming':
-      if (!g.timer) {
-        enter(g, 'running_unloaded');
+      if (g.timer <= 0 && g.speed >= 1) {
+        g.state = 'running_unloaded';
         io.log('state', 'At rated speed and voltage');
       }
       break;
-    case 'cooldown':
-      enter(g, 'running_unloaded');
-      io.log('state', 'Cooling interrupted by start request');
+    case 'running_unloaded':
+      if (!demand) coolDown();
+      else if (cb.pos === 'closed') g.state = 'on_bus';
+      else if (g.mode === 'auto' && cb.automatic && cb.pos === 'open') {
+        if (io.busLiveExcept()) {
+          g.state = 'syncing';
+          g.timer = gc.sync_s;
+          g.slipHz = 0.35;
+          // the same start each time, so that it always takes the same time
+          g.phaseDeg = 0;
+          io.log('state', 'Synchronizing to the bus');
+        } else close('dead-bus');
+      }
+      break;
+    case 'syncing':
+      if (!demand) coolDown();
+      else if (cb.pos === 'closed') g.state = 'on_bus';
+      else if (cb.pos !== 'open' || !cb.automatic) g.state = 'running_unloaded';
+      else if (!io.busLiveExcept()) close('dead-bus');
+      else {
+        g.slipHz = r2(Math.max(0.06, g.slipHz - 0.08 * dt));
+        if (g.timer <= 0 && Math.abs(g.phaseDeg) < 8) close('in-sync');
+      }
       break;
     case 'on_bus':
-      // The plant checks the breaker position and interlocks for uncertainty before the next close.
-      if (cb.pos !== 'closed') enter(g, 'running_unloaded');
+      if (!demand) {
+        coolDown();
+        io.log('state', 'No longer needed, cooling down');
+      } else if (cb.pos !== 'closed') g.state = 'running_unloaded';
       break;
-    case 'running_unloaded':
-    case 'syncing':
-      connect(io);
+    case 'cooldown':
+      if (demand && g.speed > AT_SPEED) g.state = 'running_unloaded';
+      else if (g.timer <= 0) {
+        g.state = g.mode === 'auto' ? 'auto_standby' : 'off';
+        g.manualRun = false;
+        io.log('state', 'Stopped');
+      }
+      break;
+    case 'fail_to_start':
+    case 'shutdown_alarm':
+    case 'e_stop':
+      if (cb.pos === 'closed') cb.open();
       break;
   }
-}
 
-function fuelRate(points: GenSettings['fuel_curve_lph'], fraction: number): number {
-  let [low, rate] = points[0];
-  if (fraction <= low) return rate;
-  for (let i = 1; i < points.length; i++) {
-    const [high, next] = points[i]!;
-    if (fraction <= high) return rate + ((fraction - low) / (high - low)) * (next - rate);
-    low = high;
-    rate = next;
-  }
-  return rate;
-}
-
-/** Preserve the full increments here. Rounding each tick can erase a whole shift of run time or fuel use. */
-function burn(io: GeneratorIo, dt: number): void {
-  const { g, settings, ratedKw, tankL } = io;
-  g.fuelLph = 0;
-  if (!GEN_RUNNING.includes(g.state)) return;
-  g.fuelLph = fuelRate(settings.fuel_curve_lph, g.kw / ratedKw);
-  g.hours += dt / 3600;
-  g.fuelPct = Math.max(0, g.fuelPct - ((g.fuelLph * dt) / 3600 / tankL) * 100);
-  if (g.fuelPct === 0) outOfFuel(io);
-}
-
-// The plant uses one 480 V reference for the generator and both transfer switch inputs.
-const VOLTS = 480;
-
-/** Approximate a brief voltage dip when load increases. The solver decides which loads are connected. */
-export function loadGenerator(g: GenState, kw: number, kva: number, ratedKw: number): void {
-  const rise = Math.max(0, (kw - g.kw) / ratedKw);
-  if (generatorGood(g)) g.v = Math.max(VOLTS * 0.8, g.v - VOLTS * 0.15 * rise);
-  g.kw = kw;
-  g.kva = kva;
-}
-
-/** Illustrative meters for a four pole machine. Speed ramps linearly during runup and falls to zero within six seconds of stopping. */
-function meters(io: GeneratorIo, dt: number): void {
-  const { g, ratedHz, settings } = io;
-  const crankSpeed = 0.12;
-  if (g.state === 'cranking') g.speed = Math.min(crankSpeed, g.speed + dt * 0.4);
-  else if (g.state === 'warming') g.speed = settings.runup_s ? 1 - ((1 - crankSpeed) * g.timer) / settings.runup_s : 1;
-  else if (generatorGood(g)) g.speed = 1;
-  else g.speed = Math.max(0, g.speed - dt / 6);
-  g.hz = g.speed * ratedHz;
-  g.rpm = g.hz * 30;
-  if (generatorGood(g)) g.v = g.state === 'running_unloaded' ? VOLTS : g.v + (VOLTS - g.v) * Math.min(1, dt * 2);
-  else g.v = VOLTS * g.speed * (g.state === 'warming' ? g.speed : 0.05);
+  // engine physics
   const running = GEN_RUNNING.includes(g.state);
-  g.coolantC += ((running ? 85 : 25) - g.coolantC) * Math.min(1, dt / (running ? 120 : 600));
-  g.oilPsi = 55 * g.speed;
-  g.battV = g.state === 'cranking' ? 21 : running ? 27.5 : 25;
+  const loadFrac = clamp(g.kw / io.ratedKw, 0, 2);
+  g.dip = r3(approach(g.dip, 0, dt, 0.7));
+  if (g.state === 'syncing') g.phaseDeg = turn(g.phaseDeg, g.slipHz, dt);
+  else if (g.state === 'running_unloaded') {
+    g.slipHz = 0.4;
+    g.phaseDeg = turn(g.phaseDeg, 0.4, dt);
+  } else g.slipHz = 0;
+
+  if (g.state === 'warming') {
+    // the ramp ends when its timer does, however fast the starter turned the engine
+    const ticks = Math.round(g.timer / dt);
+    g.speed = ticks <= 0 ? 1 : r4(g.speed + (1 - g.speed) / (ticks + 1));
+    g.rpm = r1(ratedRpm * g.speed);
+  } else {
+    const toward = g.state === 'cranking' ? 0.1 : running ? 1 : 0;
+    g.speed = r4(approach(g.speed, toward, dt, running ? 0.4 : 1.2));
+    if (Math.abs(toward - g.speed) < 0.003) g.speed = toward;
+    g.rpm = running ? r1(approach(g.rpm, ratedRpm * (g.speed - DIP_HZ * g.dip) + 30 * g.slipHz, dt, 0.4)) : r1(ratedRpm * g.speed);
+  }
+  g.hz = r2(g.rpm / 30);
+  const atSpeed = g.rpm / ratedRpm;
+  // the regulator lets the voltage follow the speed only while the engine runs up
+  const held = g.state === 'warming' ? clamp(g.speed * 3 - 2, 0, 1) : 1;
+  g.v = running ? Math.round(480 * held * (1 - DIP_V * g.dip)) : 0;
+  g.oilPsi = r4(running ? approach(g.oilPsi, 52 + 10 * atSpeed + 4 * loadFrac, dt, 1) : g.state === 'cranking' ? approach(g.oilPsi, 14, dt, 0.8) : approach(g.oilPsi, 0, dt, 1.5));
+  g.coolantC = r4(approach(g.coolantC, running ? 82 + 10 * loadFrac : 43, dt, running ? 240 : 900));
+  g.battV = r4(approach(g.battV, g.state === 'cranking' ? 20.6 : running ? 28.1 : 27.2, dt, g.state === 'cranking' ? 0.3 : 4));
+  // never rounded: a tick is 0.00003 h, and a sum that is rounded at each of them stands still
+  if (running && atSpeed > 0.33) g.hours += dt / 3600;
+  g.fuelLph = running ? Math.round(interp(gc.fuel_curve_lph, loadFrac)) : 0;
+  if (g.fuelLph > 0) g.fuelPct = Math.max(0, g.fuelPct - ((g.fuelLph * dt) / 3600 / io.tankL) * 100);
+  if (g.fuelPct <= 0 && running) shutdown(io, 'Out of fuel');
+}
+const turn = (deg: number, hz: number, dt: number) => r1(((((deg + 360 * hz * dt + 180) % 360) + 360) % 360) - 180);
+
+/**
+ * How far the full load at one stroke pulls a set of the right size down: 20 % of the voltage and
+ * 10 % of the frequency, back within 6 s. These are the limits of performance class G2 in table 4 of
+ * ISO 8528-5:2018. A smaller step dips in proportion.
+ */
+const DIP_V = 0.2;
+const DIP_HZ = 0.1;
+
+/** share of the rated speed from which a set that ran up can take load again */
+const AT_SPEED = 0.94;
+
+/**
+ * Good enough for what it feeds: at rated speed and voltage. A load step does not change that. A set
+ * dips no further than `DIP_V`, and the rectifier of a UPS takes an input of +15 % to -20 % (sources in
+ * docs/SAFETY.md). A transfer switch rides through a dip as well.
+ */
+export const generatorGood = (g: GenState): boolean => GEN_RUNNING.includes(g.state) && g.state !== 'warming' && g.speed > AT_SPEED;
+/** A shaft that turns has residual voltage at its terminals, long before the set is any use and until it stands still. */
+export const generatorTurns = (g: GenState): boolean => g.speed > 0;
+
+/** The load the bus takes from this generator this tick, and the dip of a load step. */
+export function loadGenerator(g: GenState, kw: number, kva: number, ratedKw: number): void {
+  const prev = g.kw;
+  g.kw = r1(kw);
+  g.kva = r1(kva);
+  g.pf = g.kva > 0 ? r2(g.kw / g.kva) : 0;
+  if (kw > prev) g.dip = r3(Math.min(1, g.dip + (kw - prev) / ratedKw));
 }
 
-export function stepGenerator(io: GeneratorIo, dt: number): void {
-  advance(io, dt);
-  burn(io, dt);
-  meters(io, dt);
+/** A key at the controller. `act` writes the operator's action to the log. */
+export function generatorCommand(io: GeneratorIo, key: 'auto' | 'start' | 'stop' | 'reset', act: (text: string) => void): GenResult {
+  const gen = io.g;
+  switch (key) {
+    case 'auto':
+      gen.mode = 'auto';
+      gen.manualRun = false;
+      gen.closeRefused = null;
+      if (gen.state === 'off') gen.state = 'auto_standby';
+      act('Set to automatic');
+      return { ok: true };
+    case 'start':
+      if (GEN_FAILED.includes(gen.state)) return { ok: false, reason: 'Reset the alarm before starting' };
+      gen.mode = 'manual';
+      gen.manualRun = true;
+      if (gen.state === 'off' || gen.state === 'auto_standby') {
+        gen.state = 'start_delay';
+        gen.timer = 0;
+        gen.attempts = 0;
+      }
+      act('Started by hand, not in automatic now');
+      return { ok: true };
+    case 'stop':
+      gen.mode = 'manual';
+      gen.manualRun = false;
+      io.cb.open();
+      if (GEN_RUNNING.includes(gen.state)) {
+        gen.state = 'cooldown';
+        gen.timer = io.settings.cooldown_s;
+      } else if (!GEN_FAILED.includes(gen.state)) gen.state = 'off';
+      act('Stopped by hand, not in automatic now');
+      return { ok: true };
+    case 'reset': {
+      if (!GEN_FAILED.includes(gen.state)) return { ok: false, reason: 'No alarm to reset' };
+      gen.fts = false;
+      gen.state = gen.mode === 'auto' ? 'auto_standby' : 'off';
+      gen.shutdownCause = null;
+      gen.attempts = 0;
+      gen.lastResult = null;
+      act('Alarm reset');
+      return { ok: true };
+    }
+  }
 }

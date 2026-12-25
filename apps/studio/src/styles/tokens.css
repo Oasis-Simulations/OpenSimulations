@@ -1,0 +1,34 @@
+:root {
+  --chrome: #e4e7e9;
+  --panel: #f2f4f5;
+  --field: #ffffff;
+  --paper: #fdfdfb;
+  --press: #d3d8db;
+  --hover: #dadfe1;
+  --rule: #b9c0c4;
+  --rule-soft: #d5dadd;
+  --ink: #14181b;
+  --ink-2: #3d454b;
+  --ink-3: #566067;
+
+  /* the same values as TONES in @openline3d/session */
+  --live: #d9291c;
+  --dead: #1e8e4e;
+  --warn: #e88b00;
+
+  --sans: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
+  --condensed: 'IBM Plex Sans Condensed', 'Arial Narrow', Arial, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+
+  --control: 26px;
+  --bar: 40px;
+  --head: 32px;
+  --pad: 12px;
+}
+@media (pointer: coarse) {
+  :root {
+    --control: 36px;
+    --bar: 48px;
+    --head: 42px;
+  }
+}

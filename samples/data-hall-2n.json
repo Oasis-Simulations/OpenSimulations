@@ -1709,7 +1709,7 @@
           "id": "3",
           "target": "UPS-A",
           "title": "Set the UPS to static bypass",
-          "note": "Select UPS-A and press \"Bypass\" in the panel below the drawing.",
+          "note": "Select UPS-A and press \"Set to bypass\" in the panel below the drawing.",
           "expect": {
             "id": "UPS-A",
             "state": "on-bypass"

@@ -1,0 +1,57 @@
+{
+  "about": "Libraries that were compiled into a file of a package, so that no lock file names them. Look again when the version of the package changes: the build stops until this list names the new version.",
+  "web-ifc": {
+    "version": "0.0.74",
+    "home": "https://github.com/ThatOpen/engine_web-ifc/tree/0.74",
+    "seenIn": "https://github.com/ThatOpen/engine_web-ifc/blob/0.74/src/cpp/CMakeLists.txt",
+    "holds": [
+      {
+        "name": "fast_float",
+        "licence": "MIT",
+        "home": "https://github.com/fastfloat/fast_float"
+      },
+      {
+        "name": "tinynurbs",
+        "licence": "BSD-3-Clause",
+        "home": "https://github.com/QuimMoya/tinynurbs"
+      },
+      {
+        "name": "glm",
+        "licence": "MIT",
+        "home": "https://github.com/g-truc/glm"
+      },
+      {
+        "name": "earcut.hpp",
+        "licence": "ISC",
+        "home": "https://github.com/mapbox/earcut.hpp"
+      },
+      {
+        "name": "CDT",
+        "licence": "MPL-2.0",
+        "home": "https://github.com/artem-ogre/CDT/tree/4d0c9026b8ec846fe544897e7111f8f9080d5f8a",
+        "sameTextAs": "web-ifc"
+      },
+      {
+        "name": "spdlog",
+        "licence": "MIT",
+        "home": "https://github.com/gabime/spdlog"
+      },
+      {
+        "name": "stduuid",
+        "licence": "MIT",
+        "home": "https://github.com/mariusbancila/stduuid"
+      }
+    ]
+  },
+  "pdfjs-dist": {
+    "version": "5.4.394",
+    "seenIn": "the text of legacy/build/pdf.mjs, which carries its own copyright line",
+    "holds": [
+      {
+        "name": "core-js",
+        "licence": "MIT",
+        "home": "https://github.com/zloirock/core-js"
+      }
+    ]
+  }
+}
