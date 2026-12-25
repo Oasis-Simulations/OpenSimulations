@@ -260,7 +260,7 @@ export function Plant() {
 
 - **Styles of the drawing.** Import `@openline3d/sheet/sheet.css` once, as above. A production build can leave it out otherwise, and the drawing is then a black box.
 - **Size.** Both panes fill the box that you give them. A box without a height shows nothing.
-- **Files.** The room reads its textures from `/textures/` and its equipment models from `/equipment/`. For another place, call `setAssetBase('/my/folder/')` from `@openline3d/scene-kit` once before the first render: it then reads `/my/folder/textures/`. A missing file is drawn as a plain colour.
+- **Files.** The room reads its textures from `/textures/`. For another place, call `setAssetBase('/my/folder/')` from `@openline3d/scene-kit` once before the first render: it then reads `/my/folder/textures/`. A missing file is drawn as a plain colour.
 - **A document must be checked.** `createSession` takes `result.doc` of `parseOneLine`, never raw JSON. When `result.ok` is false, `result.issues` says what is wrong and with which item.
 - **Render `RoomView` in the browser only.** `core` and `layout` also run in Node.
 

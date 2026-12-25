@@ -320,6 +320,30 @@ importers:
         specifier: 5.0.8
         version: 5.0.8(@types/react@19.2.2)(react@19.2.0)(use-sync-external-store@1.7.0(react@19.2.0))
 
+  examples/custom-pack:
+    dependencies:
+      '@openline3d/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@openline3d/scene-kit':
+        specifier: workspace:*
+        version: link:../../packages/scene-kit
+      '@openline3d/session':
+        specifier: workspace:*
+        version: link:../../packages/session
+      '@types/react':
+        specifier: 19.2.2
+        version: 19.2.2
+      '@types/three':
+        specifier: 0.185.1
+        version: 0.185.1
+      react:
+        specifier: 19.2.0
+        version: 19.2.0
+      three:
+        specifier: 0.185.1
+        version: 0.185.1
+
   examples/embed:
     dependencies:
       '@openline3d/core':

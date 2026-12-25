@@ -47,6 +47,10 @@ export const pack: EquipmentPack = { id: 'mine', name: 'Our equipment', units: [
 
 The unit stands on the floor at the origin and faces +z. In `Model`, `useSession` from `@openline3d/session` gives the live state of the item, so that a handle or a lamp can follow it. When the state is unknown, show no position and no mode.
 
+## Draw one from shapes
+
+A unit does not need a model file. [`scene-kit`](../packages/scene-kit) has the steel, enamel and plastic, the printed plates, the lamps and the screens that the open units are built from, so a size from the document can change the whole cabinet. [`examples/custom-pack`](../examples/custom-pack) is a transfer switch made in this way, with a controller, two lamps and a crank that follow the plant.
+
 ## When a unit is used
 
 - `replaces` without `matches`: takes the place of the open unit everywhere.

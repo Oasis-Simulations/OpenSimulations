@@ -1,0 +1,22 @@
+{
+  "name": "@openline3d/example-custom-pack",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A small equipment pack with one unit of an invented maker. Copy it to start your own.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@openline3d/core": "workspace:*",
+    "@openline3d/scene-kit": "workspace:*",
+    "@openline3d/session": "workspace:*",
+    "@types/react": "19.2.2",
+    "@types/three": "0.185.1",
+    "react": "19.2.0",
+    "three": "0.185.1"
+  }
+}
