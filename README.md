@@ -176,6 +176,8 @@ pnpm gallery    # one unit at a time, http://localhost:5180
 pnpm build      # the static site, in apps/studio/dist
 ```
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the set-up and the few rules.
+
 ## Licence
 
 [MIT](LICENSE). The surface textures are CC0. A build carries the licences of everything it ships in `third-party-notices.txt`. More in [NOTICE](NOTICE).

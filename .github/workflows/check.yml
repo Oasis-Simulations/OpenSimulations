@@ -1,0 +1,45 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Types, format and samples
+            run: pnpm format:check && pnpm samples:check && pnpm typecheck
+          - name: Tests of the document, the room and the live state
+            run: pnpm test packages/core packages/layout packages/session
+          - name: Tests of the drawings and the building models
+            run: pnpm test packages/import packages/bim packages/sheet
+          - name: Tests of the equipment, the 3D pane and the apps
+            run: pnpm test packages/equipment packages/scene-kit packages/viewer apps tools
+          - name: Build the studio and the packages
+            run: pnpm build && pnpm build:packages
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: ${{ matrix.run }}

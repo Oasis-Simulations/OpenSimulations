@@ -19,7 +19,8 @@
     "typecheck": "pnpm -r --workspace-concurrency=2 run typecheck",
     "test": "vitest run --maxWorkers=2 --minWorkers=1",
     "gallery": "pnpm --filter @openline3d/gallery dev",
-    "format": "prettier --write \"**/*.{ts,tsx,mjs,css,html}\""
+    "format": "prettier --write \"**/*.{ts,tsx,mjs,css,html}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,mjs,css,html}\""
   },
   "devDependencies": {
     "@types/node": "22.10.2",
