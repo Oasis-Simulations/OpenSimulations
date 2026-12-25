@@ -44,7 +44,7 @@ function levellers(b: Batch, x0: number, x1: number, y: number, d: number) {
     }
 }
 
-/** Welded base of a large cabinet: a channel frame with openings for a pallet jack, on levelling feet. */
+/** Welded base of a large cabinet: a channel frame with openings for a pallet jack, on levelling feet. It is 0.6 m wide or more. */
 export function channelFrame(b: Batch, f: Finish, x0: number, x1: number, h: number, d: number) {
   const w = x1 - x0;
   const cx = (x0 + x1) / 2;
@@ -53,20 +53,17 @@ export function channelFrame(b: Batch, f: Finish, x0: number, x1: number, h: num
   const c = f.base();
   const pocket = 0.15;
   const at = Math.min(0.32, w * 0.27);
-  const fork = w > 0.45;
   for (const s of [-1, 1]) {
     // the web stands between two lips that catch the light
     const web = s * (zf - 0.012);
-    const runs: [number, number][] = fork
-      ? [
-          [x0 + 0.004, cx - at - pocket / 2],
-          [cx - at + pocket / 2, cx + at - pocket / 2],
-          [cx + at + pocket / 2, x1 - 0.004],
-        ]
-      : [[x0 + 0.004, x1 - 0.004]];
-    for (const [a, e] of runs) if (e - a > 0.01) b.box(c, e - a, h - y0 - 0.012, 0.006, [(a + e) / 2, (h + y0) / 2, web], undefined, true);
+    for (const [a, e] of [
+      [x0 + 0.004, cx - at - pocket / 2],
+      [cx - at + pocket / 2, cx + at - pocket / 2],
+      [cx + at + pocket / 2, x1 - 0.004],
+    ] as const)
+      b.box(c, e - a, h - y0 - 0.012, 0.006, [(a + e) / 2, (h + y0) / 2, web], undefined, true);
     for (const y of [y0 + 0.003, h - 0.004]) b.box(c, w - 0.008, 0.006, 0.03, [cx, y, s * (zf - 0.015)]);
-    if (fork) for (const e of [-1, 1]) for (const k of [-1, 1]) b.box(c, 0.004, h - y0 - 0.012, 0.03, [cx + e * at + k * (pocket / 2 + 0.002), (h + y0) / 2, s * (zf - 0.015)]);
+    for (const e of [-1, 1]) for (const k of [-1, 1]) b.box(c, 0.004, h - y0 - 0.012, 0.03, [cx + e * at + k * (pocket / 2 + 0.002), (h + y0) / 2, s * (zf - 0.015)]);
   }
   for (const x of [x0 + 0.007, x1 - 0.007]) b.box(c, 0.006, h - y0, 2 * zf - 0.03, [x, (h + y0) / 2, 0], undefined, true);
   // dark under the floor of the cabinet, also behind the openings
@@ -115,15 +112,14 @@ export function slots(b: Batch, [x0, x1, y0, y1]: Rect, z: number) {
   }
 }
 
-/** Operator panel on a door: a deep frame with a satin strip below the glass. Returns the plane of the screen. */
-export function operatorPanel(b: Batch, x: number, y: number, w: number, h: number, z: number): number {
+/** Operator panel on a door: a deep frame with a satin strip below the glass. The screen itself goes 7.5 mm in front of the door. */
+export function operatorPanel(b: Batch, x: number, y: number, w: number, h: number, z: number) {
   const m = 0.02;
   const foot = 0.036;
   const t = 0.016;
   sheet(b, bezelMaterial(), [x - w / 2 - m, x + w / 2 + m, y - h / 2 - foot, y + h / 2 + m], z + t, t, [[x - w / 2, x + w / 2, y - h / 2, y + h / 2]]);
   b.box(cavity(), w + 0.004, h + 0.004, 0.001, [x, y, z + 0.005]);
   b.bevel(brushedSteel(), w + 2 * m - 0.01, 0.017, 0.003, 0.001, [x, y - h / 2 - foot + 0.013, z + t + 0.0012]);
-  return z + 0.0075;
 }
 /** Where the status light of `operatorPanel` sits. */
 export const panelLight = (y: number, h: number, z: number) => ({ y: y - h / 2 - 0.0095, z: z + 0.0168 });

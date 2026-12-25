@@ -94,6 +94,26 @@ export function panelsOf(s: DrySize) {
   const n = Math.max(2, Math.round(s.W / 0.58));
   return { n, pw: (s.W - 0.03) / n };
 }
+/** Middle of the front panel `i`, from the left. */
+export const panelX = (s: DrySize, i: number) => -s.W / 2 + 0.015 + panelsOf(s).pw * (i + 0.5);
+/** The two hoods of the small type: how far each one stands out, and how far it comes down from the top sheet. */
+export function hoodOf(s: DrySize) {
+  const over = Math.min(0.085, s.D * 0.13);
+  return { over, bodyD: s.D - 2 * over, top: s.H - 0.004, drop: Math.min(0.17, s.H * 0.17) };
+}
+/** Middle and size of the nameplate: under the front hood, or on the plain sheet of a panel left of the middle. */
+export function plateAt(s: DrySize): { x: number; y: number; z: number; w: number; h: number } {
+  if (s.form === 'hood') {
+    const { bodyD, top, drop } = hoodOf(s);
+    const w = Math.min(0.36, s.W * 0.56);
+    const h = w * 0.42;
+    return { x: 0, y: top - drop - 0.05 - h / 2, z: bodyD / 2 + 0.003, w, h };
+  }
+  const { n, pw } = panelsOf(s);
+  const { y1, high } = frontOf(s);
+  const w = Math.min(0.44, pw * 0.76);
+  return { x: panelX(s, Math.floor((n - 1) / 2)), y: Math.min(y1 - high - 0.16, 1.72), z: s.D / 2 - 0.002, w, h: w * 0.42 };
+}
 /** Height of the base channel of the substation type. */
 export const BASE = 0.12;
 /** Core and coils of the substation type: bottom and height of the coils, and what stands above them. */

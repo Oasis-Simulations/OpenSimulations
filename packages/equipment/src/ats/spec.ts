@@ -1,7 +1,7 @@
 import { amps, type PartBox, type ResolvedUnit, type UnitContext, type UnitPort, type UnitSpec } from '@openline3d/core';
 import { factsOf, sourceOf, type Facts } from '../shared/critical/facts';
 import { phasesOf, supplyWords } from '../ups/phases';
-import { atsSize, type AtsSize } from './sizes';
+import { atsSize, DEEP, nameplateY, type AtsSize } from './sizes';
 
 /** Door-mounted controller: display on top, lamps and switches below. */
 export const CONTROLLER = { w: 0.3, h: 0.37, screen: { w: 0.25, h: 0.135, y: 0.092 } } as const;
@@ -68,17 +68,17 @@ function resolve(ctx: UnitContext): ResolvedUnit {
   const parts: PartBox[] = [
     { id, part: 'body', center: [0, y0 + s.h / 2, 0], size: [s.w, s.h, d] },
     { id, part: 'controller', center: [controller.x, controller.y, zf + 0.004], size: [CONTROLLER.w, CONTROLLER.h, 0.03] },
-    { id, part: 'nameplate', center: [cx, h - 0.1, zf + 0.002], size: [0.3, 0.09, 0.006] },
+    { id, part: 'nameplate', center: [cx, nameplateY(s.mount, h, d), zf + 0.002], size: [0.3, 0.09, 0.006] },
   ];
   // Two line ports with one id: normal first, then emergency. The load leaves between and behind them.
-  const pz = s.mount === 'wall' ? 0 : s.d > 1 ? -d / 2 + 0.3 : -d / 2 + 0.17;
+  const deep = s.d >= DEEP;
+  const pz = s.mount === 'wall' ? 0 : deep ? -d / 2 + 0.3 : -d / 2 + 0.17;
   const step = Math.min(s.w * 0.28, 0.34);
   const ports: UnitPort[] = [
     { id, end: 'line', at: [-step, h, pz], entry: 'top' },
     { id, end: 'line', at: [step, h, pz], entry: 'top' },
-    { id, end: 'load', at: [0, h, s.d > 1 ? pz - 0.12 : pz], entry: 'top' },
+    { id, end: 'load', at: [0, h, deep ? pz - 0.12 : pz], entry: 'top' },
   ];
-  const deep = s.d > 1;
   return {
     size: [s.w, h, d],
     parts,

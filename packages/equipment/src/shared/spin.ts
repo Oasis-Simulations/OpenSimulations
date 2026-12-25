@@ -10,8 +10,6 @@ import { useFrame } from '@react-three/fiber';
 export function useSpin(on: boolean, turnsPerSecond: number, apply: (angle: number, share: number) => void) {
   const s = useRef<{ share: number; angle: number; drawn: boolean } | null>(null);
   if (!s.current) s.current = { share: on ? 1 : 0, angle: 0.4, drawn: false };
-  const fn = useRef(apply);
-  fn.current = apply;
   useFrame((state, dt) => {
     const c = s.current!;
     if (!on && c.share === 0 && c.drawn) return;
@@ -20,7 +18,7 @@ export function useSpin(on: boolean, turnsPerSecond: number, apply: (angle: numb
     // friction takes over at the end of a coast, so the shaft stops instead of creeping for ever
     c.share = on ? Math.min(1, c.share + (1.04 - c.share) * t * 1.9) : Math.max(0, c.share - (c.share * 0.55 + 0.035) * t);
     c.angle = (c.angle + c.share * turnsPerSecond * Math.PI * 2 * t) % (Math.PI * 2);
-    fn.current(c.angle, c.share);
+    apply(c.angle, c.share);
     if (c.share > 0) state.invalidate();
   });
 }

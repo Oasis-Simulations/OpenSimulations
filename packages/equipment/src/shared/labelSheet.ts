@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { bevel, type Batch, type V3 } from '@openline3d/scene-kit';
+import { addFlat } from '../flat';
 
 const GAP = 6;
 const SWATCH = 16;
@@ -107,18 +108,7 @@ export class LabelSheet {
   }
   /** Any geometry in one flat colour. */
   solid(b: Batch, color: string, geo: THREE.BufferGeometry, pos: V3, rot?: V3, scale?: V3) {
-    const g = geo.clone();
-    const [u, v] = this.swatch(color);
-    const n = g.getAttribute('position').count;
-    g.setAttribute(
-      'uv',
-      new THREE.Float32BufferAttribute(
-        Array.from({ length: n * 2 }, (_, i) => (i % 2 ? v : u)),
-        2,
-      ),
-    );
-    b.add(g, this.material, pos, rot, scale);
-    g.dispose();
+    addFlat(b, this.material, this.swatch(color), geo, pos, rot, scale);
   }
   box(b: Batch, color: string, w: number, h: number, d: number, pos: V3) {
     this.solid(b, color, unitBox, pos, undefined, [w, h, d]);

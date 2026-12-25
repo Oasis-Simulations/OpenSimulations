@@ -2,8 +2,8 @@
  * Sections of front-connected boards, shared by the switchboard and the bypass cabinet: a large
  * breaker in its own compartment, or molded case breakers stacked by mounting height.
  */
-import { MV_LIMIT, type Cell, type Model, type UnitContext } from '@openline3d/core';
-import { blankCell, busAmps, deviceCell, inch, type Device, type Face, type PlannedSection } from './arrange';
+import { MV_LIMIT, type Cell, type Model, type ResolvedUnit, type UnitContext } from '@openline3d/core';
+import { blankCell, busAmps, deviceCell, finishLineup, inch, type Device, type Face, type FinishOptions, type PlannedSection } from './arrange';
 import { caseFor } from './mounting';
 
 export const BOARD_FRAMES = [125, 250, 400, 600, 800, 1200, 1600, 2000, 2500, 3000, 4000, 5000] as const;
@@ -124,3 +124,22 @@ export function boardFaces(sections: readonly PlannedSection[], all: readonly De
 export const boardAmps = (ctx: UnitContext, all: readonly Device[]) => Math.max(busAmps(ctx), ...all.filter((d) => d.switching).map((d) => d.frame), 0);
 /** Where cables land from above, scaled to the depth of the board. */
 export const boardLanding = (d: number) => ({ load: d * 0.22, line: d * 0.48, bus: d * 0.7 });
+
+/** Sections to a board with the frame that both kinds have. */
+export function finishBoard(ctx: UnitContext, sections: readonly PlannedSection[], all: readonly Device[], amps: number, spots?: FinishOptions['spots']): ResolvedUnit {
+  const depth = boardDepth(
+    amps,
+    all.some((d) => d.drawout),
+  );
+  return finishLineup(ctx, sections, {
+    height: BOARD.h,
+    depth,
+    base: BOARD.base,
+    topBand: BOARD.top,
+    trim: BOARD.trim,
+    faces: boardFaces(sections, all),
+    landing: boardLanding(depth),
+    extra: { foot: BOARD.foot },
+    spots,
+  });
+}

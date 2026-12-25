@@ -43,7 +43,7 @@ export function RoofFans({ at, r, on }: { at: readonly V3[]; r: number; on: bool
     pose();
     ref.current?.computeBoundingSphere();
   });
-  useFrame((_, dt) => {
+  useFrame((state, dt) => {
     const s = run.current;
     const want = on ? 14 : 0;
     if (s.speed === 0 && want === 0) return;
@@ -51,6 +51,8 @@ export function RoofFans({ at, r, on }: { at: readonly V3[]; r: number; on: bool
     if (want === 0 && s.speed < 0.05) s.speed = 0;
     s.angle += s.speed * Math.min(dt, 0.1);
     pose();
+    // with nothing else in motion no frame would follow, and the fans would stop half way
+    if (s.speed > 0 || on) state.invalidate();
   });
   return <instancedMesh ref={ref} args={[impeller(), bladeMaterial(), at.length]} />;
 }

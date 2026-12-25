@@ -1,13 +1,14 @@
-import { built, Parts, Pick, Screen, type UnitModelProps, type V3 } from '@openline3d/scene-kit';
+import { built, Screen, type UnitModelProps, type V3 } from '@openline3d/scene-kit';
 import { door, eyeCaps, fanGuard, glandCurb, roofGrille, shell, type Rect } from '../shared/critical/cabinet';
 import { nameplate, ratingPlate, sign } from '../shared/critical/faces';
 import { RoofFans } from '../shared/critical/Moving';
 import { labelSheet, type Label } from '../shared/sheet';
+import { cabinetOf } from '../ups/cabinet';
 import { casterFrame, channelFrame, operatorPanel, paddle, PALE, slots } from '../ups/hardware';
 import { drawDark, drawNotKnown, shortTag, useReading } from '../ups/head';
 import { readSts } from './read';
 import { drawSts, through } from './screen';
-import { plateOf, type StsProps } from './spec';
+import { nameplateOf, plateOf, type StsProps } from './spec';
 
 const BASE = 0.1;
 const CURB = 0.034;
@@ -16,9 +17,10 @@ export const FAN_R = 0.09;
 function labelsOf(p: StsProps): Record<string, Label> {
   const { facts } = p;
   const rows = plateOf(p);
+  const name = nameplateOf(p.control, 0);
   const sw = (p.control.x1 - p.control.x0 - 0.1) / 2;
   return {
-    name: nameplate(Math.min(0.28, p.control.x1 - p.control.x0 - 0.12), 0.08, [facts.tag, [p.rating, facts.volts].filter(Boolean).join('   ')]),
+    name: nameplate(name.w, name.h, [facts.tag, [p.rating, facts.volts].filter(Boolean).join('   ')]),
     rating: ratingPlate(0.2, 0.026 + rows.length * 0.016, 'STATIC TRANSFER SWITCH', rows),
     warn: sign(0.16, 0.107, 'WARNING', ['Hazardous voltage inside', 'More than one source']),
     s1: nameplate(sw, 0.048, ['SOURCE 1', p.s1 ? shortTag(p.s1) : 'Not connected']),
@@ -64,8 +66,8 @@ function body(p: StsProps, [w, h, d]: V3) {
     leaf(c.x0, c.x1, 'left');
     const q = p.display;
     operatorPanel(b, q.x, q.y, q.w, q.h, z);
-    s.put(b, 'name', [q.x, h - 0.17, z + 0.0012]);
     const cx = (c.x0 + c.x1) / 2;
+    s.put(b, 'name', [cx, nameplateOf(c, h).y, z + 0.0012]);
     const sw = (c.x1 - c.x0 - 0.1) / 2;
     s.put(b, 's1', [cx - sw / 2 - 0.007, 1.335, z + 0.0012]);
     s.put(b, 's2', [cx + sw / 2 + 0.007, 1.335, z + 0.0012]);
@@ -92,7 +94,7 @@ function Live({ id, p, size: [, h, d] }: { id: string; p: StsProps; size: V3 }) 
         w={q.w}
         h={q.h}
         position={[q.x, q.y, d / 2 + 0.0075]}
-        k={JSON.stringify(r)}
+        k={JSON.stringify([p.facts.tag, r])}
         pxPerM={3800}
         draw={(g, W, H) => (r === 'unknown' ? drawNotKnown(g, W, H, p.facts.tag) : r ? drawSts(g, W, H, r) : drawDark(g, W, H))}
       />
@@ -102,13 +104,4 @@ function Live({ id, p, size: [, h, d] }: { id: string; p: StsProps; size: V3 }) 
   );
 }
 
-export function Sts({ unit }: UnitModelProps) {
-  const id = unit.ids[0]!;
-  const p = unit.props as StsProps;
-  return (
-    <Pick id={id}>
-      <Parts parts={body(p, unit.size)} />
-      <Live id={id} p={p} size={unit.size} />
-    </Pick>
-  );
-}
+export const Sts = (props: UnitModelProps) => cabinetOf(props, body, Live);

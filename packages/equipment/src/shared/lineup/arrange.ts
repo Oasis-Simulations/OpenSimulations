@@ -163,7 +163,7 @@ export interface FinishOptions {
 }
 
 /** To 0.1 mm. Adding 0 turns a negative zero into a plain one, so that the props survive JSON. */
-const r4 = (v: number) => Math.round(v * 1e4) / 1e4 + 0;
+export const r4 = (v: number) => Math.round(v * 1e4) / 1e4 + 0;
 const FACE_T = 0.04;
 
 /** Sections to a unit: positions, boxes and ports. Every id in `ctx.ids` gets a box, a line port and a load port. */

@@ -30,7 +30,6 @@ export interface Stand {
 }
 interface Common {
   size: V3;
-  kw: number | null;
   hp: number;
   frame: MotorFrame;
 }
@@ -75,7 +74,7 @@ export function driveLayout(model: Model, id: string): DriveLayout {
   const kw = n.node.rating?.kw ?? null;
   const v = n.node.rating?.v ?? (n.vLine > 0 ? n.vLine : null);
   const { hp, frame } = motorFor(kw);
-  const common = { kw, hp, frame };
+  const common = { hp, frame };
   if (machine === 'compressor') {
     const c = compressorFor(kw ?? 11);
     return { ...common, machine, size: [c.l, c.h, c.w] };
@@ -134,13 +133,14 @@ export function driveLayout(model: Model, id: string): DriveLayout {
 /** Centre line of a disconnect on its stand, and the outside of its door. */
 export const switchY = (s: SwitchBox, h: number) => Math.min(1.35, h - 0.16 - s.h / 2);
 
-const clearFront: Record<Machine, number> = { pump: 0.9, compressor: 0.9, fan: 0.9, motor: 0.9 };
+/** Shaft end of the motor of a fan. The motor lies in the base and runs back from here. */
+export const fanMotorAt = (l: FanLayout): V3 => [l.xs, 0.07 + l.frame.D * IN, l.size[2] / 2 - 0.103];
 
 export const pumpSpec: UnitSpec = {
   kind: 'pump',
   title: 'Pump or motor driven machine',
   siting: 'floor',
-  clearance: { front: clearFront.pump, rear: 0.6, side: 0.6, top: 0.5 },
+  clearance: { front: 0.9, rear: 0.6, side: 0.6, top: 0.5 },
   rearAccess: false,
   resolve(ctx) {
     const id = ctx.ids[0]!;
@@ -157,11 +157,15 @@ export const pumpSpec: UnitSpec = {
     } else {
       const { x, z, box } = l.stand;
       const y = switchY(box, h);
-      at = [x - 0.025, h, z];
+      // the conduit goes up from the middle of the box
+      at = [x - 0.025, h, z + box.d / 2];
       parts.push({ id, part: 'disconnect', center: [x, y, z + 0.02], size: [box.w, box.h, box.d] });
       parts.push({ id, part: 'nameplate', center: [x - 0.025, y + box.h * 0.2, z + 0.02 + box.d / 2], size: [box.w * 0.7, box.w * 0.35, 0.006] });
-      if (l.machine === 'fan') parts.push({ id, part: 'motor', center: [l.xs, 0.3, l.zh + (l.row.CC * IN) / 2 + 0.3], size: [0.6, 0.6, 0.6] });
-      else parts.push({ id, part: 'motor', center: [l.xm - (l.frame.C * IN) / 2, l.ys, l.zs], size: [l.frame.C * IN, l.frame.P * IN, l.frame.P * IN] });
+      const [long, wide] = [l.frame.C * IN, l.frame.P * IN];
+      if (l.machine === 'fan') {
+        const [mx, my, mz] = fanMotorAt(l);
+        parts.push({ id, part: 'motor', center: [mx, my, mz - long / 2], size: [wide, wide, long] });
+      } else parts.push({ id, part: 'motor', center: [l.xm - long / 2, l.ys, l.zs], size: [long, wide, wide] });
     }
     const ports: UnitPort[] = (['line', 'load'] as const).map((end) => ({ id, end, at, entry: 'top' }));
     return { size, parts, ports, props: { machine: l.machine, hp: l.hp, frame: l.frame.frame } };

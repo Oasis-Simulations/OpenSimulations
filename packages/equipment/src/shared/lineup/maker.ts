@@ -25,6 +25,8 @@ export class Maker {
   readonly locked: ReadonlySet<string>;
   /** ties that the document transfers by itself */
   readonly auto: ReadonlySet<string>;
+  /** right edge of the plate that names the lineup */
+  private titled = -Infinity;
   private displays: Display[] = [];
   private lives: ((q: Batch, live: ReadonlyMap<string, Live>) => void)[] = [];
 
@@ -146,6 +148,7 @@ export class Maker {
   /** The plate that names the lineup: tag, class and rating, supply. */
   title(what: string, x: number, y: number, w: number, h = 0.082) {
     const src = lineupSources(this.model, this.unit.ids);
+    this.titled = x + w / 2;
     namePlate(
       this.b,
       this.tags,
@@ -156,14 +159,18 @@ export class Maker {
       { ...DARK, first: 0.46 },
     );
   }
-  /** Plates of the buses. A single bus that has the lineup's own tag needs none. */
+  /** Plates of the buses, each over its own bus and clear of the title. A single bus that has the lineup's own tag needs none, and a bus without room gets none. */
   busPlates(y: number, w = 0.24, h = 0.05) {
     const { buses } = this.p;
     const first = this.sections[0]!.width;
+    let taken = this.titled;
     buses.forEach((bus, i) => {
       if (buses.length < 2 && this.node(bus.id).tag === this.unit.tag) return;
-      const x = buses.length > 1 && i > 0 ? bus.x1 - w / 2 - 0.08 : bus.x0 + first + w / 2 + 0.08;
-      if (x + w / 2 > this.w / 2 || x - w / 2 < this.p.xs[0]! + first * (i ? 0 : 0.9)) return;
+      const from = Math.max(bus.x0, taken + 0.02) + w / 2;
+      const to = Math.min(bus.x1, this.w / 2) - w / 2;
+      if (from > to) return;
+      const x = Math.min(to, Math.max(from, i ? bus.x1 - w / 2 - 0.08 : bus.x0 + first + w / 2 + 0.08));
+      taken = x + w / 2;
       namePlate(this.b, this.tags, [this.node(bus.id).tag, lineupRating(this.model, undefined, bus.id)], w, h, [x, y, this.zf]);
     });
   }

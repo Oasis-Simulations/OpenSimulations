@@ -26,6 +26,7 @@ import { WorkScreen } from '../pump/Panel';
 import { supplyOfLoad } from '../pump/running';
 import { unknownLens } from '../shared/known';
 import { labelSheet, tintBox, type LabelSheet } from '../shared/sheet';
+import { drawVoltage } from '../shared/voltageDecal';
 import { paint as coat } from '../ups/hardware';
 import { chillerLayout, frontZ, rearMachine, type ChillerLayout } from './spec';
 
@@ -85,18 +86,7 @@ function labels(f: LoadFacts, l: ChillerLayout): LabelSheet {
     volt: {
       w: 0.17,
       h: 0.075,
-      draw(g, W, H) {
-        g.fillStyle = '#e8721c';
-        g.fillRect(0, 0, W, H);
-        g.fillStyle = '#111';
-        g.fillRect(0, 0, W, H * 0.38);
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillStyle = '#e8721c';
-        fitText(g, 'WARNING', W / 2, H * 0.2, W * 0.8, H * 0.28, 800);
-        g.fillStyle = '#111';
-        fitText(g, f.v ? `${Math.round(f.v)} V inside` : 'Electric shock hazard', W / 2, H * 0.68, W * 0.9, H * 0.34, 800);
-      },
+      draw: (g, W, H) => drawVoltage(g, W, H, f.v, { band: 0.38, word: [0.2, 0.28], text: [0.68, 0.34] }),
     },
     relief: {
       w: 0.07,
@@ -424,10 +414,8 @@ function machine(b: Batch, l: ChillerLayout, sheet: LabelSheet, h: number, front
     // terminal box on the motor, with its whip to the cabinet
     const tw = clen * 0.34;
     const th = Math.min(cr * 0.8, h - 0.03 - (cy + cr * 0.75));
-    if (th > 0.05) {
-      b.bevel(white(), tw, th, cr * 1.2, 0.006, [c.motor, cy + cr * 0.75 + th / 2, zs + cr * 0.15], undefined, true);
-      for (const sx of [-1, 1]) b.cyl(conduit(), 0.007, 0.007, 0.006, 8, [c.motor + sx * tw * 0.44, cy + cr * 0.75 + th + 0.002, zs + cr * 0.55]);
-    }
+    b.bevel(white(), tw, th, cr * 1.2, 0.006, [c.motor, cy + cr * 0.75 + th / 2, zs + cr * 0.15], undefined, true);
+    for (const sx of [-1, 1]) b.cyl(conduit(), 0.007, 0.007, 0.006, 8, [c.motor + sx * tw * 0.44, cy + cr * 0.75 + th + 0.002, zs + cr * 0.55]);
     const wy = cy + cr * 0.35;
     pipe(
       b,
@@ -512,20 +500,15 @@ function machine(b: Batch, l: ChillerLayout, sheet: LabelSheet, h: number, front
   }
 
   // relief valves, one on each shell, with the outlet up for the vent pipe
-  const rv = (x: number, y: number, z: number, out: number) => {
+  const rv = (x: number, y: number, z: number) => {
     b.cyl(brass(), 0.02, 0.02, 0.05, 14, [x, y + 0.025, z]);
     b.cyl(brass(), 0.027, 0.027, 0.035, 6, [x, y + 0.062, z]);
     b.cyl(brass(), 0.021, 0.023, 0.07, 16, [x, y + 0.112, z]);
-    b.cyl(brass(), 0.015, 0.015, 0.05, 14, [x + out * 0.035, y + 0.068, z], along('x'));
+    b.cyl(brass(), 0.015, 0.015, 0.05, 14, [x + 0.035, y + 0.068, z], along('x'));
     sheet.put(b, 'relief', [x, y + 0.112, z + 0.0245]);
   };
-  rv(x1 - 0.16, ye + re - 0.004, zs, 1);
-  if (yc + rc + 0.15 < ye) rv(x1 - 0.12, yc + rc * 0.9, zs + rc * 0.4, 1);
-  else {
-    // no headroom between the shells: the condenser valve stands on a side nozzle
-    b.cyl(p, 0.02, 0.02, 0.08, 14, [x1 - 0.16, yc + rc * 0.45, zs + rc + 0.0], along('z'));
-    rv(x1 - 0.16, yc + rc * 0.45, zs + rc + 0.045, 1);
-  }
+  rv(x1 - 0.16, ye + re - 0.004, zs);
+  rv(x1 - 0.12, yc + rc * 0.9, zs + rc * 0.4);
 
   // control and starter cabinet on brackets from the condenser
   const w = white();

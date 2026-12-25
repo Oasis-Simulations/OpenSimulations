@@ -1,21 +1,14 @@
-import { useMemo } from 'react';
 import type { Model, PlacedUnit } from '@openline3d/core';
-import type { UnitModelProps } from '@openline3d/scene-kit';
-import { useSession } from '@openline3d/session';
 import { deviceRating, fedFrom } from '../shared/lineup/arrange';
 import { acb, acbBezel, lampBezels, lamps, ratingTile } from '../shared/lineup/breaker';
 import { controlSwitch, legend, METER, testBlock, tripDisplay } from '../shared/lineup/instruments';
-import { LineupView, unitDeps, type Built } from '../shared/lineup/live';
+import { lineupModel, type Built } from '../shared/lineup/live';
 import { Maker } from '../shared/lineup/maker';
 import { print } from '../shared/lineup/prints';
 import { cover, door, louvres } from '../shared/lineup/steel';
 import { LV_STRIP as STRIP, lvSpots } from '../shared/lineup/touch';
 
-export function LvSwitchgear({ unit }: UnitModelProps) {
-  const model = useSession((s) => s.model);
-  const deps = useMemo(() => unitDeps(unit), [unit]);
-  return <LineupView unit={unit} make={() => make(unit, model)} deps={deps} />;
-}
+export const LvSwitchgear = lineupModel(make);
 
 function make(unit: PlacedUnit, model: Model): Built {
   const m = new Maker(unit, model);

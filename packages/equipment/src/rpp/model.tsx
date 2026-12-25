@@ -1,13 +1,15 @@
 import * as THREE from 'three';
-import { blackPlastic, brushedSteel, built, once, Parts, Pick, Screen, seamFrame, type Batch, type UnitModelProps, type V3 } from '@openline3d/scene-kit';
+import { blackPlastic, brushedSteel, built, once, Screen, seamFrame, type Batch, type UnitModelProps, type V3 } from '@openline3d/scene-kit';
 import { useNode } from '@openline3d/session';
 import { bezel, door, eyeCaps, glandCurb, LIGHT, plinth, roofGrille, screw, sheet, shell, type Rect } from '../shared/critical/cabinet';
 import { face, nameplate, say, sign, words } from '../shared/critical/faces';
 import { drawNotKnown, figure, Hmi, UI } from '../shared/critical/hmi';
 import { useSide } from '../shared/critical/live';
 import { labelSheet, type Label, type LabelSheet } from '../shared/sheet';
-import { BASE, PANEL_H, panelTop, POLE, RECESS, ROWS, rowY, WINDOW } from './layout';
-import { circuitOf, type RppProps } from './spec';
+import { cabinetOf } from '../ups/cabinet';
+import { drawDark } from '../ups/head';
+import { BASE, NAME, PANEL_H, panelTop, POLE, RECESS, ROWS, rowY, WINDOW } from './layout';
+import { circuitOf, namesOf, type RppProps } from './spec';
 
 const CURB = 0.02;
 const DEAD_PAINT = '#dcdedb';
@@ -27,9 +29,8 @@ const DIR = { x: 0.139, w: 0.152, h: 0.138 };
 
 function labelsOf(p: RppProps): Record<string, Label> {
   const out: Record<string, Label> = {
-    name: nameplate(0.26, 0.062, [p.facts.tag, [p.rating, p.facts.volts, p.facts.fedFrom && `FED FROM ${p.facts.fedFrom}`].filter(Boolean).join('  ')]),
+    name: nameplate(NAME.w, NAME.h, [p.facts.tag, [p.rating, p.facts.volts, p.facts.fedFrom && `FED FROM ${p.facts.fedFrom}`].filter(Boolean).join('  ')]),
     warn: sign(0.1, 0.066, 'WARNING', ['Hazardous voltage inside', 'Qualified persons only']),
-    on: words(0.012, 0.007, 'ON', '#24282b', '#ff6b5e', 800),
   };
   for (const n of Array.from({ length: 42 }, (_, i) => i + 1)) out[`n${n}`] = words(0.013, 0.0095, String(n), null, '#15181a', 700);
   const over = p.over.reduce((n, x) => n + x.n, 0);
@@ -138,11 +139,10 @@ function body(p: RppProps, [w, h, d]: V3) {
     if (both) {
       b.push([0, 0, 0], [0, Math.PI, 0]);
       side(b, s, p, 2, w, h, d / 2);
-      s.put(b, 'name', [0, p.display.y, d / 2 + 0.001]);
       b.pop();
     }
     bezel(b, p.display.x, p.display.y, p.display.w, p.display.h, d / 2);
-    s.put(b, 'name', [0, h - 0.073, d / 2 + 0.001]);
+    for (const { y, face } of namesOf(p.panels, h)) s.put(b, 'name', [0, y, face * (d / 2 + 0.001)], face < 0 ? [0, Math.PI, 0] : undefined);
     if (p.over.length) s.put(b, 'over', [0.205, p.display.y, d / 2 + 0.001]);
     glandCurb(b, LIGHT, 0, 0, w - 0.14, 0.2, top, h);
     // between the gland plate and the joint behind the door
@@ -151,7 +151,7 @@ function body(p: RppProps, [w, h, d]: V3) {
   });
 }
 
-function Monitor({ id, p, d }: { id: string; p: RppProps; d: number }) {
+function Monitor({ id, p, size: [, , d] }: { id: string; p: RppProps; size: V3 }) {
   const view = useNode(id);
   const bus = useSide(id, 'bus');
   // the feed can say that it does not know the cabinet while the model still calculates a live bus
@@ -166,15 +166,11 @@ function Monitor({ id, p, d }: { id: string; p: RppProps; d: number }) {
       w={q.w}
       h={q.h}
       position={[q.x, q.y, d / 2 + 0.0065]}
-      k={lit === 'live' ? `${kw}|${a}|${pct}` : lit}
+      k={lit === 'live' ? [p.facts.tag, p.facts.volts, p.rating, kw, a, pct].join('|') : lit === 'unknown' ? `${lit}|${p.facts.tag}` : lit}
       pxPerM={4000}
       draw={(g, W, H) => {
         if (lit === 'unknown') return drawNotKnown(g, W, H, p.facts.tag);
-        if (lit === 'dead') {
-          g.fillStyle = '#000';
-          g.fillRect(0, 0, W, H);
-          return;
-        }
+        if (lit === 'dead') return drawDark(g, W, H);
         const s = new Hmi(g, W, H);
         const over = pct !== null && pct > 100;
         s.head(p.facts.tag, over ? 'Overload' : 'Supplying load', !over);
@@ -189,13 +185,4 @@ function Monitor({ id, p, d }: { id: string; p: RppProps; d: number }) {
   );
 }
 
-export function Rpp({ unit }: UnitModelProps) {
-  const id = unit.ids[0]!;
-  const p = unit.props as RppProps;
-  return (
-    <Pick id={id}>
-      <Parts parts={body(p, unit.size)} />
-      <Monitor id={id} p={p} d={unit.size[2]} />
-    </Pick>
-  );
-}
+export const Rpp = (props: UnitModelProps) => cabinetOf(props, body, Monitor);

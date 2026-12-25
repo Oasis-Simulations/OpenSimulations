@@ -32,6 +32,9 @@ export function plateOf(p: StsProps): [string, string][] {
   return rows;
 }
 
+/** The nameplate on the door of the controls, `h` the height of the cabinet: narrower on the small ones. */
+export const nameplateOf = ({ x0, x1 }: StsProps['control'], h: number) => ({ y: h - 0.17, w: Math.min(0.28, x1 - x0 - 0.12), h: 0.08 });
+
 function resolve(ctx: UnitContext): ResolvedUnit {
   const id = ctx.ids[0]!;
   const { node } = ctx.model.nodes.get(id)!;
@@ -58,10 +61,11 @@ function resolve(ctx: UnitContext): ResolvedUnit {
     display,
     exhaust: s.exhaust && { x: -w / 2 + s.exhaust.left + s.exhaust.w / 2, z: -d / 2 + s.exhaust.rear + s.exhaust.d / 2, w: s.exhaust.w, d: s.exhaust.d },
   };
+  const name = nameplateOf(control, h);
   const parts: PartBox[] = [
     { id, part: 'body', center: [0, h / 2, 0], size: [w, h, d] },
     { id, part: 'controller', center: [cx, display.y, d / 2 + 0.004], size: [display.w, display.h, 0.02] },
-    { id, part: 'nameplate', center: [cx, h - 0.17, d / 2 + 0.002], size: [0.28, 0.08, 0.006] },
+    { id, part: 'nameplate', center: [cx, name.y, d / 2 + 0.002], size: [name.w, name.h, 0.006] },
     { id, part: 'panel', center: [(breakers.x0 + breakers.x1) / 2, 1, d / 2 - 0.005], size: [breakers.x1 - breakers.x0, 1.7, 0.01] },
   ];
   // Two line ports with one id: source 1 first, then source 2.

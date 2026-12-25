@@ -1,19 +1,12 @@
-import { useMemo } from 'react';
 import type { Model, PlacedUnit } from '@openline3d/core';
-import type { UnitModelProps } from '@openline3d/scene-kit';
-import { useSession } from '@openline3d/session';
 import { fillers, groupBreaker, gutters, largeBreaker, meterDoor, vents } from '../shared/lineup/boardParts';
 import { controlSwitch, legend } from '../shared/lineup/instruments';
-import { LineupView, unitDeps, type Built } from '../shared/lineup/live';
+import { lineupModel, type Built } from '../shared/lineup/live';
 import { Maker } from '../shared/lineup/maker';
 import { print } from '../shared/lineup/prints';
 import { cover, door, louvres } from '../shared/lineup/steel';
 
-export function Switchboard({ unit }: UnitModelProps) {
-  const model = useSession((s) => s.model);
-  const deps = useMemo(() => unitDeps(unit), [unit]);
-  return <LineupView unit={unit} make={() => make(unit, model)} deps={deps} />;
-}
+export const Switchboard = lineupModel(make);
 
 function make(unit: PlacedUnit, model: Model): Built {
   const m = new Maker(unit, model);

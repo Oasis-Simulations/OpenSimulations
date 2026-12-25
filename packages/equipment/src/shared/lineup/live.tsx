@@ -6,10 +6,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { Batch, Damped, settleOmega, Pick, HitBox } from '@openline3d/scene-kit';
+import { Batch, Damped, settleOmega, Pick, HitBox, type UnitModelProps } from '@openline3d/scene-kit';
 import { useSession, useSessionStore, type NodeView, type Side } from '@openline3d/session';
-import { supplyOf } from './readings';
-import type { PlacedUnit, SwitchPos } from '@openline3d/core';
+import { figuresOf, supplyOf } from './readings';
+import type { Model, PlacedUnit, SwitchPos } from '@openline3d/core';
 import type { Draw, Sheet } from './sheet';
 
 export interface Live {
@@ -34,9 +34,6 @@ export interface Display {
   id: string;
   draw: (v: NodeView) => Draw;
 }
-
-/** Three significant figures are what these meters settle on; more would redraw the screen for nothing. */
-const sig = (v: number) => Number(v.toPrecision(3));
 
 export function LiveLayer({
   ids,
@@ -67,7 +64,7 @@ export function LiveLayer({
     displays
       .map((d) => {
         const v = s.views[d.id];
-        return v ? `${supplyOf(v)},${v.position},${v.positionKnown},${v.loadKnown},${sig(v.amps)},${sig(v.kw)},${v.pct === null ? '' : Math.round(v.pct)}` : '-';
+        return v ? `${supplyOf(v)},${v.position},${v.positionKnown},${figuresOf(v)}` : '-';
       })
       .join('|'),
   );
@@ -163,13 +160,18 @@ export interface Built {
   build: (b: Batch, live: ReadonlyMap<string, Live>) => void;
 }
 
-/** What the static parts are made from: when it changes, they are built again. */
+/** What the static parts are made from, besides the document: when it changes, they are built again. */
 export const unitDeps = (u: PlacedUnit) => JSON.stringify([u.key, u.size, u.sections, u.tag, u.props]);
 
 /** Draws a lineup and makes it answer the pointer: the shell selects the assembly, a cell its device, the bus band its bus. */
 export function LineupView({ unit, make, deps }: { unit: PlacedUnit; make: () => Built; deps: string }) {
+  const model = useSession((s) => s.model);
+  // tags, ratings and interlocks come from the document. A new one can be here before the room is laid
+  // out from it; a unit that the new one does not have in full keeps its parts until then
+  const source = useRef(model);
+  if (unit.ids.every((id) => model.nodes.has(id))) source.current = model;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const built = useMemo(make, [deps]);
+  const built = useMemo(make, [deps, source.current]);
   useEffect(
     () => () => {
       built.parts.forEach((p) => p.geometry.dispose());
@@ -195,3 +197,11 @@ export function LineupView({ unit, make, deps }: { unit: PlacedUnit; make: () =>
     </>
   );
 }
+
+/** The component of a lineup, from the function that builds its parts out of the unit and the document. */
+export const lineupModel = (make: (unit: PlacedUnit, model: Model) => Built) =>
+  function Lineup({ unit }: UnitModelProps) {
+    const model = useSession((s) => s.model);
+    const deps = useMemo(() => unitDeps(unit), [unit]);
+    return <LineupView unit={unit} make={() => make(unit, model)} deps={deps} />;
+  };

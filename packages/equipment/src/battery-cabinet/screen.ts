@@ -5,9 +5,9 @@ export interface BatteryReading {
   tag: string;
   /** a UPS stands behind it in the document */
   used: boolean;
-  /** every breaker between this battery and its UPS is closed; null when a feed does not know one of them, or the battery */
+  /** every breaker on a way between this battery and its UPS is closed; null when a feed does not know one of them, or the battery */
   connected: boolean | null;
-  /** what the UPS does with its battery; null when nobody can tell */
+  /** what the UPS does with its battery: `charge` keeps a full one ready and fills another; null when nobody can tell */
   ups: 'discharge' | 'charge' | 'nothing' | null;
   /** 0..100, tenths of a percent; null when nobody can tell, since the charge follows from what the UPS did */
   charge: number | null;

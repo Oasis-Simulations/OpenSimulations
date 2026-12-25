@@ -1,10 +1,8 @@
-import { useMemo } from 'react';
 import type { Model, PlacedUnit } from '@openline3d/core';
-import { ansi61, brushedSteel, darkSteel, fitText, SANS, seamFrame, type UnitModelProps } from '@openline3d/scene-kit';
-import { useSession } from '@openline3d/session';
+import { ansi61, brushedSteel, darkSteel, fitText, SANS, seamFrame } from '@openline3d/scene-kit';
 import { deviceRating, fedFrom } from '../shared/lineup/arrange';
 import { tripDisplay } from '../shared/lineup/instruments';
-import { LineupView, unitDeps, type Built } from '../shared/lineup/live';
+import { lineupModel, type Built } from '../shared/lineup/live';
 import { Maker } from '../shared/lineup/maker';
 import { branchCase, branchLive, mccbCase, mccbLive } from '../shared/lineup/mccb';
 import { hasDisplay } from '../shared/lineup/mounting';
@@ -14,11 +12,7 @@ import { cover, DOOR, GAP, grille, leaf, louvres, screw } from '../shared/lineup
 import { conduit } from '../shared/steelwork';
 import { slotSpots, type PanelProps } from './spec';
 
-export function Panelboard({ unit }: UnitModelProps) {
-  const model = useSession((s) => s.model);
-  const deps = useMemo(() => unitDeps(unit), [unit]);
-  return <LineupView unit={unit} make={() => make(unit, model)} deps={deps} />;
-}
+export const Panelboard = lineupModel(make);
 
 /** Height of the vented piece at each end of a distribution panel. */
 const VENT = 0.115;

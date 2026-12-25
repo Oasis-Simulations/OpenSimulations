@@ -1,5 +1,5 @@
 import type { PartBox, UnitContext, UnitPort, UnitSpec } from '@openline3d/core';
-import { blocksOf, busAmps, inch, type Device } from '../shared/lineup/arrange';
+import { blocksOf, busAmps, inch, r4, type Device } from '../shared/lineup/arrange';
 import { BRANCH_L, branchH, caseFor } from '../shared/lineup/mounting';
 import type { Spots } from '../shared/lineup/touch';
 
@@ -129,8 +129,6 @@ export function slotSpots(s: Slot): Spots | null {
     handle: { x: left ? s.x1 - edge - l / 2 : s.x0 + edge + l / 2, y, w: l, h: branch ? tall : caseFor(s.frame).w },
   };
 }
-/** To 0.1 mm. Adding 0 turns a negative zero into a plain one, so that the props survive JSON. */
-const r4 = (v: number) => Math.round(v * 1e4) / 1e4 + 0;
 
 function resolve(ctx: UnitContext) {
   const { model } = ctx;

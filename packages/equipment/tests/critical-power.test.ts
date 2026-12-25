@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildModel, parseOneLine, Plant, type Model, type ResolvedUnit, type UnitSpec, type V3 } from '@openline3d/core';
+import { buildModel, Plant, type Model, type ResolvedUnit, type UnitSpec, type V3 } from '@openline3d/core';
 import { listUnits } from '../../layout/src/index';
 import { atsSpec, plateOf as atsPlate, type AtsProps } from '../src/ats/spec';
 import { batteryCabinetSpec, type BatteryProps } from '../src/battery-cabinet/spec';
@@ -8,29 +8,36 @@ import { circuitOf, rppSpec, type RppProps } from '../src/rpp/spec';
 import { FAN_R, fansOf } from '../src/sts/model';
 import { plateOf as stsPlate, stsSpec, type StsProps } from '../src/sts/spec';
 import { plateOf as upsPlate, upsSpec, type UpsProps } from '../src/ups/spec';
+import { wired, type Wire } from './documents';
 
 type Part = Record<string, unknown> & { id: string };
-type Wire = [from: string, to: string, port?: string];
 
 /** Two utilities on two buses, and whatever a test puts between them and a load. */
-function modelOf(nodes: Part[], wires: Wire[]): Model {
-  const r = parseOneLine({
-    schema: 'open-line-3d/1',
-    id: 'test',
-    name: 'Test',
-    nodes: [
-      { id: 'U1', type: 'utility', rating: { v: 480 } },
-      { id: 'U2', type: 'utility', rating: { v: 480 } },
-      { id: 'B1', type: 'bus', rating: { v: 480 } },
-      { id: 'B2', type: 'bus', rating: { v: 480 } },
-      { id: 'L', type: 'load', load: 'generic', rating: { kw: 100 } },
-      ...nodes,
+const modelOf = (nodes: Part[], wires: Wire[]): Model =>
+  buildModel(
+    wired(
+      [
+        { id: 'U1', type: 'utility', rating: { v: 480 } },
+        { id: 'U2', type: 'utility', rating: { v: 480 } },
+        { id: 'B1', type: 'bus', rating: { v: 480 } },
+        { id: 'B2', type: 'bus', rating: { v: 480 } },
+        { id: 'L', type: 'load', load: 'generic', rating: { kw: 100 } },
+        ...nodes,
+      ],
+      [['U1', 'B1'], ['U2', 'B2'], ...wires],
+      'test',
+      'Test',
+    ),
+  );
+/** One device X between a bus and the load. */
+const one = (type: string, rating?: object) =>
+  modelOf(
+    [{ id: 'X', type, ...(rating ? { rating } : {}) }],
+    [
+      ['B1', 'X'],
+      ['X', 'L'],
     ],
-    edges: ([['U1', 'B1'], ['U2', 'B2'], ...wires] as Wire[]).map(([from, to, port], i) => ({ id: `e${i}`, from, to, ...(port ? { port } : {}) })),
-  });
-  if (!r.ok) throw new Error(JSON.stringify(r));
-  return buildModel(r.doc);
-}
+  );
 
 const inside = (u: ResolvedUnit, at: V3, half: V3, slack: number) => {
   const [w, h, d] = u.size;
@@ -141,14 +148,6 @@ describe('ups', () => {
 });
 
 describe('rating plates', () => {
-  const one = (type: string, rating?: object) =>
-    modelOf(
-      [{ id: 'X', type, ...(rating ? { rating } : {}) }],
-      [
-        ['B1', 'X'],
-        ['X', 'L'],
-      ],
-    );
   const props = (spec: UnitSpec, rating?: object) => spec.resolve({ model: one(spec.kind, rating), ids: ['X'] }).props;
   const ups = (r?: object) => Object.fromEntries(upsPlate(props(upsSpec, r) as UpsProps));
   const sts = (r?: object) => Object.fromEntries(stsPlate(props(stsSpec, r) as StsProps));
@@ -287,14 +286,7 @@ describe('battery cabinet', () => {
 });
 
 describe('pdu', () => {
-  const pdu = (rating?: object) =>
-    modelOf(
-      [{ id: 'X', type: 'pdu', ...(rating ? { rating } : {}) }],
-      [
-        ['B1', 'X'],
-        ['X', 'L'],
-      ],
-    );
+  const pdu = (rating?: object) => one('pdu', rating);
   it('resolves for every size and for an unknown one', () => {
     for (const kva of [30, 50, 125, 150, 225, 300, 500, 750, 1000]) check(pduSpec, pdu({ v: 480, vSecondary: 415, kva }), ['X']);
     check(pduSpec, pdu(), ['X']);

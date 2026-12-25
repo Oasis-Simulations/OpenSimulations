@@ -1,4 +1,4 @@
-/** The enclosed switch as a drawing: used by the disconnect unit and by the rooftop connection of the load box. */
+/** The enclosed switch as a drawing. */
 import { useRef } from 'react';
 import * as THREE from 'three';
 import {
@@ -30,11 +30,6 @@ const toggleGrey = () => once('switch-toggle-grey', () => new THREE.MeshStandard
 
 /** `lever`: safety switch with a handle on the right side. `toggle`: enclosed breaker whose own toggle comes through the cover. */
 export type SwitchForm = 'lever' | 'toggle';
-export interface SwitchText {
-  /** tag, rating, supply */
-  plate: string[];
-  sign: string[];
-}
 
 /** Where the parts sit on the front, measured from the bottom of the box. */
 export function switchFace(s: SwitchSize, form: SwitchForm) {
@@ -97,8 +92,8 @@ const toggleLabel = (w: number, h: number) =>
     }
   });
 
-/** Frame: middle of the back-to-front depth, y = 0 at the bottom of the box. */
-export function drawSwitchBox(b: Batch, ls: LabelSheet, s: SwitchSize, form: SwitchForm, text: SwitchText, hubs: readonly number[], rain: boolean) {
+/** `plate`: tag, rating, supply. Frame: middle of the back-to-front depth, y = 0 at the bottom of the box. */
+export function drawSwitchBox(b: Batch, ls: LabelSheet, s: SwitchSize, form: SwitchForm, plate: readonly string[], rain: boolean) {
   const { W, H, D } = s;
   const f = switchFace(s, form);
   const zf = D / 2;
@@ -156,12 +151,12 @@ export function drawSwitchBox(b: Batch, ls: LabelSheet, s: SwitchSize, form: Swi
   if (s.y0 > 0) for (const x of [-1, 1]) b.box(ansi61Dark(), 0.03, 0.02, 0.003, [x * W * 0.3, -0.008, -D / 2 + 0.002]);
 
   const r = hubRadius(s.a);
-  for (const x of hubs) {
+  for (const x of [-W * 0.22, W * 0.22]) {
     b.cyl(conduit(), r * 1.28, r * 1.42, HUB * 0.55, 20, [x, H + HUB * 0.275, -D * 0.08]);
     b.cyl(conduit(), r * 1.12, r * 1.12, HUB, 20, [x, H + HUB / 2, -D * 0.08]);
   }
 
-  ls.add(b, plateMaterial(text.plate, f.pw, f.ph, '#17191b', '#f1f1ec', 0.46), f.pw, f.ph, [0, f.plateY, zf], { d: 0.002, back: '#17191b' });
+  ls.add(b, plateMaterial(plate, f.pw, f.ph, '#17191b', '#f1f1ec', 0.46), f.pw, f.ph, [0, f.plateY, zf], { d: 0.002, back: '#17191b' });
   // the throw label takes the edge beside the handle, the hazard sign the rest of the width
   const label = throwLabelAt(s, form);
   const lw = label.w;
@@ -169,7 +164,8 @@ export function drawSwitchBox(b: Batch, ls: LabelSheet, s: SwitchSize, form: Swi
   const free = lever ? W - 0.05 - lw - 0.006 : W - 0.055;
   const sw = Math.min(W > 0.8 ? 0.32 : 0.24, free);
   const sh = Math.min(sw * 0.56, f.signY - 0.035);
-  if (sh > 0.03) ls.add(b, signMaterial('DANGER', text.sign, sw, sh), sw, sh, [lever ? -W / 2 + 0.025 + free / 2 : 0, f.signY - sh / 2, zf]);
+  if (sh > 0.03)
+    ls.add(b, signMaterial('DANGER', ['Hazardous voltage', 'Line side can be live when OFF'], sw, sh), sw, sh, [lever ? -W / 2 + 0.025 + free / 2 : 0, f.signY - sh / 2, zf]);
 
   if (lever) {
     ls.add(b, throwLabel(lw, lh), lw, lh, [label.x, label.y, zf]);

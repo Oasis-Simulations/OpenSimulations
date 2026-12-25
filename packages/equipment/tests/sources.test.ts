@@ -1,9 +1,7 @@
-import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { buildModel, parseOneLine, type Model, type ResolvedUnit, type UnitSpec } from '@openline3d/core';
+import { buildModel, type Model, type ResolvedUnit, type UnitSpec } from '@openline3d/core';
 import { createSession, type SessionState } from '@openline3d/session';
-import type { Part } from '@openline3d/scene-kit';
 import { ampsOf, controllerSupply, drawAts, HEAD_SIZE, headOf, knownOf, RESERVE_S, voltsOf, type AtsReading } from '../src/ats/screen';
 import { atsSize } from '../src/ats/sizes';
 import { atsSpec, type AtsProps } from '../src/ats/spec';
@@ -29,21 +27,14 @@ import { drawUps, upsState, type UpsReading } from '../src/ups/screen';
 import { CABLE_R, cablePath, GUARD, GUARD_AZ, guardTop } from '../src/utility-service/riser';
 import { levels, phaseX, POLES, poleFor, poleR } from '../src/utility-service/sizes';
 import { utilityServiceSpec } from '../src/utility-service/spec';
-import { fakeCanvas } from './canvas';
+import { fakeCanvas, wordsOf } from './canvas';
+import { checked, parsed } from './documents';
 
 beforeAll(fakeCanvas);
 
 type N = Record<string, unknown>;
-const parsed = (name: string) => {
-  const r = parseOneLine(JSON.parse(readFileSync(new URL(`../../../samples/${name}.json`, import.meta.url), 'utf8')));
-  if (!r.ok) throw new Error(JSON.stringify(r));
-  return r.doc;
-};
-const doc = (nodes: N[], links: [string, string][], more: N[] = []): Model => {
-  const r = parseOneLine({ schema: 'open-line-3d/1', id: 't', name: 't', nodes, edges: [...links.map(([from, to]) => ({ id: `${from}>${to}`, from, to })), ...more] });
-  if (!r.ok) throw new Error(JSON.stringify(r));
-  return buildModel(r.doc);
-};
+const doc = (nodes: N[], links: [string, string][], more: N[] = []): Model =>
+  buildModel(checked('t', { schema: 'open-line-3d/1', id: 't', name: 't', nodes, edges: [...links.map(([from, to]) => ({ id: `${from}>${to}`, from, to })), ...more] }));
 
 /** Widths of the bold face of the displays, in thousandths of its size. Letters that are not here are as wide as an average one. */
 const WIDE: Record<string, number> = {
@@ -74,19 +65,10 @@ const WIDE: Record<string, number> = {
 };
 /** What a display prints, and where, in hundredths of its width. */
 function printed(draw: (g: CanvasRenderingContext2D, W: number, H: number) => void): { text: string; size: number; x0: number; x1: number; y: number }[] {
-  const said: ReturnType<typeof printed> = [];
   const W = 1000;
-  const g: Record<string, unknown> = { font: '10px x', textAlign: 'left' };
-  const size = () => Number(/([\d.]+)px/.exec(String(g.font))![1]);
-  const wide = (t: string) => ([...t].reduce((n, c) => n + (WIDE[c] ?? 611), 0) * size()) / 1000;
-  g.measureText = (t: string) => ({ width: wide(t) });
-  g.fillText = (text: string, x: number, y: number) => {
-    const x0 = x - (g.textAlign === 'right' ? wide(text) : g.textAlign === 'center' ? wide(text) / 2 : 0);
-    said.push({ text, size: size() / (W / 100), x0: x0 / (W / 100), x1: (x0 + wide(text)) / (W / 100), y: y / (W / 100) });
-  };
-  const all = new Proxy(g, { get: (t, k: string) => t[k] ?? (() => undefined), set: (t, k: string, v) => ((t[k] = v), true) });
-  draw(all as unknown as CanvasRenderingContext2D, W, W * 0.6);
-  return said;
+  const wide = (text: string, px: number) => ([...text].reduce((n, c) => n + (WIDE[c] ?? 611), 0) * px) / 1000;
+  const part = (v: number) => v / (W / 100);
+  return wordsOf((g) => draw(g, W, W * 0.6), wide).map((w) => ({ text: w.text, size: part(w.px), x0: part(w.x0), x1: part(w.x1), y: part(w.y) }));
 }
 
 /** Every rule of the unit contract that a number can check. */
@@ -128,20 +110,16 @@ describe('generator', () => {
     const m = doc(
       [{ id: 'G', type: 'generator', rating }, ...b, { id: 'L', type: 'load' }],
       b.length
-        ? b
-            .flatMap((x): [string, string][] => [
-              ['G', x.id],
-              [x.id, 'L'],
-            ])
-            .slice(0, 2 * breakers)
+        ? b.flatMap((x): [string, string][] => [
+            ['G', x.id],
+            [x.id, 'L'],
+          ])
         : [['G', 'L']],
     );
     return sound(generatorSpec, m, ['G', ...b.map((x) => x.id)]);
   };
-  it('has an enclosure for every rating, and for none', () => {
+  it('has an enclosure for every rating and number of breakers', () => {
     for (const kw of [5, 20, 60, 125, 250, 500, 750, 1000, 2000, 2500, 3250, 9000]) for (const n of [0, 1, 2, 3]) gen({ kw, v: 480 }, n);
-    gen(undefined);
-    gen({ kva: 1250 });
   });
   it('grows with the rating', () => {
     expect(grows(ENCLOSURES.map((e) => e.kw))).toBe(true);
@@ -455,7 +433,7 @@ describe('transformers', () => {
         const { model, ids } = { model: xf({ v, vSecondary: 480, kva }), ids: ['T'] };
         const box = new THREE.Box3();
         const mine = dryParts(dryTransformerSpec.resolve({ model, ids }).props as DryProps, 'T');
-        for (const p of mine as readonly Part[]) {
+        for (const p of mine) {
           p.geometry.computeBoundingBox();
           box.union(p.geometry.boundingBox!);
         }

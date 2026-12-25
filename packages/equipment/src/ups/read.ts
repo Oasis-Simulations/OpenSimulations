@@ -1,8 +1,9 @@
 import { UPS_HOLD_S } from '@openline3d/core';
 import type { SessionState } from '@openline3d/session';
-import { banksOf, connected, type Bank } from './banks';
+import { joined } from '../shared/critical/banks';
+import { fills, waysOf } from './banks';
 import { maybeBeside } from './beside';
-import { sideOf, type Shown } from './head';
+import { inputSupplied, sideOf, type Shown } from './head';
 import type { UpsReading } from './screen';
 import type { UpsProps } from './spec';
 
@@ -17,11 +18,10 @@ export function readUps(s: SessionState, id: string, p: Pick<UpsProps, 'facts' |
   const [input, bypass, dc, load] = sides.map((x) => x === 'live') as [boolean, boolean, boolean, boolean];
   const state = plant.state.ups[id];
   const mode = state?.mode ?? 'off';
-  const banks = banksOf(model, id);
-  // one breaker that is known to be open is enough: such a battery gives nothing, however full it is and whatever else is open
-  const apart = (b: Bank) => b.path.some((x) => plant.positionKnown(x) && plant.state.switches[x] !== 'closed');
-  // a feed may not know a battery, or a breaker on the way to it: then nobody knows what is left either
-  const lost = banks.filter((b) => !apart(b) && (views[b.id]?.tone === 'unknown' || !b.path.every((x) => plant.positionKnown(x)) || !plant.chargeKnown(b.id)));
+  const banks = [...waysOf(model, id)].map(([bat, ways]) => ({ id: bat, joined: joined(ways, plant) }));
+  // a feed may not know a battery, or a breaker on the way to it: then nobody knows what is left either.
+  // One that is parted for certain gives nothing, however full it is
+  const lost = banks.filter((b) => b.joined !== false && (b.joined === null || views[b.id]?.tone === 'unknown' || !plant.chargeKnown(b.id)));
   // the same after a gap in the feed, when it may have given power for a time that nobody knows
   const inside = !banks.length && !plant.chargeKnown(id);
   const charge = lost.length || inside ? null : plant.upsCharge(id);
@@ -44,9 +44,10 @@ export function readUps(s: SessionState, id: string, p: Pick<UpsProps, 'facts' |
     twoFeeds: p.bypass !== null,
     parallel: !own ? null : beside.length ? (beside.every((x) => model.nodes.get(x)?.node.type === 'ups') ? 'ups' : 'bypass') : maybeBeside(s, id) ? 'maybe' : null,
     banks: Math.max(1, banks.length),
-    banksIn: banks.length ? banks.filter((b) => !lost.includes(b) && connected(b, plant.state.switches)).length : inside ? 0 : 1,
+    banksIn: banks.length ? banks.filter((b) => b.joined && !lost.includes(b)).length : inside ? 0 : 1,
     banksLost: inside ? 1 : lost.length,
     charge: charge === null ? null : Math.round(charge * 100),
+    ...(charge !== null && charge < 1 && inputSupplied(s, id) && !fills(s, id) && { held: true }),
     // tenths of a minute, then whole seconds
     minutes: left === null ? null : left < 1 ? Math.round(left * 60) / 60 : Math.round(left * 10) / 10,
     kw: view.kwKnown ? Math.round(view.kw) : null,

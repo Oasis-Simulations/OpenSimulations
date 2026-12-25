@@ -1,18 +1,15 @@
 import { useMemo } from 'react';
 import { useSession, type SessionState, type Side } from '@openline3d/session';
 import { Hmi, UI } from '../shared/critical/hmi';
+import { sideOf as sideIn } from '../shared/critical/live';
 import { NOT_KNOWN } from '../shared/known';
 
 /** One connection of a device: live, dead, or not known because a live feed does not know something. */
-export function sideOf(s: SessionState, id: string, terminal: string): Side {
-  const t = s.solution.nodes[id]?.terminals[terminal];
-  return !t?.live ? 'dead' : t.unknown ? 'unknown' : 'live';
-}
+export const sideOf = (s: SessionState, id: string, terminal: string): Side => sideIn(s.solution, id, terminal);
+export { useSide } from '../shared/critical/live';
 
 /** The input of a UPS has a supply. A closed maintenance bypass also puts the UPS's own output there, and that feeds no rectifier. */
 export const inputSupplied = (s: SessionState, id: string): boolean => sideOf(s, id, 'input') === 'live' && s.solution.nodes[id]?.senses?.input === true;
-
-export const useSide = (id: string, terminal: string): Side => useSession((s) => sideOf(s, id, terminal));
 
 /** What a display shows: values, `null` for a dark glass, or `unknown` when nobody can tell. */
 export type Shown<T> = T | null | 'unknown';
@@ -29,12 +26,15 @@ export function shortTag(tag: string, most = 20): string {
   return `${tag.slice(0, most - 1 - tail).trimEnd()}…${tag.slice(-tail).trimStart()}`;
 }
 
-/** Top line of a display: the tag, the state and, when something needs attention, what it is. Amber when the state is not the normal one. */
-export function stateHead(s: Hmi, tag: string, state: string, note: string | null, normal: boolean) {
+/**
+ * Top line of a display: the tag, the state and, when something needs attention, what it is. Amber when the state is
+ * not the normal one. `most` is the room of the tag beside a note.
+ */
+export function stateHead(s: Hmi, tag: string, state: string, note: string | null, normal: boolean, most = 40) {
   if (!note) return s.head(shortTag(tag), state, normal);
   s.rect(0, 0, 100, 9.5, normal ? UI.panel : UI.warn);
   const c = normal ? UI.ink : UI.dark;
-  s.text(shortTag(tag), 3, 5, 5.2, { c, bold: 800, max: 40 });
+  s.text(shortTag(tag), 3, 5, 5.2, { c, bold: 800, max: most });
   s.text(state, 97, 2.9, 3.9, { c, bold: 800, align: 'right', max: 54 });
   s.text(note, 97, 6.8, 3.7, { c, bold: 700, align: 'right', max: 54 });
 }

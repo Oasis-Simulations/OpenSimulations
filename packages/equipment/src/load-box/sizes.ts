@@ -48,7 +48,7 @@ const STAND = { w: 0.6, d: 0.6 };
 /** Width and depth of everything that is drawn, and how far behind the middle the enclosure sits. */
 export function outline(s: LoadSize): { W: number; D: number; back: number } {
   if (s.form === 'ev-wall') return { W: COIL.w, D: s.D + COIL.reach, back: -COIL.reach / 2 };
-  if (s.form === 'roof' && s.y0 > 0) return { W: Math.max(s.W, STAND.w), D: Math.max(s.D, STAND.d), back: 0 };
+  if (s.form === 'roof') return { W: Math.max(s.W, STAND.w), D: Math.max(s.D, STAND.d), back: 0 };
   return { W: s.W, D: s.D, back: 0 };
 }
 

@@ -17,12 +17,15 @@ export function plainCabinet(ctx: UnitContext, size: V3, entry: 'top' | 'bottom'
     const cw = w / rest.length;
     parts.push({ id, part: 'cell', center: [-w / 2 + cw * (i + 0.5), h * 0.55, d / 2], size: [cw * 0.86, h * 0.5, 0.04] });
   });
+  const slot = w / ctx.ids.length;
+  // both ports stay in the strip of their device, apart from those of the next one
+  const dx = Math.min(0.08, slot / 4);
   const ports: UnitPort[] = ctx.ids.flatMap((id, i) => {
-    const x = ctx.ids.length > 1 ? -w / 2 + (w / ctx.ids.length) * (i + 0.5) : 0;
+    const x = -w / 2 + slot * (i + 0.5);
     const y = entry === 'top' ? h : 0;
     return [
-      { id, end: 'line', at: [x - 0.08, y, -d * 0.2], entry },
-      { id, end: 'load', at: [x + 0.08, y, -d * 0.2], entry },
+      { id, end: 'line', at: [x - dx, y, -d * 0.2], entry },
+      { id, end: 'load', at: [x + dx, y, -d * 0.2], entry },
     ] satisfies UnitPort[];
   });
   return { size, parts, ports };

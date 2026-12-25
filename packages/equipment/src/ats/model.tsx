@@ -26,6 +26,7 @@ import { drawNotKnown, UI } from '../shared/critical/hmi';
 import { sideOf, useSide } from '../shared/critical/live';
 import { Lamp, Turn } from '../shared/critical/Moving';
 import { labelSheet, type Label } from '../shared/sheet';
+import { DEEP, nameplateY } from './sizes';
 import { ampsOf, controllerSupply, drawAts, knownOf, TIMERS, voltsOf, type AtsReading } from './screen';
 import { CONTROLLER as C, plateOf, STRUT, type AtsProps } from './spec';
 
@@ -103,7 +104,7 @@ function body(p: AtsProps, [w, h, d]: V3) {
   return built(`ats|${w}|${h}|${d}|${JSON.stringify(p)}`, (b) => {
     const z = d / 2;
     const { x: cx, y: cy } = p.controller;
-    const small = p.mount === 'wall' || d < 1;
+    const small = d < DEEP;
     if (p.mount === 'wall') {
       wallRails(b, w, p.y0, h, -d / 2);
       b.push([0, 0, STRUT / 2]);
@@ -156,15 +157,13 @@ function body(p: AtsProps, [w, h, d]: V3) {
     controllerPanel(b, cx, cy, z);
     s.put(b, 'legends', [cx, cy + LEGEND.y, z + 0.0072]);
     // plates: on the head cover of a large unit, on the door of a small one
-    const big = !small;
-    const py = big ? h - 0.125 : p.mount === 'wall' ? h - 0.09 : h - (h > 1.7 ? 0.2 : 0.12);
-    s.put(b, 'name', [cx, py, z + 0.001]);
+    s.put(b, 'name', [cx, nameplateY(p.mount, h, d), z + 0.001]);
     const under = cy - C.h / 2;
     if (p.mount === 'wall' && h - p.y0 < 0.9) {
       s.put(b, 'rating', [cx - 0.12, under - 0.075, z + 0.001]);
       s.put(b, 'warn', [cx + 0.09, under - 0.075, z + 0.001]);
     } else {
-      if (big) s.put(b, 'title', [cx, h - 0.3, z + 0.001]);
+      if (!small) s.put(b, 'title', [cx, h - 0.3, z + 0.001]);
       s.put(b, 'rating', [cx - 0.1, under - 0.1, z + 0.001]);
       s.put(b, 'warn', [cx + 0.1, under - 0.1, z + 0.001]);
     }
@@ -241,7 +240,7 @@ function Live({ id, p, d }: { id: string; p: AtsProps; d: number }) {
         w={C.screen.w}
         h={C.screen.h}
         position={[x, y + C.screen.y, z + 0.0065]}
-        k={powered ? JSON.stringify(r) : supply}
+        k={powered ? JSON.stringify(r) : `${supply}|${r.tag}`}
         pxPerM={3800}
         draw={(g, W, H) => {
           if (powered) return drawAts(g, W, H, r);
@@ -255,7 +254,7 @@ function Live({ id, p, d }: { id: string; p: AtsProps; d: number }) {
       ))}
       <Turn at={[x + MODE.x, y + MODE.y, z + 0.0185]} axis="z" angle={!known ? 0 : auto ? 0.7 : -0.7}>
         <mesh geometry={selector} material={known ? buttonBlack() : unknownLens()} />
-        <mesh position={[0, 0.0065, 0.0062]} scale={[0.0016, 0.009, 0.0006]} material={pointer()}>
+        <mesh position={[0, 0.0065, 0.0062]} scale={[0.0016, 0.009, 0.0006]} material={mark}>
           <boxGeometry />
         </mesh>
       </Turn>
@@ -263,7 +262,6 @@ function Live({ id, p, d }: { id: string; p: AtsProps; d: number }) {
   );
 }
 const mark = new THREE.MeshStandardMaterial({ color: UI.ink, roughness: 0.5 });
-const pointer = () => mark;
 
 export function Ats({ unit }: UnitModelProps) {
   const id = unit.ids[0]!;

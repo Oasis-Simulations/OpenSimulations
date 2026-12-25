@@ -6,6 +6,10 @@ export interface AtsSize {
   mount: 'wall' | 'floor';
   sections: { use: 'transfer' | 'bypass' | 'power'; w: number }[];
 }
+/** From this depth on it is a power frame: sections with covers and a door each. A smaller one is a single door. */
+export const DEEP = 1;
+/** Middle of the nameplate: on the head cover of a deep frame, on the door of a small one. `h` and `d` are those of the unit. */
+export const nameplateY = (mount: AtsSize['mount'], h: number, d: number) => h - (d >= DEEP ? 0.125 : mount === 'wall' ? 0.09 : h > 1.7 ? 0.2 : 0.12);
 type Row = readonly [most: number, w: number, h: number, d: number, mount: AtsSize['mount']];
 const FLOOR_600: Row = [600, 0.711, 1.473, 0.495, 'floor'];
 const FIXED: readonly Row[] = [

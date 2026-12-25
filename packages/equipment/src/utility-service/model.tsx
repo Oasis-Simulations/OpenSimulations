@@ -3,7 +3,7 @@ import { volts as voltText } from '@openline3d/core';
 import { built, cableJacket, darkSteel, once, Parts, Pick, plateMaterial, hashRng, signMaterial, type Batch, type UnitModelProps, type V3 } from '@openline3d/scene-kit';
 import { LabelSheet } from '../shared/labelSheet';
 import { conduit, hexBolts, oldCopper, oldZinc } from '../shared/steelwork';
-import { beside, CABLE_R, cablePath, GUARD, GUARD_AZ, guardTop, terminatorAt } from './riser';
+import { beside, CABLE_R, cablePath, GUARD, GUARD_AZ, groundLead, groundTail, guardTop, terminatorAt } from './riser';
 import { footprint, levels, phaseX, poleFor, poleR, RISER, type PoleClass } from './sizes';
 import type { UtilityProps } from './spec';
 
@@ -277,17 +277,7 @@ function pole(key: string, p: PoleClass, t: UtilityProps & { tag: string }) {
         tube(b, cableJacket(), [ta, [x - 0.01, Math.max(ta[1], tt[1]) + 0.1, zb + 0.01], tt], 0.0055, 14);
         tube(b, cableJacket(), cablePath(p, i), CABLE_R, 64);
         // arrester ground tail to the pole ground
-        tube(
-          b,
-          oldCopper(),
-          [
-            [xa, l.arr - 0.07, zb],
-            [xa * 0.7, l.arr - 0.2, zf + 0.12],
-            [-0.05, l.arr - 0.24, poleR(p, l.arr) + 0.004],
-          ],
-          0.0032,
-          12,
-        );
+        tube(b, oldCopper(), groundTail(p, i), 0.0032, 12);
       });
       // system neutral on a spool
       const rn = poleR(p, l.neutral);
@@ -333,7 +323,7 @@ function pole(key: string, p: PoleClass, t: UtilityProps & { tag: string }) {
     }
 
     // ground lead down the pole, under a wood-grain moulding where people reach it
-    const gx = (y: number): V3 => [-0.05, y, Math.sqrt(poleR(p, y) ** 2 - 0.0025) + 0.004];
+    const gx = (y: number) => groundLead(p, y);
     const gTop = p.form === 'primary' ? l.arr - 0.24 : p.H - 1.1;
     tube(b, oldCopper(), [gx(gTop), gx(gTop * 0.7), gx(2.5), gx(0)], 0.0035, 12);
     for (let y = 2.9; y < gTop; y += 0.6) b.box(oldZinc(), 0.016, 0.003, 0.008, [-0.05, y, gx(y)[2] + 0.003]);

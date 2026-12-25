@@ -1,5 +1,5 @@
 import { cells, figure, Hmi, inverter, rectifier, thyristors, UI } from '../shared/critical/hmi';
-import { shortTag, stateHead } from './head';
+import { stateHead } from './head';
 
 export type Mode = 'inverter' | 'battery' | 'bypass' | 'off';
 export interface UpsReading {
@@ -27,6 +27,8 @@ export interface UpsReading {
   banksLost: number;
   /** 0..100, whole percent; null also when nobody can tell */
   charge: number | null;
+  /** the input has a supply and the battery is not full, and still nothing fills it: the supply comes out of another battery, or the load is not back on the input */
+  held?: boolean;
   /** on battery only; null when nobody can tell, or when the document gives no rating or no battery time */
   minutes: number | null;
   /** null when nobody can tell the load */
@@ -86,8 +88,7 @@ export function drawUps(g: CanvasRenderingContext2D, W: number, H: number, r: Up
   const s = new Hmi(g, W, H);
   const head = upsState(r);
   // Two long texts filled the line to the last bit and touched. Beside a note the tag gets a little less room here, and a gap stays.
-  stateHead(s, head.note ? '' : r.tag, head.state, head.note, head.normal);
-  if (head.note) s.text(shortTag(r.tag), 3, 5, 5.2, { c: head.normal ? UI.ink : UI.dark, bold: 800, max: TAG_BESIDE_NOTE });
+  stateHead(s, r.tag, head.state, head.note, head.normal, TAG_BESIDE_NOTE);
   const main = 31;
   const by = 17.5;
   const rectifying = converting(r);
@@ -200,7 +201,9 @@ export function drawUps(g: CanvasRenderingContext2D, W: number, H: number, r: Up
       : r.mode === 'battery' || walking(r)
         ? 'Battery, discharging'
         : rectifying && r.charge !== null && r.charge < 100
-          ? 'Battery, charging'
+          ? r.held
+            ? 'Battery, not charging'
+            : 'Battery, charging'
           : 'Battery';
   s.text(does, xd + 8, 44, battery ? 2.9 : 3.3, { c: battery ? UI.dim : UI.warn });
 

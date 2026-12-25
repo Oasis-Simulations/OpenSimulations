@@ -1,11 +1,9 @@
-import { useMemo } from 'react';
 import type { Cell, Model, PlacedUnit } from '@openline3d/core';
-import { blackPlastic, brushedSteel, darkSteel, type UnitModelProps } from '@openline3d/scene-kit';
-import { useSession } from '@openline3d/session';
+import { blackPlastic, brushedSteel, darkSteel } from '@openline3d/scene-kit';
 import { deviceRating, fedFrom } from '../shared/lineup/arrange';
 import { lampBezels, lamps, mvFlags, MV_FLAGS, mvWindow, MV_VIEW, relayLamps } from '../shared/lineup/breaker';
 import { controlSwitch, legend, METER, namePlate, relay, relayDisplay, testBlock } from '../shared/lineup/instruments';
-import { LineupView, unitDeps, type Built } from '../shared/lineup/live';
+import { lineupModel, type Built } from '../shared/lineup/live';
 import { Maker } from '../shared/lineup/maker';
 import { print, RELAY } from '../shared/lineup/prints';
 import { cover, door, louvres } from '../shared/lineup/steel';
@@ -13,11 +11,7 @@ import { MV_CONTROLS, mvSpots } from '../shared/lineup/touch';
 
 const DARK = '#17191c';
 
-export function MvSwitchgear({ unit }: UnitModelProps) {
-  const model = useSession((s) => s.model);
-  const deps = useMemo(() => unitDeps(unit), [unit]);
-  return <LineupView unit={unit} make={() => make(unit, model)} deps={deps} />;
-}
+export const MvSwitchgear = lineupModel(make);
 
 function make(unit: PlacedUnit, model: Model): Built {
   const m = new Maker(unit, model);
@@ -105,7 +99,8 @@ function make(unit: PlacedUnit, model: Model): Built {
       const title = c.use === 'metering' ? 'METERING AND VOLTAGE TRANSFORMERS' : tie ? 'TIE CONTROL' : 'CONTROL';
       namePlate(b, tags, [title], 0.4, 0.04, [cx, c.y1 - 0.055, zf]);
       const y = c.y1 - 0.3;
-      if (controlsAbove) controls(own, cx, y);
+      // a transformer or another part without a switch has no relay, no lamps and no control switch
+      if (controlsAbove && p.faces[own] === 'vacuum') controls(own, cx, y);
       if (c.use === 'metering') {
         const mx = controlsAbove ? cx - 0.19 : cx - 0.12;
         const at = controlsAbove ? y - 0.27 : y;

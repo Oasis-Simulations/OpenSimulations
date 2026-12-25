@@ -11,12 +11,11 @@ export function Disconnect({ unit }: UnitModelProps) {
   const s = p.form === 'toggle' ? breakerSizeFor(p.amps) : switchSizeFor(p.amps);
   const view = useNode(id);
   const position = view?.position;
-  // a loose fuse has no position of its own and stays in the circuit
   const closed = position === undefined || position === 'closed';
   const from = p.from && `FED FROM ${p.from}`;
   const parts = built(`disconnect|${unit.tag}|${JSON.stringify(p)}`, (b) => {
     const plate = [unit.tag, p.rating, [from, p.to && `FEEDS ${p.to}`].filter(Boolean).join('   ')].filter(Boolean);
-    drawSwitchBox(b, new LabelSheet(1024, 512, 2800), s, p.form, { plate, sign: ['Hazardous voltage', 'Line side can be live when OFF'] }, [-s.W * 0.22, s.W * 0.22], p.outdoor);
+    drawSwitchBox(b, new LabelSheet(1024, 512, 2800), s, p.form, plate, p.outdoor);
   });
   return (
     <Pick id={id}>

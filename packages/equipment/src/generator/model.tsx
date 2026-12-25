@@ -527,7 +527,7 @@ function Controller({ id, l, p }: { id: string; l: GenLayout; p: Printed }) {
         w={m.sw}
         h={m.sh}
         position={at}
-        k={k}
+        k={`${k}|${p.tag}`}
         pxPerM={2600}
         draw={(g, W, H) => (k === 'unknown' ? drawNotKnown(g, W, H, p.tag) : k && drawController(g, W, H, p.tag, JSON.parse(k) as Reading))}
       />
@@ -539,12 +539,16 @@ const unitPlane = new THREE.PlaneGeometry(1, 1);
 
 function FuelNeedle({ id, l, known }: { id: string; l: GenLayout; known: boolean }) {
   const pct = useSession((s) => Math.round(s.plant.state.generators[id]?.fuelPct ?? 0));
-  const ref = useRef<THREE.Group>(null);
-  useDamped(needleAngle(pct), 1, (a) => ref.current?.rotation.set(0, 0, a));
   const r = gaugeR(l.fuel);
   const at: V3 = [l.fuel.x + l.fuel.w * 0.26, l.fuel.y + 0.012, l.zf - 0.01 + 0.0235];
   // any place of the needle is a reading, so a level that nobody knows has none
   if (!known) return <mesh material={positionFlag('open', false)} geometry={unitPlane} position={at} scale={[r * 1.8, r * 0.66, 1]} />;
+  return <Needle pct={pct} r={r} at={at} />;
+}
+/** It mounts when the level gets known, and then stands at that level at once. */
+function Needle({ pct, r, at }: { pct: number; r: number; at: V3 }) {
+  const ref = useRef<THREE.Group>(null);
+  useDamped(needleAngle(pct), 1, (a) => ref.current?.rotation.set(0, 0, a));
   return (
     <group ref={ref} position={at}>
       <mesh material={buttonRed()} geometry={box} position={[0, r * 0.32, 0]} scale={[r * 0.07, r * 0.95, 0.001]} />
@@ -645,10 +649,11 @@ export function Generator({ unit }: UnitModelProps) {
   const fuelKnown = useSession((s) => s.plant.fuelKnown(id));
   const running = useSession((s) => (GEN_RUNNING as readonly string[]).includes(s.plant.state.generators[id]?.state ?? ''));
   const ratings = useSession((s) =>
-    p.breakers
-      .map((b) => s.model.nodes.get(b)!)
-      .map((n) => [n.tag, [n.node.rating?.a ? `${n.node.rating.a} A` : '', n.node.rating?.poles ? `${n.node.rating.poles}P` : ''].filter(Boolean).join('  ')].join('~'))
-      .join('|'),
+    JSON.stringify(
+      p.breakers
+        .map((b) => s.model.nodes.get(b)!)
+        .map((n) => [n.tag, [n.node.rating?.a && `${n.node.rating.a} A`, n.node.rating?.poles && `${n.node.rating.poles}P`].filter(Boolean).join('  ')].filter(Boolean)),
+    ),
   );
   const text: Printed = {
     ...p,
@@ -656,8 +661,8 @@ export function Generator({ unit }: UnitModelProps) {
     line1: ratingOf(p),
     line2: p.feeds ? `SUPPLIES ${p.feeds}` : 'STANDBY DIESEL GENERATOR',
   };
-  const cells = p.breakers.length ? ratings.split('|').map((r) => r.split('~').filter(Boolean)) : [null];
-  const parts = shell(`generator|${l.L}|${l.H}|${text.tag}|${text.line1}|${text.line2}|${ratings}`, l, text, cells);
+  const cells = p.breakers.length ? (JSON.parse(ratings) as string[][]) : [null];
+  const parts = shell(`generator|${JSON.stringify([l.L, l.H, text.tag, text.line1, text.line2])}|${ratings}`, l, text, cells);
   return (
     <Pick id={id}>
       <Parts parts={parts} />

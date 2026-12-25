@@ -1,27 +1,16 @@
-import { SWITCHING, type Model } from '@openline3d/core';
+import type { Model } from '@openline3d/core';
+import type { SessionState } from '@openline3d/session';
+import { banksOf as allBanks, type Bank } from '../shared/critical/banks';
 
-export interface Bank {
-  /** the battery */
-  id: string;
-  /** every breaker between it and the UPS */
-  path: string[];
-}
-/** Batteries drawn behind the DC connection of a UPS, past breakers and DC buses. Empty when the battery is inside the UPS. */
-export function banksOf(model: Model, ups: string): Bank[] {
-  const out: Bank[] = [];
-  const walk = (id: string, path: string[], seen: ReadonlySet<string>) => {
-    if (seen.has(id)) return;
-    const { type } = model.nodes.get(id)!.node;
-    if (type === 'battery') {
-      out.push({ id, path });
-      return;
-    }
-    const breaker = SWITCHING.has(type);
-    if (!breaker && type !== 'bus') return;
-    const next = new Set(seen).add(id);
-    for (const e of model.incoming.get(id) ?? []) walk(e.from, breaker ? [...path, id] : path, next);
-  };
-  for (const l of model.links) if (l.b === `${ups}#dc`) walk(l.edge.from, [], new Set());
+/** Batteries drawn behind the DC connection of a UPS, once for every way to them. Empty when the battery is inside the UPS. */
+export const banksOf = (model: Model, ups: string): readonly Bank[] => allBanks(model).get(ups) ?? [];
+
+/** The same batteries, each of them once, with the breakers on every way to it: two ways to one battery are not two batteries. */
+export function waysOf(model: Model, ups: string): Map<string, Bank['path'][]> {
+  const out = new Map<string, Bank['path'][]>();
+  for (const { id, path } of banksOf(model, ups)) out.set(id, [...(out.get(id) ?? []), path]);
   return out;
 }
-export const connected = (b: Bank, switches: Readonly<Record<string, string>>) => b.path.every((id) => switches[id] === 'closed');
+
+/** The plant fills the battery of this UPS now. It does not with a supply that comes out of another battery. */
+export const fills = (s: SessionState, ups: string): boolean => !!s.plant.electrical().chargeKw?.[ups];

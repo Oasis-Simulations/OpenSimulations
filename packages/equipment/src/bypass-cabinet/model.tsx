@@ -1,21 +1,16 @@
-import { useMemo } from 'react';
 import type { Model, PlacedUnit } from '@openline3d/core';
-import { darkSteel, type UnitModelProps } from '@openline3d/scene-kit';
-import { useSession } from '@openline3d/session';
+import { darkSteel } from '@openline3d/scene-kit';
 import { fillers, groupBreaker, gutters, largeBreaker, vents } from '../shared/lineup/boardParts';
 import { stateLamp } from '../shared/lineup/breaker';
 import { legend, METER } from '../shared/lineup/instruments';
-import { LineupView, unitDeps, type Built } from '../shared/lineup/live';
+import { lineupModel, type Built } from '../shared/lineup/live';
 import { Maker } from '../shared/lineup/maker';
 import { print } from '../shared/lineup/prints';
 import { cover, door, louvres } from '../shared/lineup/steel';
 import { drawMimic, mimic } from './mimic';
+import { meterOf } from './output';
 
-export function BypassCabinet({ unit }: UnitModelProps) {
-  const model = useSession((s) => s.model);
-  const deps = useMemo(() => unitDeps(unit), [unit]);
-  return <LineupView unit={unit} make={() => make(unit, model)} deps={deps} />;
-}
+export const BypassCabinet = lineupModel(make);
 
 function make(unit: PlacedUnit, model: Model): Built {
   const m = new Maker(unit, model);
@@ -42,7 +37,7 @@ function make(unit: PlacedUnit, model: Model): Built {
       else if (c.use === 'instrument') {
         door(b, l, r, c.y0, c.y1, zf);
         // the diagram, with a meter for the output bus beside it
-        const bus = p.buses[0]?.id ?? unit.ids[0]!;
+        const { id: bus, label } = meterOf(model, unit.ids);
         const mw = METER.w + 0.05;
         const W = r - l - 0.13 - mw;
         const H = c.y1 - c.y0 - 0.08;
@@ -53,7 +48,7 @@ function make(unit: PlacedUnit, model: Model): Built {
         for (const q of plan.symbols) m.live(q.id, x + q.x, my + q.y, (g, v) => stateLamp(g, v, q.s * 0.3));
         const mx = x + W / 2 + 0.028 + METER.w / 2;
         m.meterAt(bus, mx, my + 0.1);
-        legend(b, tags, 'OUTPUT METER', 0.1, 0.014, [mx, my + 0.1 + METER.h / 2 + 0.018, zf]);
+        legend(b, tags, label, 0.1, 0.014, [mx, my + 0.1 + METER.h / 2 + 0.018, zf]);
         print(b, 'two-sources', [mx, my - 0.12, zf + 0.001], 0.145);
       } else {
         cover(b, l, r, c.y0, c.y1, zf);

@@ -8,7 +8,7 @@ import { PIPE } from './sizes';
 import { paint } from '../ups/hardware';
 import { platePlace, plateScale } from './plate';
 import { GEARED } from './reach';
-import { valveNeck, type ShaftLayout } from './spec';
+import { valveNeck, type ShaftLayout, type Stand } from './spec';
 import { valve } from './valve';
 
 /** Enamel on castings. */
@@ -18,7 +18,7 @@ const IN = 0.0254;
 export const motorPaint = () => enamel('#7d888d');
 const pumpPaint = () => enamel('#2f5f8c');
 const basePaint = () => paint('#4b5257', 0.55, 0.16, 0.7);
-export const boxPaint = () => paint('#b4b8b6', 0.5, 0.16, 0.6);
+const boxPaint = () => paint('#b4b8b6', 0.5, 0.16, 0.6);
 
 /** Guard steel: open enough to see the coupling turn. */
 export const guardMesh = () =>
@@ -204,6 +204,20 @@ export function dataPlate(b: Batch, sheet: LabelSheet, f: ShaftLayout['frame'], 
   sheet.put(b, 'motor', [x, Math.sin(a) * R, Math.cos(a) * R], [-a, 0, 0]);
 }
 
+/** The disconnect on its stand with its two labels, and the conduit from it up to the supply at `top`. */
+export function supplyStand(b: Batch, sheet: LabelSheet, { x, z, box }: Stand, top: number) {
+  b.push([x, 0, z]);
+  const s = disconnectStand(b, box, top, boxPaint(), false);
+  sheet.put(b, 'plate', [s.x, s.cy + box.h * 0.2, s.front + 0.0014]);
+  sheet.put(b, 'volt', [s.x, s.cy - box.h * 0.18, s.front + 0.0014]);
+  /** radius of the conduit */
+  const cr = box.a >= 400 ? 0.04 : box.a >= 200 ? 0.03 : 0.018;
+  b.cyl(conduit(), cr, cr, top - s.top, 18, [s.x, (top + s.top) / 2, s.z]);
+  for (const y of [s.top + 0.011, s.bottom - 0.011]) b.cyl(conduit(), cr * 1.35, cr * 1.35, 0.022, 8, [s.x, y, s.z]);
+  b.pop();
+  return { s, cr };
+}
+
 export interface Needles {
   discharge: V3;
   suction: V3;
@@ -212,7 +226,6 @@ export interface ShaftMarks {
   /** middle and radius of the coupling */
   hub: { x: number; r: number; len: number };
   fan: { x: number; r: number };
-  needles: Needles | null;
 }
 
 export function shaftMarks(l: ShaftLayout): ShaftMarks {
@@ -224,7 +237,6 @@ export function shaftMarks(l: ShaftLayout): ShaftMarks {
   return {
     hub: { x: (l.xm + l.xp) / 2, r: Math.max(0.055, f.U * IN * 1.35), len: Math.min(N * 1.7, 0.24) },
     fan: { x: y1 - cowl * 0.62, r: ((f.P * IN) / 2) * 0.72 },
-    needles: null,
   };
 }
 
@@ -238,32 +250,22 @@ export function buildShaft(b: Batch, l: ShaftLayout, sheet: LabelSheet): Needles
   const m = tefcMotor(b, paint, f);
   // riser blocks bring the motor to the height of the pump
   const under = ys - f.D * IN - bs.h;
-  if (under > 0.004) {
-    const y = -f.D * IN - under / 2;
-    if (under > 0.05)
-      for (const s of [-1, 1]) {
-        b.box(plateSteel, m.footLength + 0.05, under - 0.02, 0.012, [m.footX, y, s * f.E * IN * 1.18]);
-        b.box(plateSteel, m.footLength + 0.05, under - 0.02, 0.012, [m.footX, y, s * f.E * IN * 0.76]);
-        b.box(plateSteel, m.footLength + 0.05, 0.012, m.footDepth * 0.34, [m.footX, -f.D * IN - 0.006, s * f.E * IN]);
-        b.box(plateSteel, m.footLength + 0.05, 0.009, m.footDepth * 0.34, [m.footX, -f.D * IN - under + 0.0045, s * f.E * IN]);
-      }
-    else b.box(plateSteel, m.footLength + 0.04, under, m.footDepth, [m.footX, y, 0]);
-  }
+  const y = -f.D * IN - under / 2;
+  if (under > 0.05)
+    for (const s of [-1, 1]) {
+      b.box(plateSteel, m.footLength + 0.05, under - 0.02, 0.012, [m.footX, y, s * f.E * IN * 1.18]);
+      b.box(plateSteel, m.footLength + 0.05, under - 0.02, 0.012, [m.footX, y, s * f.E * IN * 0.76]);
+      b.box(plateSteel, m.footLength + 0.05, 0.012, m.footDepth * 0.34, [m.footX, -f.D * IN - 0.006, s * f.E * IN]);
+      b.box(plateSteel, m.footLength + 0.05, 0.009, m.footDepth * 0.34, [m.footX, -f.D * IN - under + 0.0045, s * f.E * IN]);
+    }
+  else b.box(plateSteel, m.footLength + 0.04, under, m.footDepth, [m.footX, y, 0]);
   dataPlate(b, sheet, l.frame, m);
   const box = m.box;
   b.pop();
 
   // disconnect, supply conduit up, motor whip across
   const { stand } = l;
-  b.push([stand.x, 0, stand.z]);
-  const s = disconnectStand(b, stand.box, l.size[1], boxPaint(), false);
-  sheet.put(b, 'plate', [s.x, s.cy + stand.box.h * 0.2, s.front + 0.0014]);
-  sheet.put(b, 'volt', [s.x, s.cy - stand.box.h * 0.18, s.front + 0.0014]);
-  const cr = stand.box.a >= 400 ? 0.04 : stand.box.a >= 200 ? 0.03 : 0.018;
-  b.cyl(conduit(), cr, cr, l.size[1] - s.top, 18, [s.x, (l.size[1] + s.top) / 2, s.z]);
-  b.cyl(conduit(), cr * 1.35, cr * 1.35, 0.022, 8, [s.x, s.top + 0.011, s.z]);
-  b.cyl(conduit(), cr * 1.35, cr * 1.35, 0.022, 8, [s.x, s.bottom - 0.011, s.z]);
-  b.pop();
+  const { s, cr } = supplyStand(b, sheet, stand, l.size[1]);
   const bx = xm + box[0];
   const by = ys + box[1];
   const bz = zs + box[2];
@@ -296,7 +298,7 @@ export function buildShaft(b: Batch, l: ShaftLayout, sheet: LabelSheet): Needles
     guard(b, xm - f.N * IN + 0.012, xp + marks.hub.len / 2 + 0.03, gr, l);
     const bh = ys - bs.h;
     const ped = bh - 0.07;
-    if (ped > 0.02) b.box(plateSteel, 0.12, ped, 0.26, [px, bs.h + ped / 2, zs]);
+    b.box(plateSteel, 0.12, ped, 0.26, [px, bs.h + ped / 2, zs]);
     b.bevel(paint, 0.075, 0.03, 0.24, 0.006, [px, ys - 0.055, zs]);
     b.cyl(paint, 0.062, 0.062, 0.07, 26, [px, ys, zs], along('x'));
     b.box(paint, 0.07, 0.05, 0.1, [px, ys - 0.03, zs]);

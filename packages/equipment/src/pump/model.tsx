@@ -9,10 +9,11 @@ import { along } from '../shared/piping';
 import { drawNameplate } from '../shared/screens';
 import { labelSheet, tintBox, tintDisc, type LabelSheet } from '../shared/sheet';
 import { useSpin } from '../shared/spin';
+import { drawVoltage } from '../shared/voltageDecal';
 import { shortTag } from '../ups/head';
 import { phasesOf } from '../ups/phases';
 import { buildCompressor, compressorMarks } from './compressor';
-import { buildFan, fanMarks } from './fan';
+import { beltRun, buildFan, fanMarks } from './fan';
 import { WorkScreen } from './Panel';
 import { drawMotorPlate, motorRows, PLATE, plateScale, ratedKw } from './plate';
 import { turns, workOf } from './running';
@@ -41,18 +42,7 @@ function labels(f: DriveFacts, l: DriveLayout): LabelSheet {
     volt: {
       w: pw * 0.72,
       h: pw * 0.32,
-      draw(g, W, H) {
-        g.fillStyle = '#e8721c';
-        g.fillRect(0, 0, W, H);
-        g.fillStyle = '#111';
-        g.fillRect(0, 0, W, H * 0.4);
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillStyle = '#e8721c';
-        fitText(g, 'WARNING', W / 2, H * 0.21, W * 0.8, H * 0.3, 800);
-        g.fillStyle = '#111';
-        fitText(g, f.v ? `${Math.round(f.v)} V inside` : 'Electric shock hazard', W / 2, H * 0.7, W * 0.9, H * 0.36, 800);
-      },
+      draw: (g, W, H) => drawVoltage(g, W, H, f.v),
     },
     dial: {
       w: 0.096,
@@ -102,14 +92,12 @@ function labels(f: DriveFacts, l: DriveLayout): LabelSheet {
   });
 }
 
-const cone = () => new THREE.CylinderGeometry(1, 1, 1, 26);
 /** Hub halves, the element between them, and one painted mark that makes the turning easy to see. */
 function coupling(b: Batch, r: number, len: number) {
-  const g = cone();
   const steel = darkSteel();
   for (const s of [-1, 1]) {
-    b.add(g, steel, [s * len * 0.3, 0, 0], along('x'), [r * 0.72, len * 0.4, r * 0.72]);
-    b.add(g, steel, [s * len * 0.1, 0, 0], along('x'), [r, len * 0.12, r]);
+    b.cyl(steel, r * 0.72, r * 0.72, len * 0.4, 26, [s * len * 0.3, 0, 0], along('x'));
+    b.cyl(steel, r, r, len * 0.12, 26, [s * len * 0.1, 0, 0], along('x'));
     tintBox(b, '#f0efe9', len * 0.38, 0.003, r * 0.42, [s * len * 0.3, r * 0.72, 0]);
     tintBox(b, '#f0efe9', len * 0.11, 0.003, r * 0.42, [s * len * 0.1, r, 0]);
     for (let i = 0; i < 6; i++) {
@@ -118,7 +106,6 @@ function coupling(b: Batch, r: number, len: number) {
     }
   }
   tintDisc(b, '#8c2f24', r * 0.9, len * 0.08, 26, [0, 0, 0], along('x'));
-  g.dispose();
 }
 /** Radial blades about x, one of them marked. */
 function blades(b: Batch, r: number, n: number, depth: number, x = 0, colour = '#23272a') {
@@ -264,13 +251,8 @@ function FanMachine({ l, f, on, sheet }: { l: FanLayout; f: DriveFacts; on: bool
 /** V-belts, drawn still: a moving belt without a mark looks the same. */
 function belts(b: Batch, l: FanLayout) {
   const k = fanMarks(l);
-  const dy = k.y - k.ym;
-  const t = Math.asin((k.big - k.small) / dy);
-  for (const s of [-1, 1]) {
-    const ax = k.x + s * Math.cos(t) * k.big;
-    const ay = k.y - Math.sin(-t) * k.big;
-    const bx = k.xm + s * Math.cos(t) * k.small;
-    const by = k.ym - Math.sin(-t) * k.small;
+  for (const s of [-1, 1] as const) {
+    const [[ax, ay], [bx, by]] = beltRun(k, s);
     for (const z of [-0.02, 0, 0.02])
       tintBox(b, '#141617', 0.012, Math.hypot(ax - bx, ay - by), 0.014, [(ax + bx) / 2, (ay + by) / 2, k.zb + 0.045 + z], [0, 0, Math.atan2(bx - ax, ay - by)]);
   }
@@ -318,16 +300,9 @@ export function standFlag(l: ShaftLayout | FanLayout): { at: V3; w: number; h: n
 }
 const flagPlane = new THREE.PlaneGeometry(1, 1);
 
-/**
- * A power that is known without a voltage is still a power. `workOf` asks whether the current is known too,
- * and it is shared with units that are finished, so this unit answers for itself.
- */
-export const seenByMachine = <V extends Pick<NodeView, 'kwKnown' | 'loadKnown'>>(view: V | undefined): V | undefined => view && { ...view, loadKnown: view.kwKnown };
-
 export function Pump({ unit }: UnitModelProps) {
   const id = unit.ids[0]!;
-  const node = useNode(id);
-  const view = useMemo(() => seenByMachine(node), [node]);
+  const view = useNode(id);
   const model = useSession((s) => s.model);
   const l = useMemo(() => driveLayout(model, id), [model, id]);
   const f = useMemo(() => driveFacts(model, id), [model, id]);

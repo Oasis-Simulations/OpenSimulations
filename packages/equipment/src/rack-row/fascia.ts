@@ -9,6 +9,8 @@ import { hashRng, once } from '@openline3d/scene-kit';
 const SIZE = 2048;
 export const COLUMNS = 4;
 const COL = SIZE / COLUMNS;
+/** the column with the rear of the equipment */
+export const REAR = 3;
 const ROWS = 48;
 const UPX = SIZE / ROWS;
 /** pixels per metre in both directions */
@@ -189,7 +191,6 @@ function draw(): { base: HTMLCanvasElement; leds: HTMLCanvasElement } {
     let row = 0;
     const late: (() => void)[] = [];
     for (const k of list) {
-      if (row >= ROWS) break;
       const y = row * UPX;
       if (k === '1') server1(x, y, r);
       else if (k === '2') server2(x, y, r);
@@ -205,7 +206,7 @@ function draw(): { base: HTMLCanvasElement; leds: HTMLCanvasElement } {
 
   // Rear of the equipment, with cords to both sides
   {
-    const col = 3;
+    const col = REAR;
     const r = hashRng(90210);
     const x = left(col);
     R('#0a0b0c', col * COL, 0, COL, SIZE);
@@ -351,9 +352,11 @@ export function fasciaMaterial(lit: boolean | 'unknown'): THREE.MeshStandardMate
 
 /** UV rectangle of `col`, from the floor of the cabinet up `units` height units. */
 export function fasciaPlane(col: number, units: number): THREE.PlaneGeometry {
-  const g = new THREE.PlaneGeometry(FASCIA_W, units * 0.04445);
+  // the outlets at both sides of the rear are pictures for `outletPlane`: a feed that is not there has none
+  const cut = col === REAR ? STRIP / COL : 0;
+  const g = new THREE.PlaneGeometry(FASCIA_W * (1 - 2 * cut), units * 0.04445);
   const uv = g.getAttribute('uv');
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (col + uv.getX(i)) / COLUMNS, (uv.getY(i) * units) / ROWS);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (col + cut + uv.getX(i) * (1 - 2 * cut)) / COLUMNS, (uv.getY(i) * units) / ROWS);
   return g;
 }
 /** Outlet face of a rack PDU; side 0 is the left strip of the rear picture. */
@@ -361,7 +364,7 @@ export function outletPlane(side: 0 | 1, w: number, h: number): THREE.PlaneGeome
   const g = new THREE.PlaneGeometry(w, h);
   const uv = g.getAttribute('uv');
   const s = STRIP / SIZE;
-  const x0 = side ? 1 - s : (COLUMNS - 1) / COLUMNS;
+  const x0 = side ? 1 - s : REAR / COLUMNS;
   for (let i = 0; i < uv.count; i++) uv.setX(i, x0 + uv.getX(i) * s);
   return g;
 }

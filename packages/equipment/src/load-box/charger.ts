@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { blackPlastic, brushedSteel, cableJacket, darkSteel, glass, printMaterial, SANS, signMaterial, textMaterial, type Batch, type V3 } from '@openline3d/scene-kit';
 import { leverHandle, perforated, sheet } from '../shared/critical/cabinet';
 import type { LabelSheet } from '../shared/labelSheet';
+import { slots } from '../shared/slots';
 import { cavity, conduit, hexBolts } from '../shared/steelwork';
 import { paint } from '../ups/hardware';
-import { nameplate, slots, stubs, tube, type LoadText } from './common';
+import { nameplate, stubs, tube, type LoadText } from './common';
 import { outline, SLIM, type LoadSize } from './sizes';
 
 const shell = () => paint('#dfe2e1', 0.42, 0.08, 0.7);

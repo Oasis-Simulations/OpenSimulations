@@ -1,28 +1,22 @@
-import { useMemo } from 'react';
 import type { Cell, Model, PlacedUnit } from '@openline3d/core';
-import type { UnitModelProps } from '@openline3d/scene-kit';
-import { useSession } from '@openline3d/session';
 import { deviceRating, fedFrom, inch } from '../shared/lineup/arrange';
 import { largeBreaker } from '../shared/lineup/boardParts';
 import { handleLive, handlePlate, motorDisplay, MOTOR_LCD, pilotLamps, pilots, PILOT_W } from '../shared/lineup/bucket';
 import { legend, namePlate, tripDisplay } from '../shared/lineup/instruments';
-import { LineupView, unitDeps, type Built } from '../shared/lineup/live';
+import { lineupModel, type Built } from '../shared/lineup/live';
 import { Maker } from '../shared/lineup/maker';
 import { print } from '../shared/lineup/prints';
 import { cover, door, hinges, latch, leaf, louvres } from '../shared/lineup/steel';
 import { bucketSpots } from '../shared/lineup/touch';
 import { WIREWAY } from './spec';
 
-export function Mcc({ unit }: UnitModelProps) {
-  const model = useSession((s) => s.model);
-  const deps = useMemo(() => unitDeps(unit), [unit]);
-  return <LineupView unit={unit} make={() => make(unit, model)} deps={deps} />;
-}
+export const Mcc = lineupModel(make);
 
 function make(unit: PlacedUnit, model: Model): Built {
   const m = new Maker(unit, model);
   const { b, tags, zf, p, h } = m;
   const foot = p.foot as number;
+  const busAt = (x: number) => p.buses.find((q) => q.x0 < x && q.x1 > x)?.id;
 
   /** One plug-in unit: handle at the left, plate at the top, pilot devices below it. */
   const bucket = (c: Cell, l: number, r: number) => {
@@ -87,14 +81,19 @@ function make(unit: PlacedUnit, model: Model): Built {
         m.devicePlate(c.id, cx, c.y1 - 0.07, 0.3, 0.07, '');
       } else if (c.use === 'cable') {
         cover(b, l, e, c.y0, c.y1, zf);
-        const from = p.buses[0] ? fedFrom(model, p.buses[0].id) : null;
+        // the supply of the bus behind this section, not a tie that brings it in from the bus beside it
+        const edges = model.incoming.get(busAt(cx) ?? '') ?? [];
+        const from = [...new Set(edges.map((x) => x.from))]
+          .filter((id) => !unit.ids.includes(id))
+          .map((id) => m.node(id).tag)
+          .join(', ');
         namePlate(b, tags, ['INCOMING LINE', from ? `FED FROM ${from}` : ''], 0.26, 0.05, [cx, c.y1 - 0.05, zf]);
         print(b, 'danger', [cx, my - 0.03, zf + 0.001], Math.min(0.2, (c.y1 - c.y0 - 0.13) * 1.4));
       } else if (c.use === 'instrument') {
         door(b, l, e, c.y0, c.y1, zf);
         print(b, 'two-sources', [cx, my, zf + 0.001], 0.2);
       } else if (c.use === 'metering') {
-        const own = s.cells.find((x) => x.id && x.role !== 'feeder')?.id ?? p.buses.find((q) => q.x0 < cx && q.x1 > cx)?.id ?? unit.ids[0]!;
+        const own = s.cells.find((x) => x.id && x.role !== 'feeder')?.id ?? busAt(cx) ?? unit.ids[0]!;
         door(b, l, e, c.y0, c.y1, zf);
         m.meterAt(own, cx, my - 0.012);
         legend(b, tags, 'POWER METER', 0.1, 0.014, [cx, my + 0.08, zf]);

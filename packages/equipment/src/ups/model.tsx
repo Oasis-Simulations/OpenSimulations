@@ -1,10 +1,11 @@
-import { built, lampMaterial, Parts, Pick, Screen, type Batch, type UnitModelProps, type V3 } from '@openline3d/scene-kit';
+import { built, lampMaterial, Screen, type Batch, type UnitModelProps, type V3 } from '@openline3d/scene-kit';
 import { door, emergencyOff, eyeCaps, fanGuard, glandCurb, screws, sheet, shell, type Rect } from '../shared/critical/cabinet';
 import { nameplate, ratingPlate, sign, words } from '../shared/critical/faces';
 import { UI } from '../shared/critical/hmi';
 import { RoofFans } from '../shared/critical/Moving';
 import { unknownLens } from '../shared/known';
 import { labelSheet, type Label } from '../shared/sheet';
+import { cabinetOf } from './cabinet';
 import { casterFrame, channelFrame, GRAPHITE, operatorPanel, panelLight } from './hardware';
 import { drawDark, drawNotKnown, useReading } from './head';
 import { readUps } from './read';
@@ -116,7 +117,7 @@ function Live({ id, p, size: [, h, d] }: { id: string; p: UpsProps; size: V3 }) 
         w={q.w}
         h={q.h}
         position={[q.x, q.y, d / 2 + 0.0075]}
-        k={JSON.stringify(r)}
+        k={JSON.stringify([p.facts.tag, r])}
         pxPerM={3600}
         draw={(g, W, H) => (r === 'unknown' ? drawNotKnown(g, W, H, p.facts.tag) : r ? drawUps(g, W, H, r) : drawDark(g, W, H))}
       />
@@ -129,13 +130,4 @@ function Live({ id, p, size: [, h, d] }: { id: string; p: UpsProps; size: V3 }) 
   );
 }
 
-export function Ups({ unit }: UnitModelProps) {
-  const id = unit.ids[0]!;
-  const p = unit.props as UpsProps;
-  return (
-    <Pick id={id}>
-      <Parts parts={body(p, unit.size)} />
-      <Live id={id} p={p} size={unit.size} />
-    </Pick>
-  );
-}
+export const Ups = (props: UnitModelProps) => cabinetOf(props, body, Live);

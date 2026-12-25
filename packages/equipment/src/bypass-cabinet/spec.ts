@@ -1,6 +1,6 @@
 import type { UnitContext, UnitSpec } from '@openline3d/core';
-import { blankCell, blocksOf, chunk, finishLineup, inOrder, type PlannedSection } from '../shared/lineup/arrange';
-import { BOARD, BOARD_FRAMES, boardAmps, boardDepth, boardFaces, boardLanding, stacked, switchboardFeeders } from '../shared/lineup/board';
+import { blocksOf, chunk, inOrder, type PlannedSection } from '../shared/lineup/arrange';
+import { BOARD_FRAMES, boardAmps, finishBoard, stacked, switchboardFeeders } from '../shared/lineup/board';
 
 /** Share of the mounting space that the diagram takes above two breakers. */
 const PANEL = 0.36;
@@ -10,7 +10,7 @@ function resolve(ctx: UnitContext) {
   const all = blocks.flatMap((b) => [...b.sources, ...b.feeders, ...b.ties]);
   const amps = boardAmps(ctx, all);
   let shown = false;
-  /** the first of these panels carries the diagram, the others stay plain */
+  /** the first of these panels is the leftmost one and carries the diagram, the others stay plain */
   const panel = () => {
     const use = shown ? ('blank' as const) : ('instrument' as const);
     shown = true;
@@ -22,26 +22,7 @@ function resolve(ctx: UnitContext) {
     if (!shown) sources.push(stacked([], 'metering', b.bus, panel()));
     return { sources, feeders: switchboardFeeders(b.feeders, b.bus, amps), ties };
   });
-  // the diagram goes to the leftmost panel, whatever block that belongs to
-  const first = sections.find((s) => s.cells[0]!.id === null && (s.use === 'main' || s.use === 'generator' || s.use === 'tie' || s.use === 'metering'));
-  for (const s of sections) {
-    const top = s.cells[0]!;
-    if (top.use === 'instrument' || s === first) s.cells[0] = blankCell(top.y0, top.y1, s === first ? 'instrument' : 'blank');
-  }
-  const depth = boardDepth(
-    amps,
-    all.some((d) => d.drawout),
-  );
-  return finishLineup(ctx, sections, {
-    height: BOARD.h,
-    depth,
-    base: BOARD.base,
-    topBand: BOARD.top,
-    trim: BOARD.trim,
-    faces: boardFaces(sections, all),
-    landing: boardLanding(depth),
-    extra: { foot: BOARD.foot },
-  });
+  return finishBoard(ctx, sections, all, amps);
 }
 
 export const bypassCabinetSpec: UnitSpec = {

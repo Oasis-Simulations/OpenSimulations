@@ -29,6 +29,16 @@ const SEAT = [
 /** Terminators stand on brackets in front of the arrester arm. */
 export const terminatorAt = (p: PoleClass, i: number): P3 => [phaseX(p)[i]! - 0.12, levels(p).arr - 0.03, poleR(p, p.H) + 0.265];
 
+/** A point of the ground lead, which goes down the front of the pole a little to the left. */
+export const groundLead = (p: PoleClass, y: number): P3 => [-0.05, y, Math.sqrt(poleR(p, y) ** 2 - 0.0025) + 0.004];
+/** The tail of an arrester, from under it to the top of the ground lead. */
+export function groundTail(p: PoleClass, i: number): P3[] {
+  const { arr } = levels(p);
+  const [x, , z] = terminatorAt(p, i);
+  const xa = x + 0.22;
+  return [[xa, arr - 0.07, z], [xa * 0.7, arr - 0.2, z - 0.08], groundLead(p, arr - 0.24)];
+}
+
 export function cablePath(p: PoleClass, i: number): P3[] {
   const { arr, neutral } = levels(p);
   const k = (arr - neutral) / 1.524;

@@ -83,7 +83,8 @@ function Live({ id, tag, s }: { id: string; tag: string; s: LoadSize }) {
   const loaded = turns(work);
   const known = work !== 'supplied';
   const load: Row = ['LOAD', known ? powerOf(kw) : '-', 'kW'];
-  const amps: Row = ['CURRENT', known ? (n?.amps ?? 0).toFixed(0) : '-', 'A'];
+  // the current needs a voltage in the document as well
+  const amps: Row = ['CURRENT', n?.loadKnown ? n.amps.toFixed(0) : '-', 'A'];
   const say = (running: string, idle: string) => (known ? (loaded ? running : idle) : 'SUPPLY ON');
   // a charger says what the plant knows, the load: its connectors hang in their holders, so no word about a vehicle
   switch (s.form) {

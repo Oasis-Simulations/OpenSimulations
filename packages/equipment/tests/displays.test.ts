@@ -1,7 +1,6 @@
 /** What the displays of critical power and of machines say, read from a running plant. */
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseOneLine, type Command, type NodeType, type OneLine } from '@openline3d/core';
+import type { Command, NodeType } from '@openline3d/core';
 import { createSession, type Session } from '@openline3d/session';
 import { listUnits } from '../../layout/src/index';
 import { batteryCabinetSpec, type BatteryProps } from '../src/battery-cabinet/spec';
@@ -18,24 +17,16 @@ import { readUps } from '../src/ups/read';
 import { converting, drawUps, upsState, type UpsReading } from '../src/ups/screen';
 import { upsSpec, type UpsProps } from '../src/ups/spec';
 import { breathe } from '../../../tools/testing/pace';
+import { checked, parsed, wired, type Wire } from './documents';
+import { shown, ups } from './ups-reading';
 
-type Wire = [from: string, to: string, port?: string];
 interface Part {
   id: string;
   type: NodeType;
   [k: string]: unknown;
 }
-function plantOf(nodes: Part[], wires: Wire[]): Session {
-  const r = parseOneLine({
-    schema: 'open-line-3d/1',
-    id: 't',
-    name: 'T',
-    nodes: [{ id: 'U', type: 'utility', rating: { v: 480 } }, { id: 'M', type: 'bus', rating: { v: 480 } }, ...nodes],
-    edges: ([['U', 'M'], ...wires] as Wire[]).map(([from, to, port], i) => ({ id: `e${i}`, from, to, ...(port ? { port } : {}) })),
-  });
-  if (!r.ok) throw new Error(JSON.stringify(r));
-  return createSession(r.doc);
-}
+const plantOf = (nodes: Part[], wires: Wire[]): Session =>
+  createSession(wired([{ id: 'U', type: 'utility', rating: { v: 480 } }, { id: 'M', type: 'bus', rating: { v: 480 } }, ...nodes], [['U', 'M'], ...wires]));
 const cb = (id: string, normal: 'open' | 'closed' = 'closed'): Part => ({ id, type: 'breaker', rating: { a: 1200 }, normal });
 /** A UPS with input, bypass and output breakers, a maintenance bypass round it and as many batteries as asked for. */
 const upsPlant = (banks: number, kw = 200, rated = 400) =>
@@ -71,7 +62,7 @@ const run = (s: Session, ...c: Command[]) => {
 };
 const sw = (id: string, to: 'open' | 'closed'): Command => ({ cmd: 'switch.set', id, to });
 const wait = (s: Session, seconds: number) => {
-  for (let t = 0; t < seconds; t += 5) s.getState().advance(5);
+  for (let left = seconds; left > 0; left -= 5) s.getState().advance(Math.min(5, left));
 };
 /**
  * A live feed that runs for a while already and tells one breaker. When a feed begins nobody knows what the UPS and the
@@ -84,12 +75,6 @@ const watched = (s: Session, id = 'O', seconds = 3600): Session => {
     wait(s, 60);
   }
   return s;
-};
-const shown = (s: Session) => readUps(s.getState(), 'X', upsSpec.resolve({ model: s.getState().model, ids: ['X'] }).props as UpsProps);
-const ups = (s: Session): UpsReading => {
-  const r = shown(s);
-  if (!r || r === 'unknown') throw new Error(String(r));
-  return r;
 };
 const battery = (s: Session, id: string) => {
   const { model } = s.getState();
@@ -188,8 +173,7 @@ describe('display of a UPS', () => {
   it('says nothing about a state that the feed does not know', () => {
     const s = upsPlant(1);
     s.getState().feed({ X: { state: 'unknown' } });
-    const { model } = s.getState();
-    expect(readUps(s.getState(), 'X', upsSpec.resolve({ model, ids: ['X'] }).props as UpsProps)).toBe('unknown');
+    expect(shown(s)).toBe('unknown');
     expect(batteryState(battery(s, 'BAT0')).state).toBe('State not known');
     // no charge either: a full bar beside "State not known" would be made up
     expect(battery(s, 'BAT0').charge).toBeNull();
@@ -219,7 +203,7 @@ const words = (r: UpsReading) => glass((g, W, H) => drawUps(g, W, H, r));
 
 describe('display of a static switch', () => {
   it('has dashes and no zeros for what needs a voltage, when the document gives none', () => {
-    const r = parseOneLine({
+    const doc = checked('t', {
       schema: 'open-line-3d/1',
       id: 't',
       name: 'T',
@@ -235,8 +219,7 @@ describe('display of a static switch', () => {
         { id: 'c', from: 'S', to: 'L' },
       ],
     });
-    if (!r.ok) throw new Error(JSON.stringify(r));
-    const s = createSession(r.doc).getState();
+    const s = createSession(doc).getState();
     const now = readSts(s, 'S', stsSpec.resolve({ model: s.model, ids: ['S'] }).props as StsProps) as StsReading;
     expect(now).toMatchObject({
       kw: 50,
@@ -255,6 +238,15 @@ describe('display of a static switch', () => {
 
 describe('a UPS whose battery nobody knows', () => {
   const lost = (s: Session, id: string) => (watched(s), s.getState().feed({ O: { position: 'closed' }, [id]: { state: 'unknown' } }), ups(s));
+  /** Nobody hears of the two inputs for two minutes. */
+  const gap = (s: Session) => {
+    const feed = (x: object) => expect(s.getState().feed({ I: x, B: x }).ok).toBe(true);
+    feed({ position: 'closed', state: 'energized' });
+    feed({ state: 'unknown' });
+    wait(s, 120);
+    feed({ position: 'closed', state: 'energized' });
+    wait(s, 120);
+  };
   it.each(['BAT0', 'D0'])('%s unknown: no charge, no path, and it says so', (id) => {
     const r = lost(upsPlant(1), id);
     expect(r).toMatchObject({ mode: 'inverter', banks: 1, banksIn: 0, banksLost: 1, charge: null, minutes: null });
@@ -265,12 +257,7 @@ describe('a UPS whose battery nobody knows', () => {
   });
   it.each([1, 0])('no charge after a gap in the feed, when the battery may have given power for a time that nobody knows (%i drawn)', (banks) => {
     const s = upsPlant(banks);
-    const feed = (x: object) => expect(s.getState().feed({ I: x, B: x }).ok).toBe(true);
-    feed({ position: 'closed', state: 'energized' });
-    feed({ state: 'unknown' });
-    wait(s, 120);
-    feed({ position: 'closed', state: 'energized' });
-    wait(s, 120);
+    gap(s);
     const r = ups(s);
     // the state of the UPS is known again, that of its battery is not
     expect(r).toMatchObject({ mode: 'inverter', banks: 1, banksIn: 0, banksLost: 1, charge: null, minutes: null });
@@ -295,12 +282,7 @@ describe('a UPS whose battery nobody knows', () => {
   });
   it('a battery whose breaker is known to be open is disconnected, also when nobody knows its charge', () => {
     const s = upsPlant(1);
-    const feed = (x: object) => expect(s.getState().feed({ I: x, B: x }).ok).toBe(true);
-    feed({ position: 'closed', state: 'energized' });
-    feed({ state: 'unknown' });
-    wait(s, 120);
-    feed({ position: 'closed', state: 'energized' });
-    wait(s, 120);
+    gap(s);
     expect(upsState(ups(s)).note).toBe('Battery not known');
     run(s, sw('D0', 'open'));
     const r = ups(s);
@@ -328,7 +310,7 @@ describe('a UPS whose battery nobody knows', () => {
   it('holds for each device of the samples, in three states of the plant', async () => {
     let cases = 0;
     for (const f of ['data-hall-2n', 'server-room']) {
-      const { doc } = parseOneLine(JSON.parse(readFileSync(new URL(`../../../samples/${f}.json`, import.meta.url), 'utf8'))) as { ok: true; doc: OneLine };
+      const doc = parsed(f);
       const utilities = (s: Session, on: boolean) => run(s, ...doc.nodes.filter((n) => n.type === 'utility').map((n): Command => ({ cmd: 'utility.set', id: n.id, on })));
       const states: ((s: Session) => void)[] = [
         () => {},
@@ -558,8 +540,7 @@ describe('cabinet details', () => {
   });
   it('every sample shows a reading for each UPS, battery and static switch', () => {
     for (const f of ['data-hall-2n', 'server-room']) {
-      const parsed = parseOneLine(JSON.parse(readFileSync(new URL(`../../../samples/${f}.json`, import.meta.url), 'utf8')));
-      const s = createSession((parsed as { ok: true; doc: OneLine }).doc).getState();
+      const s = createSession(parsed(f)).getState();
       for (const u of listUnits(s.model)) {
         const id = u.ctx.ids[0]!;
         if (u.base === 'ups') expect(readUps(s, id, upsSpec.resolve(u.ctx).props as UpsProps)).toMatchObject({ mode: 'inverter' });

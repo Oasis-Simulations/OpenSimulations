@@ -1,6 +1,6 @@
 import type { UnitContext, UnitSpec } from '@openline3d/core';
-import { blocksOf, finishLineup, inOrder } from '../shared/lineup/arrange';
-import { BOARD, BOARD_FRAMES, boardAmps, boardDepth, boardFaces, boardLanding, emptySection, pullSection, single, switchboardFeeders } from '../shared/lineup/board';
+import { blocksOf, inOrder } from '../shared/lineup/arrange';
+import { BOARD_FRAMES, boardAmps, emptySection, finishBoard, pullSection, single, switchboardFeeders } from '../shared/lineup/board';
 import { boardSpots } from '../shared/lineup/touch';
 
 function resolve(ctx: UnitContext) {
@@ -17,21 +17,7 @@ function resolve(ctx: UnitContext) {
     const ties = b.ties.map((d) => single(d, 'tie', 'instrument', b.bus));
     return { sources, feeders: sources.length || feeders.length || ties.length ? feeders : [emptySection(b.bus)], ties };
   });
-  const depth = boardDepth(
-    total,
-    all.some((d) => d.drawout),
-  );
-  return finishLineup(ctx, sections, {
-    height: BOARD.h,
-    depth,
-    base: BOARD.base,
-    topBand: BOARD.top,
-    trim: BOARD.trim,
-    faces: boardFaces(sections, all),
-    landing: boardLanding(depth),
-    extra: { foot: BOARD.foot },
-    spots: boardSpots,
-  });
+  return finishBoard(ctx, sections, all, total, boardSpots);
 }
 
 const SOURCE = {

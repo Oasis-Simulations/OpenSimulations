@@ -78,11 +78,11 @@ export function namePlate(
   const rows = lines.filter(Boolean);
   if (!rows.length) return;
   b.box(plateBack(o.bg), w, h, 0.002, [pos[0], pos[1], pos[2] + 0.001]);
-  tags.put(b, `plate|${rows.join('|')}|${w}|${h}|${o.bg ?? ''}|${o.first ?? ''}`, w, h, plate(rows, o), [pos[0], pos[1], pos[2] + 0.0024]);
+  tags.put(b, JSON.stringify(['plate', rows, w, h, o.bg, o.fg, o.first]), w, h, plate(rows, o), [pos[0], pos[1], pos[2] + 0.0024]);
 }
 const plateBack = (bg?: string) => (bg && bg !== '#f0f0ea' ? blackPlastic() : brushedSteel());
 /** Small engraved plate that says what the part beside it is. It has a body, so that it has an edge. */
 export function legend(b: Batch, tags: Sheet, text: string, w: number, h: number, pos: [number, number, number], bg = '#f0f0ea', fg = '#14171a') {
   b.box(plateBack(bg), w, h, 0.0014, [pos[0], pos[1], pos[2] + 0.0007]);
-  tags.put(b, `legend|${text}|${w}|${h}|${bg}`, w, h, words(text, bg, fg, 700), [pos[0], pos[1], pos[2] + 0.0024]);
+  tags.put(b, JSON.stringify(['legend', text, w, h, bg, fg]), w, h, words(text, bg, fg, 700), [pos[0], pos[1], pos[2] + 0.0024]);
 }

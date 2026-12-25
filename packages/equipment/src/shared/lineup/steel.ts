@@ -80,9 +80,8 @@ export function grille(b: Batch, cx: number, cy: number, w: number, h: number, z
 }
 /** A thin backing for a printed plate, so that it has an edge. */
 export function backing(b: Batch, w: number, h: number, pos: V3, t = 0.002) {
-  b.box(plateEdge(), w, h, t, [pos[0], pos[1], pos[2] + t / 2]);
+  b.box(ansi61(), w, h, t, [pos[0], pos[1], pos[2] + t / 2]);
 }
-const plateEdge = () => ansi61();
 
 /** Rear of one section: covers one above the other, lift handles, vents. The batch frame looks out of the rear. */
 export function rearCovers(b: Batch, x0: number, x1: number, y0: number, y1: number, z: number, rows = 2) {

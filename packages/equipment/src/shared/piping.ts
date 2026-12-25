@@ -172,15 +172,13 @@ export function tefcMotor(b: Batch, body: THREE.Material, f: MotorFrame, u = 0.0
     [x0, 0, 0],
     'x',
     [
-      [0, R * 0.16],
-      [0, R * 0.3],
-      [-0.012, R * 0.34],
-      [-bell * 0.35, R * 0.42],
-      [-bell * 0.6, R * 0.8],
       [-bell, R * 0.86],
-    ]
-      .map(([d, r]) => [d!, r!] as [number, number])
-      .reverse(),
+      [-bell * 0.6, R * 0.8],
+      [-bell * 0.35, R * 0.42],
+      [-0.012, R * 0.34],
+      [0, R * 0.3],
+      [0, R * 0.16],
+    ],
     32,
   );
   const y0 = x0 - bell;

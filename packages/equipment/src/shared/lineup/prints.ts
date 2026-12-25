@@ -1,24 +1,13 @@
 /** Drawings that every lineup uses, on one shared sheet: legends, flags, signs, breaker faces. */
 import { fitText, MONO, roundRect, SANS, type Batch, type V3 } from '@openline3d/scene-kit';
+import { fill, say as text } from '../critical/faces';
 import { NOT_KNOWN, UNKNOWN_FLAG } from '../known';
 import type { Reading } from './readings';
 import { Sheet, type Draw } from './sheet';
 import { BEZEL } from './touch';
 
-type G = CanvasRenderingContext2D;
 const INK = '#dfe3e5';
 const DIM = '#b7bec2';
-
-const fill = (g: G, W: number, H: number, c: string) => {
-  g.fillStyle = c;
-  g.fillRect(0, 0, W, H);
-};
-const text = (g: G, t: string, x: number, y: number, w: number, px: number, c: string, weight = 700, align: CanvasTextAlign = 'center') => {
-  g.fillStyle = c;
-  g.textAlign = align;
-  g.textBaseline = 'middle';
-  fitText(g, t, x, y, w, px, weight, SANS);
-};
 
 /** Engraved plate: first line large, the others smaller. */
 export const plate =

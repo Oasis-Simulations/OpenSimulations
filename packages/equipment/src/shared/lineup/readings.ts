@@ -18,6 +18,8 @@ const load = (v: Seen): Row[] =>
         ['--', 'A'],
         ['--', 'kW'],
       ];
+/** The figures of a view as a display prints them: it is drawn again when this changes. */
+export const figuresOf = (v: Seen) => `${load(v).join(' ')} ${v.pct === null ? '' : Math.round(v.pct)}`;
 const voltage = (nominal: number, live: boolean): Row[] => (!nominal ? [] : live ? [volts(nominal).split(' ') as unknown as Row] : [['0', nominal >= 1000 ? 'kV' : 'V']]);
 
 /** Whether anything supplies a device: one side that is certainly live is enough, one that nobody knows is not. */

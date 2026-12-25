@@ -21,6 +21,7 @@ import {
 import { loadFacts, type LoadFacts } from '../shared/facts';
 import { along, foam, pipe } from '../shared/piping';
 import { drawNameplate } from '../shared/screens';
+import { drawVoltage } from '../shared/voltageDecal';
 import { WorkScreen } from '../pump/Panel';
 import { labelSheet, tintBox, type LabelSheet } from '../shared/sheet';
 import { conduit } from '../shared/steelwork';
@@ -75,18 +76,7 @@ function labels(f: LoadFacts, l: CrahLayout): LabelSheet {
     volt: {
       w: 0.13,
       h: 0.058,
-      draw(g, W, H) {
-        g.fillStyle = '#e8721c';
-        g.fillRect(0, 0, W, H);
-        g.fillStyle = '#111';
-        g.fillRect(0, 0, W, H * 0.4);
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillStyle = '#e8721c';
-        fitText(g, 'WARNING', W / 2, H * 0.21, W * 0.8, H * 0.3, 800);
-        g.fillStyle = '#111';
-        fitText(g, f.v ? `${Math.round(f.v)} V inside` : 'Electric shock hazard', W / 2, H * 0.7, W * 0.9, H * 0.36, 800);
-      },
+      draw: (g, W, H) => drawVoltage(g, W, H, f.v),
     },
   });
 }

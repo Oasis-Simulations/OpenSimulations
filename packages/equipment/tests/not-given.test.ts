@@ -2,18 +2,19 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { Batch } from '@openline3d/scene-kit';
-import { parseOneLine, type Command } from '@openline3d/core';
+import type { Command } from '@openline3d/core';
 import { createSession, type Session } from '@openline3d/session';
 import { readMonitor } from '../src/dry-transformer/monitor';
 import { readController } from '../src/generator/screen';
 import { drawMotorPlate, motorRows, PLATE, platePlace, plateScale, ratedKw } from '../src/pump/plate';
-import { driveFacts, seenByMachine } from '../src/pump/model';
+import { driveFacts } from '../src/pump/model';
 import { workPanel } from '../src/pump/running';
 import { FRAMES } from '../src/shared/nema';
 import { tefcMotor } from '../src/shared/piping';
-import { readUps } from '../src/ups/read';
-import { drawUps, upsState, type UpsReading } from '../src/ups/screen';
-import { upsSpec, type UpsProps } from '../src/ups/spec';
+import { drawUps, upsState } from '../src/ups/screen';
+import { wordsOf } from './canvas';
+import { wired, type Wire } from './documents';
+import { shown, ups } from './ups-reading';
 
 const FULL = {
   v: { v: 480 } as object | null,
@@ -40,7 +41,7 @@ function plant(change: Partial<typeof FULL> = {}): Session {
     { id: 'L', type: 'load', load: 'generic', ...rated(o.load) },
     { id: 'L2', type: 'load', load: 'pump', name: 'Air compressor', ...rated(o.load2) },
   ];
-  const wires = [
+  const wires: Wire[] = [
     ['U', 'IB'],
     ['IB', 'A', 'normal'],
     ['G', 'GB'],
@@ -53,15 +54,7 @@ function plant(change: Partial<typeof FULL> = {}): Session {
     ['X', 'L'],
     ['M', 'L2'],
   ];
-  const r = parseOneLine({
-    schema: 'open-line-3d/1',
-    id: 't',
-    name: 'T',
-    nodes,
-    edges: wires.map(([from, to, port], i) => ({ id: `e${i}`, from, to, ...(port ? { port } : {}) })),
-  });
-  if (!r.ok) throw new Error(JSON.stringify(r));
-  return createSession(r.doc);
+  return createSession(wired(nodes, wires));
 }
 const run = (s: Session, seconds: number, ...c: Command[]) => {
   for (const x of c) expect(s.getState().apply(x).ok, JSON.stringify(x)).toBe(true);
@@ -69,41 +62,8 @@ const run = (s: Session, seconds: number, ...c: Command[]) => {
 };
 const OPEN: Command = { cmd: 'switch.set', id: 'UI', to: 'open' };
 const DARK: Command = { cmd: 'utility.set', id: 'U', on: false };
-const ups = (s: Session): UpsReading => {
-  const st = s.getState();
-  const r = readUps(st, 'X', upsSpec.resolve({ model: st.model, ids: ['X'] }).props as UpsProps);
-  if (!r || r === 'unknown') throw new Error(String(r));
-  return r;
-};
-interface Word {
-  text: string;
-  x0: number;
-  x1: number;
-  y: number;
-  px: number;
-}
-/** Every text that a drawing prints, with the room it takes. Letters count as wide as the wide ones of the font. */
-function words(draw: (g: CanvasRenderingContext2D) => void): Word[] {
-  const out: Word[] = [];
-  const own: Record<string, unknown> = { font: '10px Arial', textAlign: 'left' };
-  const px = () => Number(/([\d.]+)px/.exec(String(own.font))![1]);
-  const wide = (t: string) => t.length * px() * 0.66;
-  const g = new Proxy(own, {
-    get: (t, k: string) =>
-      k === 'measureText'
-        ? (x: string) => ({ width: wide(x) })
-        : k === 'fillText'
-          ? (text: string, x: number, y: number) => {
-              const w = wide(text);
-              const x0 = t.textAlign === 'right' ? x - w : t.textAlign === 'center' ? x - w / 2 : x;
-              out.push({ text, x0, x1: x0 + w, y, px: px() });
-            }
-          : (t[k] ?? (() => {})),
-    set: (t, k: string, v) => ((t[k] = v), true),
-  });
-  draw(g as unknown as CanvasRenderingContext2D);
-  return out;
-}
+/** Every text that a drawing prints. Letters count as wide as the wide ones of the font. */
+const words = (draw: (g: CanvasRenderingContext2D) => void) => wordsOf(draw, (text, px) => text.length * px * 0.66);
 const said = (s: Session) => words((g) => drawUps(g, 1000, 660, ups(s))).map((w) => w.text);
 
 describe('a UPS on battery', () => {
@@ -120,8 +80,7 @@ describe('a UPS on battery', () => {
     expect(said(s).join(' ')).not.toContain('%');
     // at the rating of the UPS its battery is empty after five minutes, so after an hour nobody knows whether the load is live
     run(s, 3600);
-    const st = s.getState();
-    expect(readUps(st, 'X', upsSpec.resolve({ model: st.model, ids: ['X'] }).props as UpsProps)).toBe('unknown');
+    expect(shown(s)).toBe('unknown');
   });
   it('gives the time only with a rating and a battery time in the document', () => {
     const minutes = (change: Partial<typeof FULL>) => {
@@ -227,7 +186,7 @@ describe('the plate of a motor', () => {
 
 it('a machine with a power and no voltage says what it draws', () => {
   const st = plant({ v: null, load2: { kw: 30 } }).getState();
-  const p = workPanel(seenByMachine(st.views.L2), driveFacts(st.model, 'L2'));
+  const p = workPanel(st.views.L2, driveFacts(st.model, 'L2'));
   expect([p.state, p.rows[0]]).toEqual(['Running', ['Power', '30 kW']]);
 });
 

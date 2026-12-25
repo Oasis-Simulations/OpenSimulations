@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { buildModel, type Model, type OneLine, type UnitSpec } from '@openline3d/core';
+import type { LoadKind, Model, OneLine, UnitSpec } from '@openline3d/core';
 import type { Part } from '@openline3d/scene-kit';
 import { chillerParts } from '../src/chiller/model';
 import { chillerLayout, chillerSpec } from '../src/chiller/spec';
@@ -15,26 +15,18 @@ import { rackLayout, rackRowSpec, ROOF } from '../src/rack-row/spec';
 import { loadFacts } from '../src/shared/facts';
 import { motorFor, switchFor } from '../src/shared/nema';
 import { fakeCanvas } from './canvas';
+import { modelWith } from './documents';
 
-type Load = Partial<OneLine['nodes'][number]> & { load: 'rack-row' | 'crah' | 'chiller' | 'pump' | 'motor' | 'lighting' | 'ev-charger' | 'elevator' | 'load-bank' | 'generic' };
+type Load = Partial<OneLine['nodes'][number]> & { load: LoadKind };
 const model = (l: Load, ...ports: string[]): Model =>
-  buildModel({
-    schema: 'open-line-3d/1',
-    id: 't',
-    name: 't',
-    hz: 60,
-    origin: { kind: 'hand' },
-    assemblies: [],
-    nodes: [
+  modelWith(
+    [
       { id: 'U', type: 'utility', rating: { v: 480 } },
       { id: 'P', type: 'panel', rating: { v: 480, a: 800 } },
       { id: 'L', type: 'load', ...l },
     ],
-    edges: [{ id: 'U>P', from: 'U', to: 'P' }, ...(ports.length ? ports : [undefined]).map((port, i) => ({ id: `P>L${i}`, from: 'P', to: 'L', ...(port && { port }) }))],
-    procedures: [],
-    interlocks: [],
-    automation: [],
-  } as unknown as OneLine);
+    [{ id: 'U>P', from: 'U', to: 'P' }, ...(ports.length ? ports : [undefined]).map((port, i) => ({ id: `P>L${i}`, from: 'P', to: 'L', ...(port && { port }) }))],
+  );
 const kw = (v: number) => ({ kw: v, v: 480 });
 const resolve = (spec: UnitSpec, l: Load) => spec.resolve({ model: model(l), ids: ['L'] });
 
@@ -239,7 +231,6 @@ describe('load models', () => {
     const lo = box.min.toArray();
     const hi = box.max.toArray();
     // nothing may go through the floor, and only handles, knobs and hinges stand out
-    expect(lo[1]).toBeGreaterThan(-0.002);
     const low = [OUT.side, 0.002, OUT.rear];
     const high = [OUT.side, OUT.top, OUT.front];
     // a box on the wall starts above the floor

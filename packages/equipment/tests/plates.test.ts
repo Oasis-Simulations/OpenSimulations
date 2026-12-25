@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { buildModel, type OneLine, type UnitSpec } from '@openline3d/core';
+import type { Model, UnitSpec } from '@openline3d/core';
 import { dryParts } from '../src/dry-transformer/model';
 import { dryTransformerSpec, type DryProps } from '../src/dry-transformer/spec';
 import { padmountParts } from '../src/padmount-transformer/model';
@@ -9,24 +9,16 @@ import { driveLayout } from '../src/pump/spec';
 import { poleParts } from '../src/utility-service/model';
 import { utilityServiceSpec, type UtilityProps } from '../src/utility-service/spec';
 import { fakeCanvas, painted } from './canvas';
+import { modelWith } from './documents';
 
 /** A plate prints what the document gives. What it does not give is not printed as a usual value. */
 beforeAll(fakeCanvas);
 
 const model = (nodes: object[], edges: [string, string][]) =>
-  buildModel({
-    schema: 'open-line-3d/1',
-    id: 't',
-    name: 't',
-    hz: 60,
-    origin: { kind: 'hand' },
-    assemblies: [],
+  modelWith(
     nodes,
-    edges: edges.map(([from, to]) => ({ id: `${from}>${to}`, from, to })),
-    procedures: [],
-    interlocks: [],
-    automation: [],
-  } as unknown as OneLine);
+    edges.map(([from, to]) => ({ id: `${from}>${to}`, from, to })),
+  );
 const print = (make: () => unknown): string => {
   painted.length = 0;
   make();
@@ -48,7 +40,7 @@ const chain = (rating?: object, supply?: object) =>
       ['T', 'L'],
     ],
   );
-const props = <P>(spec: UnitSpec, m: ReturnType<typeof model>, id: string) => spec.resolve({ model: m, ids: [id] }).props as P;
+const props = <P>(spec: UnitSpec, m: Model, id: string) => spec.resolve({ model: m, ids: [id] }).props as P;
 
 describe('plates of a document without ratings', () => {
   it('of a dry transformer have no voltage and no power', () => {

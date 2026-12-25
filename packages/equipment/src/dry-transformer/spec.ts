@@ -1,16 +1,9 @@
 import type { PartBox, ResolvedUnit, UnitContext, UnitPort, UnitSpec } from '@openline3d/core';
 import { fedFrom } from '../shared/feeds';
-import { conduitR, conduitRoom, drySizeFor, MONITOR, monitorX, monitorY } from './sizes';
+import type { TransformerProps } from '../transformer';
+import { conduitR, conduitRoom, drySizeFor, MONITOR, monitorX, monitorY, plateAt } from './sizes';
 
-export interface DryProps extends Record<string, unknown> {
-  kva: number | null;
-  vHigh: number;
-  vLow: number;
-  zPct: number | null;
-  from: string;
-  /** what the picture cannot follow, printed on the unit; empty when it follows a table */
-  note: string;
-}
+export type DryProps = TransformerProps;
 
 function resolve(ctx: UnitContext): ResolvedUnit {
   const id = ctx.ids[0]!;
@@ -20,9 +13,10 @@ function resolve(ctx: UnitContext): ResolvedUnit {
   const side = conduitRoom(s);
   const W = s.W + 2 * side;
   const front = s.D / 2;
+  const plate = plateAt(s);
   const parts: PartBox[] = [
     { id, part: 'body', center: [0, s.H / 2, 0], size: [s.W, s.H, s.D] },
-    { id, part: 'nameplate', center: [0, s.H * 0.5, front - 0.03], size: [Math.min(0.4, s.W * 0.5), 0.2, 0.03] },
+    { id, part: 'nameplate', center: [plate.x, plate.y, plate.z], size: [plate.w, plate.h, 0.006] },
     ...ctx.ids.slice(1).map((x): PartBox => ({ id: x, part: 'cell', center: [0, s.H * 0.35, front - 0.05], size: [s.W * 0.4, s.H * 0.2, 0.08] })),
   ];
   if (s.form === 'panel') parts.push({ id, part: 'controller', center: [monitorX(s), monitorY(s), front - 0.03], size: [MONITOR.w + 0.02, MONITOR.h + 0.02, 0.04] });

@@ -97,11 +97,13 @@ export function genLayout(e: Enclosure, breakers: number): GenLayout {
   const rows = Math.max(1, Math.ceil(breakers / cols));
   const top = plate.y - plate.h / 2 - 0.07;
   const free = top - (y0 + 0.12);
-  const bh = Math.min(0.4, (free - 0.03 * (rows - 1)) / rows);
+  // many rows stand closer together, so that each keeps some height
+  const gap = Math.min(0.03, (free / rows) * 0.4);
+  const bh = Math.min(0.4, (free - gap * (rows - 1)) / rows);
   const bw = Math.min(bh * 0.72, (dw * 0.72) / cols);
   const at = (i: number): Spot => ({
     x: mid(d1) + (cols === 1 ? 0 : (i % cols === 0 ? -1 : 1) * (bw / 2 + 0.015)),
-    y: top - bh / 2 - Math.floor(i / cols) * (bh + 0.03),
+    y: top - bh / 2 - Math.floor(i / cols) * (bh + gap),
     w: bw,
     h: bh,
   });

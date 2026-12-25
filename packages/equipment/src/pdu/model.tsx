@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { blackPlastic, built, filterMedia, once, Parts, Pick, Screen, type Batch, type UnitModelProps, type V3 } from '@openline3d/scene-kit';
+import { blackPlastic, built, filterMedia, once, Screen, type Batch, type UnitModelProps, type V3 } from '@openline3d/scene-kit';
 import { useNode } from '@openline3d/session';
 import { door, emergencyOff, eyeCaps, glandCurb, louvres, perforated, roofGrille, screws, sheet, shell, type Rect } from '../shared/critical/cabinet';
 import { nameplate, ratingPlate, sign, words } from '../shared/critical/faces';
 import { figure, Hmi, UI, windings } from '../shared/critical/hmi';
 import { labelSheet, type Label } from '../shared/sheet';
+import { cabinetOf } from '../ups/cabinet';
 import { casterFrame, channelFrame, operatorPanel, paddle, PALE } from '../ups/hardware';
-import { drawDark, drawNotKnown, stateHead, useSide } from '../ups/head';
+import { drawDark, drawNotKnown, stateHead } from '../ups/head';
 import { plateOf, type PduProps } from './spec';
 
 const BASE = 0.075;
@@ -95,8 +96,8 @@ function body(p: PduProps, [w, h, d]: V3) {
       louvreField(b, [r[0] + 0.09, r[1] - 0.09, r[2] + 0.04, r[3] - 0.04], z, 8);
       foot = (k) => (k === p.doors[0] ? base + 0.004 : BAND + 0.0015);
     }
-    const cd = p.plain[0] ?? p.doors[0]!;
-    s.put(b, 'trafo', [(cd.x0 + cd.x1) / 2, p.air === 'covers' ? LOW - 0.045 : p.air === 'sides' ? y1 - 0.2 : BASE_VENT + 0.09, z + 0.001]);
+    const first = p.plain[0] ?? p.doors[0]!;
+    s.put(b, 'trafo', [(first.x0 + first.x1) / 2, p.air === 'covers' ? LOW - 0.045 : p.air === 'sides' ? y1 - 0.2 : BASE_VENT + 0.09, z + 0.001]);
 
     // the monitor door closes against its left neighbour when it has one
     const latch = p.plain.length ? control.x0 + 0.03 : control.x1 - 0.03;
@@ -120,7 +121,6 @@ function body(p: PduProps, [w, h, d]: V3) {
       s.put(b, 'panel', [cx, y1 - 0.2, z + 0.001]);
     });
     // on the wide cabinet the window takes the middle of the last door
-    const first = p.plain[0] ?? p.doors[0]!;
     const last = p.plain[0] ?? p.doors[p.doors.length - 1]!;
     s.put(b, 'rating', [(first.x0 + first.x1) / 2, 1.45, z + 0.001]);
     s.put(b, 'warn', [(last.x0 + last.x1) / 2, last === first ? 1.29 : 1.45, z + 0.001]);
@@ -133,10 +133,9 @@ function body(p: PduProps, [w, h, d]: V3) {
   });
 }
 
-function Monitor({ id, p, d }: { id: string; p: PduProps; d: number }) {
+function Monitor({ id, p, size: [, , d] }: { id: string; p: PduProps; size: V3 }) {
   const view = useNode(id);
-  const line = useSide(id, 'line');
-  const load = useSide(id, 'load');
+  const { lineState: line, loadState: load } = view ?? { lineState: 'dead', loadState: 'dead' };
   const known = line !== 'unknown' && load !== 'unknown' && view?.tone !== 'unknown';
   const kw = view?.loadKnown ? Math.round(view.kw) : null;
   // amperes of the output side, so without the voltage of that side there are none
@@ -145,13 +144,14 @@ function Monitor({ id, p, d }: { id: string; p: PduProps; d: number }) {
   const q = p.display;
   // the monitor takes its supply from the output side of the transformer
   const lit = load === 'live';
-  const backfed = lit && line === 'dead';
+  // through a transformer both sides are live, whichever way the power goes
+  const backfed = lit && (line === 'dead' || !!view?.reverse);
   return (
     <Screen
       w={q.w}
       h={q.h}
       position={[q.x, q.y, d / 2 + 0.0075]}
-      k={!known ? 'not known' : lit ? `${line}|${kw}|${a}|${pct}` : 'dark'}
+      k={!known ? `not known|${p.facts.tag}` : lit ? [p.facts.tag, p.primary, p.secondary, backfed, kw, a, pct].join('|') : 'dark'}
       pxPerM={3800}
       draw={(g, W, H) => {
         if (!known) return drawNotKnown(g, W, H, p.facts.tag);
@@ -180,13 +180,4 @@ function Monitor({ id, p, d }: { id: string; p: PduProps; d: number }) {
   );
 }
 
-export function Pdu({ unit }: UnitModelProps) {
-  const id = unit.ids[0]!;
-  const p = unit.props as PduProps;
-  return (
-    <Pick id={id}>
-      <Parts parts={body(p, unit.size)} />
-      <Monitor id={id} p={p} d={unit.size[2]} />
-    </Pick>
-  );
-}
+export const Pdu = (props: UnitModelProps) => cabinetOf(props, body, Monitor);

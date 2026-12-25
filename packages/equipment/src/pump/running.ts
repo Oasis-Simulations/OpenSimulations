@@ -12,7 +12,7 @@ import { shortTag } from '../ups/head';
  * stopped: no supply
  */
 export type Work = 'running' | 'no-load' | 'supplied' | 'unknown' | 'stopped';
-type Seen = Pick<NodeView, 'tone' | 'loadKnown' | 'kw'>;
+type Seen = Pick<NodeView, 'tone' | 'kwKnown' | 'kw'>;
 
 /** Supply of a load. It follows the tone that every pane shows, so the word of a live feed counts here too. */
 export const supplyOfLoad = (view: Pick<NodeView, 'tone'> | undefined): Side => (!view || view.tone === 'dead' ? 'dead' : view.tone === 'unknown' ? 'unknown' : 'live');
@@ -21,7 +21,8 @@ export function workOf(view: Seen | undefined): Work {
   const supply = supplyOfLoad(view);
   if (!view || supply === 'dead') return 'stopped';
   if (supply === 'unknown') return 'unknown';
-  if (!view.loadKnown) return 'supplied';
+  // a power that is known without a voltage is still a power
+  if (!view.kwKnown) return 'supplied';
   return view.kw > 0 ? 'running' : 'no-load';
 }
 /** A machine that may be running turns: standing still would look like a dead one. */

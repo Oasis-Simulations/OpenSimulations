@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { volts as voltText, voltsPair } from '@openline3d/core';
+import { volts as voltText } from '@openline3d/core';
 import {
   bevel,
   brushedSteel,
@@ -19,6 +19,7 @@ import {
 } from '@openline3d/scene-kit';
 import { LabelSheet } from '../shared/labelSheet';
 import { cavity, grime, groundPad, hexBolts, oldZinc, padlock } from '../shared/steelwork';
+import { nameplate, type TransformerText } from '../transformer';
 import { padSizeFor, type PadSize } from './sizes';
 import type { PadmountProps } from './spec';
 
@@ -87,11 +88,7 @@ function radiator(b: Batch, w: number, h: number, depth: number, y: number) {
   if (d > 0.12) for (const s of [-0.5, 0, 0.5]) b.box(green(), w - 0.01, 0.008, 0.008, [0, y + s * h * 0.62, depth - 0.012]);
 }
 
-interface Text extends PadmountProps {
-  tag: string;
-}
-
-function shell(key: string, s: PadSize, t: Text) {
+function shell(key: string, s: PadSize, t: TransformerText) {
   return built(key, (b) => {
     const ls = new LabelSheet();
     const { H, W, D, cabD, tankD } = s;
@@ -203,12 +200,7 @@ function shell(key: string, s: PadSize, t: Text) {
     const lvX = (xm + x1) / 2 + 0.03;
     const pw = Math.min(0.46, (x1 - xm) * 0.7);
     const ph = pw * 0.42;
-    const lines = [
-      t.tag,
-      [t.kva && `${Number(t.kva.toFixed(1))} kVA`, voltsPair(t.vHigh, t.vLow)].filter(Boolean).join('   '),
-      [t.zPct && `${t.zPct}% Z`, t.from && `FED FROM ${t.from}`].filter(Boolean).join('   '),
-    ].filter(Boolean);
-    ls.add(b, plateMaterial(lines, pw, ph, '#17191b', '#f1f1ec', 0.48), pw, ph, [lvX, y1 - 0.12 - ph / 2, zf], { d: 0.003, back: '#17191b' });
+    ls.add(b, plateMaterial(nameplate(t), pw, ph, '#17191b', '#f1f1ec', 0.48), pw, ph, [lvX, y1 - 0.12 - ph / 2, zf], { d: 0.003, back: '#17191b' });
     hexBolts(
       b,
       brushedSteel(),
@@ -219,20 +211,18 @@ function shell(key: string, s: PadSize, t: Text) {
     if (t.note) ls.add(b, plateMaterial([t.note], pw, pw * 0.12, '#e8c33a', '#17191b', 0.7), pw, pw * 0.12, [lvX, y1 - 0.145 - ph - pw * 0.06, zf], { d: 0.003, back: '#e8c33a' });
     // the order a utility uses, down the middle of the high-voltage door: size, voltage, warning
     const hvX = (x0 + xm) / 2;
+    // a step-up unit is fed on its low side
+    const [high, low] = t.vHigh && t.vLow > t.vHigh ? [t.vLow, t.vHigh] : [t.vHigh, t.vLow];
     let y = y1 - 0.17;
     if (t.kva) {
       const text = String(Number(t.kva.toFixed(1)));
       b.plane(stencil(text, 0.34, 0.12), 0.34, 0.12, [hvX, y, zf + 0.0008]);
       y -= 0.13;
     }
-    if (t.vLow) b.plane(stencil(voltText(t.vLow).replace(' V', ' VOLTS'), 0.3, 0.06), 0.3, 0.06, [hvX, y, zf + 0.0008]);
+    if (low) b.plane(stencil(voltText(low).replace(' V', ' VOLTS'), 0.3, 0.06), 0.3, 0.06, [hvX, y, zf + 0.0008]);
     const ww = 0.34;
     ls.add(b, warning(ww), ww, ww * 0.62, [hvX, y - 0.08 - ww * 0.31, zf]);
-    ls.add(b, signMaterial('DANGER', [t.vHigh ? `${voltText(t.vHigh)} inside` : 'Hazardous voltage inside', 'Qualified persons only'], 0.24, 0.12), 0.24, 0.12, [
-      hvX,
-      y0 + 0.16,
-      zf,
-    ]);
+    ls.add(b, signMaterial('DANGER', [high ? `${voltText(high)} inside` : 'Hazardous voltage inside', 'Qualified persons only'], 0.24, 0.12), 0.24, 0.12, [hvX, y0 + 0.16, zf]);
 
     // dirt splashed off the ground, streaks under the lid
     const gh = H * 0.28;

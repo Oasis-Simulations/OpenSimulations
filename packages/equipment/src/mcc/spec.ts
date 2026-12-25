@@ -123,7 +123,7 @@ function resolve(ctx: UnitContext) {
     for (const d of b.feeders) {
       const hp = motorHp(ctx.model, d, v);
       const x = item(d, !d.switching ? 36 : hp === null ? feederHeight(d.frame) : Math.max(starterHeight(hp, v), d.frame > 1200 ? SPACE : 0));
-      // cables from above reach a feeder above 600 A only at the top of a section
+      // cables from above reach a feeder above 600 A only at the top of a section. The table says this of feeder breakers, not of starters
       (x.h === SPACE || (d.switching && hp === null && d.frame > 600) ? tops : units).push(x);
     }
     const all = pack([...heads, ...tops.map((x) => [x])], units, 'main', b.bus);

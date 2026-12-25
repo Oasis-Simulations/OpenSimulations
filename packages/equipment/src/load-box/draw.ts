@@ -186,7 +186,6 @@ export function drawJunction(b: Batch, ls: LabelSheet, s: LoadSize, t: LoadText,
 
 /** Posts and rails of slotted strut on rubber feet, behind a box that has no wall. */
 export function drawStand(b: Batch, s: LoadSize) {
-  if (!(s.y0 > 0)) return;
   const o = outline(s);
   const t = 0.041;
   const z = -s.D / 2 - t * 1.5;
@@ -196,7 +195,7 @@ export function drawStand(b: Batch, s: LoadSize) {
     b.box(conduit(), t, top - 0.06, t, [e * x, 0.06 + (top - 0.06) / 2, z], undefined, true);
     b.box(cavity(), 0.021, top - 0.1, 0.001, [e * x, 0.08 + (top - 0.1) / 2, z + t / 2 + 0.0006]);
     b.box(conduit(), t, t, o.D - 0.01, [e * x, 0.04, 0], undefined, true);
-    for (const k of [-1, 1]) b.bevel(rubber(), 0.09 > o.W / 2 ? o.W / 2 - 0.01 : 0.09, 0.0195, 0.09, 0.004, [e * (o.W / 2 - 0.046), 0.00975, k * (o.D / 2 - 0.05)]);
+    for (const k of [-1, 1]) b.bevel(rubber(), 0.09, 0.0195, 0.09, 0.004, [e * (o.W / 2 - 0.046), 0.00975, k * (o.D / 2 - 0.05)]);
     // corner plate that holds the post on the foot
     b.box(conduit(), 0.004, 0.09, 0.09, [e * (x - t / 2 - 0.003), 0.1, z + 0.02]);
   }

@@ -1,6 +1,6 @@
 import { SWITCHING, amps, volts, type Model, type PartBox, type ResolvedUnit, type UnitContext, type UnitPort, type UnitSpec } from '@openline3d/core';
 import { feeds } from '../shared/feeds';
-import { banksOf } from '../ups/banks';
+import { waysOf } from '../ups/banks';
 
 export interface BreakerSlot {
   id: string;
@@ -25,8 +25,8 @@ export interface BatteryProps extends Record<string, unknown> {
   breakers: BreakerSlot[];
   /** the UPS this battery supports */
   ups: string | null;
-  /** the breakers between them */
-  path: string[];
+  /** the breakers on every way between them */
+  ways: (readonly string[])[];
   display: { x: number; y: number; w: number; h: number };
 }
 
@@ -80,7 +80,7 @@ function resolve(ctx: UnitContext): ResolvedUnit {
     count,
     breakers,
     ups,
-    path: (ups && banksOf(ctx.model, ups).find((b) => b.id === id)?.path) || [],
+    ways: (ups && waysOf(ctx.model, ups).get(id)) || [],
     display,
   };
   const parts: PartBox[] = [

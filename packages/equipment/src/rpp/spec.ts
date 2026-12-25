@@ -1,6 +1,6 @@
 import { amps, type Model, type PartBox, type ResolvedUnit, type UnitContext, type UnitPort, type UnitSpec } from '@openline3d/core';
 import { factsOf, type Facts } from '../shared/critical/facts';
-import { panelTop, PANEL_H, PER_PANEL } from './layout';
+import { NAME, panelTop, PANEL_H, PER_PANEL } from './layout';
 
 export type Lines = [circuits: string, load: string][];
 export interface Directory {
@@ -35,6 +35,10 @@ function breakersFor(model: Model, id: string, v: number): number {
   return kw ? Math.max(1, Math.ceil((kw * 1000) / (Math.sqrt(3) * v * BRANCH_A * 0.8))) : 1;
 }
 
+const SCREEN_Y = 1.8;
+/** Where the cabinet has its name: over the front door, and where the display would be over the rear one. `face`: 1 at the front, -1 at the rear. */
+export const namesOf = (panels: number, h: number) => [{ y: h - 0.073, face: 1 }, ...(panels > 2 ? [{ y: SCREEN_Y, face: -1 }] : [])];
+
 function resolve(ctx: UnitContext): ResolvedUnit {
   const id = ctx.ids[0]!;
   const { node, vLine } = ctx.model.nodes.get(id)!;
@@ -60,7 +64,7 @@ function resolve(ctx: UnitContext): ResolvedUnit {
   const circuits = Array.from({ length: panels }, (_, k) => flat.slice(k * PER_PANEL, (k + 1) * PER_PANEL));
   const directory = circuits.map((c): Directory => ({ odd: linesOf(c, 0), even: linesOf(c, 1) }));
 
-  const display = { x: 0, y: 1.8, w: 0.2, h: 0.1 };
+  const display = { x: 0, y: SCREEN_Y, w: 0.2, h: 0.1 };
   const props: RppProps = {
     facts: factsOf(ctx.model, id),
     rating: a ? amps(a) : null,
@@ -73,6 +77,7 @@ function resolve(ctx: UnitContext): ResolvedUnit {
   const parts: PartBox[] = [
     { id, part: 'body', center: [0, h / 2, 0], size: [w, h, d] },
     { id, part: 'controller', center: [0, display.y, d / 2 + 0.004], size: [display.w, display.h, 0.02] },
+    ...namesOf(panels, h).map(({ y, face }): PartBox => ({ id, part: 'nameplate', center: [0, y, face * (d / 2 + 0.002)], size: [NAME.w, NAME.h, 0.006], normal: [0, 0, face] })),
     ...circuits.map((_, k): PartBox => {
       const front = k < 2;
       return {

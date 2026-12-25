@@ -133,12 +133,9 @@ export function buildCompressor(b: Batch, l: CompressorLayout, sheet: LabelSheet
   // control panel
   const p = k.panel;
   b.bevel(blackPlastic(), p.w + 0.05, p.h + 0.11, 0.02, 0.006, [p.x, p.y - 0.028, zf + 0.0115]);
-  for (const [dx, m] of [
-    [-0.075, buttonBlack()],
-    [-0.03, buttonBlack()],
-  ] as const) {
+  for (const dx of [-0.075, -0.03]) {
     b.cyl(brushedSteel(), 0.015, 0.015, 0.004, 20, [p.x + dx, p.y - p.h / 2 - 0.034, zf + 0.0235], along('z'));
-    b.cyl(m, 0.011, 0.011, 0.008, 20, [p.x + dx, p.y - p.h / 2 - 0.034, zf + 0.027], along('z'));
+    b.cyl(buttonBlack(), 0.011, 0.011, 0.008, 20, [p.x + dx, p.y - p.h / 2 - 0.034, zf + 0.027], along('z'));
   }
   b.cyl(brushedSteel(), 0.017, 0.017, 0.006, 20, [p.x + 0.065, p.y - p.h / 2 - 0.034, zf + 0.0245], along('z'));
   b.cyl(buttonRed(), 0.019, 0.017, 0.016, 24, [p.x + 0.065, p.y - p.h / 2 - 0.034, zf + 0.034], along('z'));

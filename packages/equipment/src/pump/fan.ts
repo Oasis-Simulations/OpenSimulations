@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { brushedSteel, darkSteel, rubber, type Batch } from '@openline3d/scene-kit';
 import { conduit } from '../shared/steelwork';
-import { along, disconnectStand, pipe, tefcMotor } from '../shared/piping';
+import { along, pipe, tefcMotor } from '../shared/piping';
 import type { LabelSheet } from '../shared/sheet';
 import { paint as coat } from '../ups/hardware';
-import { boxPaint, dataPlate, enamel, guardMesh, motorPaint } from './shaft';
-import type { FanLayout } from './spec';
+import { dataPlate, enamel, guardMesh, motorPaint, supplyStand } from './shaft';
+import { fanMotorAt, type FanLayout } from './spec';
 
 const IN = 0.0254;
 /** Outlet frame in front of the housing; its face is where the duct of the building starts. */
@@ -41,9 +41,16 @@ export function fanMarks(l: FanLayout): FanMarks {
     ri: (r.R * IN) / 2,
     big,
     small: big * 0.62,
-    ym: 0.07 + l.frame.D * IN,
+    ym: fanMotorAt(l)[1],
     xm: l.xs,
   };
+}
+
+/** One straight run of the belts, from the large sheave down to the small one: the line that touches both. `s`: right or left. */
+export function beltRun(k: FanMarks, s: -1 | 1): [from: [x: number, y: number], to: [x: number, y: number]] {
+  const t = Math.asin((k.big - k.small) / (k.y - k.ym));
+  const on = (x: number, y: number, r: number): [number, number] => [x + s * Math.cos(t) * r, y - Math.sin(t) * r];
+  return [on(k.x, k.y, k.big), on(k.xm, k.ym, k.small)];
 }
 
 /** Outline of the housing seen from the drive side: a spiral that opens to a level outlet on the right. */
@@ -154,7 +161,8 @@ export function buildFan(b: Batch, l: FanLayout, sheet: LabelSheet) {
 
   // motor on slide rails
   const f = l.frame;
-  b.push([k.xm, k.ym, k.zb + 0.012], [0, -Math.PI / 2, 0]);
+  const end = fanMotorAt(l);
+  b.push(end, [0, -Math.PI / 2, 0]);
   const m = tefcMotor(b, motorPaint(), f);
   for (const s of [-1, 1]) b.box(c, 0.05, k.ym - f.D * IN, pw - 0.04, [m.footX + (s * f.F2 * IN) / 2, -f.D * IN - (k.ym - f.D * IN) / 2, 0]);
   dataPlate(b, sheet, f, m);
@@ -193,18 +201,11 @@ export function buildFan(b: Batch, l: FanLayout, sheet: LabelSheet) {
 
   // disconnect with conduit up to the supply and across to the motor
   const st = l.stand;
-  b.push([st.x, 0, st.z]);
-  const s = disconnectStand(b, st.box, l.size[1], boxPaint(), false);
-  sheet.put(b, 'plate', [s.x, s.cy + st.box.h * 0.2, s.front + 0.0014]);
-  sheet.put(b, 'volt', [s.x, s.cy - st.box.h * 0.18, s.front + 0.0014]);
-  const cr = st.box.a >= 400 ? 0.04 : st.box.a >= 200 ? 0.03 : 0.018;
-  b.cyl(conduit(), cr, cr, l.size[1] - s.top, 18, [s.x, (l.size[1] + s.top) / 2, s.z]);
-  for (const cy of [s.top + 0.011, s.bottom - 0.011]) b.cyl(conduit(), cr * 1.35, cr * 1.35, 0.022, 8, [s.x, cy, s.z]);
-  b.pop();
+  const { s, cr } = supplyStand(b, sheet, st, l.size[1]);
   // the terminal box faces the disconnect
   const mx = k.xm - m.box[2];
   const my = k.ym + m.box[1];
-  const mz = k.zb + 0.012 + m.box[0];
+  const mz = end[2] + m.box[0];
   const low = Math.max(0.06 + cr, my - 0.14);
   pipe(
     b,

@@ -1,16 +1,9 @@
 import type { PartBox, ResolvedUnit, UnitContext, UnitPort, UnitSpec } from '@openline3d/core';
 import { fedFrom } from '../shared/feeds';
+import type { TransformerProps } from '../transformer';
 import { FIRST_KVA, LAST_KVA, padSizeFor } from './sizes';
 
-export interface PadmountProps extends Record<string, unknown> {
-  kva: number | null;
-  vHigh: number;
-  vLow: number;
-  zPct: number | null;
-  from: string;
-  /** what the picture cannot follow, printed on the unit; empty when it follows a table */
-  note: string;
-}
+export type PadmountProps = TransformerProps;
 
 function resolve(ctx: UnitContext): ResolvedUnit {
   const id = ctx.ids[0]!;
@@ -29,9 +22,11 @@ function resolve(ctx: UnitContext): ResolvedUnit {
     ...ctx.ids.slice(1).map((x): PartBox => ({ id: x, part: 'cell', center: [lvX, s.H * 0.4, front - 0.05], size: [0.3, 0.3, 0.08] })),
   ];
   const z = front - s.cabD / 2;
+  // the higher voltage has the left compartment, whichever side is fed
+  const [lineX, loadX] = vLoad > vLine && vLine > 0 ? [lvX, hvX] : [hvX, lvX];
   const ports: UnitPort[] = ctx.ids.flatMap((n): UnitPort[] => [
-    { id: n, end: 'line', at: [hvX, 0, z], entry: 'bottom' },
-    { id: n, end: 'load', at: [lvX, 0, z], entry: 'bottom' },
+    { id: n, end: 'line', at: [lineX, 0, z], entry: 'bottom' },
+    { id: n, end: 'load', at: [loadX, 0, z], entry: 'bottom' },
   ]);
   const props: PadmountProps = {
     kva,

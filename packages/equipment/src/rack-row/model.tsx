@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import type { Model } from '@openline3d/core';
 import { useNode, useSession, type Side } from '@openline3d/session';
 import {
   bezelMaterial,
@@ -21,8 +22,8 @@ import { loadFacts, type LoadFacts } from '../shared/facts';
 import { unknownLens } from '../shared/known';
 import { labelSheet, tint, tintBox, tintDisc, type Label } from '../shared/sheet';
 import { paint } from '../ups/hardware';
-import { fasciaMaterial, fasciaPlane, ledClock, outletPlane } from './fascia';
-import { CABINET, cabinetX, PDU, pduY, rackLayout, ROOF, U, type Feed, type RackLayout } from './spec';
+import { fasciaMaterial, fasciaPlane, ledClock, outletPlane, REAR } from './fascia';
+import { CABINET, cabinetX, cordsOf, PDU, pduY, rackLayout, ROOF, SIGN, U, type Feed, type RackLayout } from './spec';
 import { perforated } from '../shared/critical/cabinet';
 import { supplyOfLoad } from '../pump/running';
 import { shortTag, useSide } from '../ups/head';
@@ -66,11 +67,17 @@ function meshPlane(b: Batch, w: number, h: number, pos: V3, rot?: V3) {
 /** The label of a cabinet. Where the number of cabinets is a guess, a number on each would be one too. */
 export const cabinetLabel = (tag: string, i: number, given: number | null) => `${shortTag(tag, 16)}${given ? `-${String(i + 1).padStart(2, '0')}` : ''}`;
 
+/** What the row prints. Each feed has the terminal that the model gives it, so that the sign and the lamps name the same side. */
+export function rackFacts(model: Model, id: string): LoadFacts {
+  const f = loadFacts(model, id);
+  const cords = cordsOf(model, id);
+  return { ...f, fedFrom: f.fedFrom.map((x, i) => ({ ...x, port: cords[i]! })) };
+}
 /** The lines under the tag on the row sign. The number of cabinets is there only when the document gives it. */
 export function signLines(f: LoadFacts, given: number | null): string[] {
   return [
     [...(given ? [`${given} ${given === 1 ? 'cabinet' : 'cabinets'}`] : []), ...f.ratings].join('   '),
-    ...f.fedFrom.map((x, i) => (f.fedFrom.length === 1 ? `Fed from ${x.text}` : `Feed ${x.port === 'feedB' ? 'B' : x.port === 'feedA' ? 'A' : i ? 'B' : 'A'}: ${x.text}`)),
+    ...f.fedFrom.map((x) => (f.fedFrom.length === 1 || !x.port ? `Fed from ${x.text}` : `Feed ${x.port.slice('feed'.length)}: ${x.text}`)),
   ]
     .filter(Boolean)
     .slice(0, 3);
@@ -84,8 +91,8 @@ function labels(f: LoadFacts, { racks, given, feeds }: RackLayout) {
   };
   const all: Record<string, Label> = {
     sign: {
-      w: 0.4,
-      h: 0.2,
+      w: SIGN.w,
+      h: SIGN.h,
       draw(g, W, H) {
         plate(g, W, H, '#f0efe9');
         g.fillStyle = '#15181d';
@@ -257,7 +264,7 @@ function shell(b: Batch, racks: number, w: number, h: number, feeds: readonly Fe
       for (const z of [-0.42, 0.42]) tintDisc(b, lock, 0.013, 0.004, 14, [x + s * 0.0035, y + half * 0.4, z], [0, 0, Math.PI / 2]);
       for (const z of [-0.42, 0.42]) tintBox(b, zinc, 0.001, 0.003, 0.014, [x + s * 0.006, y + half * 0.4, z]);
     }
-    sheet.put(b, 'sign', [s * (w / 2 + 0.0024), 1.6, 0], rot);
+    sheet.put(b, 'sign', [s * (w / 2 + 0.0024), SIGN.y, 0], rot);
   }
 }
 
@@ -265,7 +272,7 @@ function equipment(b: Batch, mat: THREE.Material, racks: number, units: number, 
   const fh = units * U;
   const y = RAIL0 + fh / 2;
   const front = [0, 1, 2].map((c) => fasciaPlane(c, units));
-  const rear = fasciaPlane(3, units);
+  const rear = fasciaPlane(REAR, units);
   const outlets = ([0, 1] as const).map((s) => outletPlane(s, PDU.w - 0.004, PDU.h - 0.004));
   for (let i = 0; i < racks; i++) {
     const x = cabinetX(racks, i);
@@ -306,7 +313,7 @@ export function RackRow({ unit }: UnitModelProps) {
   const model = useSession((s) => s.model);
   const sides = { A: useSide(id, 'feedA'), B: useSide(id, 'feedB') };
   const l = useMemo(() => rackLayout(model, id), [model, id]);
-  const facts = useMemo(() => loadFacts(model, id), [model, id]);
+  const facts = useMemo(() => rackFacts(model, id), [model, id]);
   const fixed = useMemo(() => rackParts(facts, l), [facts, l]);
   const supply = supplyOfLoad(view);
   // cabinets that nobody knows about show gray lamps that stand still: dark ones would look dead

@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { once, type Batch, type V3 } from '@openline3d/scene-kit';
+import { addFlat } from '../flat';
 
 export type Draw = (g: CanvasRenderingContext2D, W: number, H: number) => void;
 export interface Label {
@@ -22,7 +23,11 @@ export interface LabelSheet {
 
 const SIZE = 2048;
 const PAD = 6;
-const sheets = new Map<string, LabelSheet>();
+/**
+ * A sheet takes 16 MB, so this map alone does not keep one. Its material does: a sheet stays as long as
+ * something that is drawn or cached uses the material, and goes when nothing does.
+ */
+const sheets = new Map<string, WeakRef<LabelSheet>>();
 
 /** Shelf packing, tallest first. Returns null when it does not fit at this scale. */
 function pack(items: [string, Label][], pxPerM: number): Map<string, [number, number, number, number]> | null {
@@ -48,7 +53,7 @@ function pack(items: [string, Label][], pxPerM: number): Map<string, [number, nu
 
 /** `key` must name everything the drawings depend on. */
 export function labelSheet(key: string, labels: Readonly<Record<string, Label>>, maxPxPerM = 4200): LabelSheet {
-  const hit = sheets.get(key);
+  const hit = sheets.get(key)?.deref();
   if (hit) return hit;
   const items = Object.entries(labels).sort((a, b) => b[1].h - a[1].h || a[0].localeCompare(b[0]));
   let scale = maxPxPerM;
@@ -95,7 +100,9 @@ export function labelSheet(key: string, labels: Readonly<Record<string, Label>>,
       geo.dispose();
     },
   };
-  sheets.set(key, sheet);
+  material.userData.sheet = sheet;
+  for (const [k, ref] of sheets) if (!ref.deref()) sheets.delete(k);
+  sheets.set(key, new WeakRef(sheet));
   return sheet;
 }
 
@@ -129,16 +136,7 @@ export function tint(b: Batch, colour: string, geo: THREE.BufferGeometry, pos: V
     swatch!.g.fillRect(i * 4, 0, 4, 4);
     swatch!.tex.needsUpdate = true;
   }
-  const c = geo.clone();
-  const n = c.getAttribute('position').count;
-  const uv = new Float32Array(n * 2);
-  for (let k = 0; k < n; k++) {
-    uv[k * 2] = (i + 0.5) / CELLS;
-    uv[k * 2 + 1] = 0.5;
-  }
-  c.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  b.add(c, mat, pos, rot, scale);
-  c.dispose();
+  addFlat(b, mat, [(i + 0.5) / CELLS, 0.5], geo, pos, rot, scale);
 }
 const box = new THREE.BoxGeometry(1, 1, 1);
 const cyls = new Map<number, THREE.CylinderGeometry>();

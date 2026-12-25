@@ -1,15 +1,10 @@
 /** The strip across the controller of a set, with one of its two ways to the load shut. */
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseOneLine } from '@openline3d/core';
 import { createSession } from '@openline3d/session';
 import { readController } from '../src/generator/screen';
+import { parsed } from './documents';
 
-const open = (id: string) => {
-  const r = parseOneLine(JSON.parse(readFileSync(new URL(`../../../samples/${id}.json`, import.meta.url), 'utf8')));
-  if (!r.ok) throw new Error(id);
-  return createSession(r.doc);
-};
+const open = (id: string) => createSession(parsed(id));
 const CASES = [
   { sample: 'commercial-service', utility: 'UTIL', gen: 'GEN-1', shut: 'GCB-2', other: 'GCB-1' },
   { sample: 'data-hall-2n', utility: 'UTIL-A', gen: 'GEN-A', shut: '52-G2-A', other: '52-G1-A' },

@@ -1,6 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildModel, parseOneLine, SWITCHING, type Model, type OneLine, type ResolvedUnit, type UnitContext, type UnitSpec, type V3 } from '@openline3d/core';
+import { buildModel, SWITCHING, type Model, type ResolvedUnit, type UnitContext, type UnitSpec, type V3 } from '@openline3d/core';
 import { createSession } from '@openline3d/session';
 import { listUnits } from '../../layout/src/index';
 import { mimic } from '../src/bypass-cabinet/mimic';
@@ -12,6 +11,7 @@ import { mccSpec } from '../src/mcc/spec';
 import { mvSwitchgearSpec } from '../src/mv-switchgear/spec';
 import { panelboardSpec, type PanelProps } from '../src/panelboard/spec';
 import { switchboardSpec } from '../src/switchboard/spec';
+import { checked, parsed } from './documents';
 
 const SPECS: Record<string, UnitSpec> = {
   'lv-switchgear': lvSwitchgearSpec,
@@ -22,11 +22,6 @@ const SPECS: Record<string, UnitSpec> = {
   panelboard: panelboardSpec,
 };
 
-const parse = (doc: unknown): Model => {
-  const r = parseOneLine(doc);
-  if (!r.ok) throw new Error(JSON.stringify(r));
-  return buildModel(r.doc);
-};
 /** The assembly `id` of a document, as the viewer hands it to a spec. */
 const contextOf = (model: Model, id: string): UnitContext => {
   const u = listUnits(model).find((x) => x.ctx.assembly?.id === id);
@@ -73,7 +68,7 @@ function gear(kind: string, { v, a, feeders, frames = [], form = 'one-main', loa
     link(`BUS${buses[i % buses.length]}`, `F${i + 1}`);
     link(`F${i + 1}`, `L${i + 1}`);
   }
-  return contextOf(parse({ schema: 'open-line-3d/1', id: 't', name: 'T', nodes, edges, assemblies: [{ id: 'GEAR', kind, ...rated }] }), 'GEAR');
+  return contextOf(buildModel(checked('t', { schema: 'open-line-3d/1', id: 't', name: 'T', nodes, edges, assemblies: [{ id: 'GEAR', kind, ...rated }] })), 'GEAR');
 }
 
 const span = (c: V3, s: V3, i: 0 | 1 | 2) => [c[i] - s[i] / 2, c[i] + s[i] / 2] as const;
@@ -149,7 +144,6 @@ function check(spec: UnitSpec, ctx: UnitContext): ResolvedUnit {
       expect(cells.at(-1)!.y1).toBeLessThanOrEqual(h + e);
     }
     const placed = u.sections.flatMap((s) => s.cells.flatMap((c) => (c.id ? [c.id] : [])));
-    expect(new Set(placed).size).toBe(placed.length);
     expect([...placed].sort()).toEqual(ctx.ids.filter((id) => ctx.model.nodes.get(id)!.node.type !== 'bus').sort());
   }
   expect(JSON.parse(JSON.stringify(u.props))).toEqual(u.props);
@@ -160,19 +154,18 @@ const uses = (u: ResolvedUnit) => u.sections!.map((s) => s.use);
 const sectionOf = (u: ResolvedUnit, id: string) => u.sections!.findIndex((s) => s.cells.some((c) => c.id === id));
 
 describe('the samples', () => {
-  const sample = (name: string) => parse(JSON.parse(readFileSync(new URL(`../../../samples/${name}.json`, import.meta.url), 'utf8')));
-  const seen = new Set<string>();
-  for (const name of ['data-hall-2n', 'commercial-service', 'industrial-mv', 'server-room'])
-    it(`${name}: every lineup resolves`, () => {
-      for (const { ctx } of listUnits(sample(name))) {
-        const spec = ctx.assembly && SPECS[ctx.assembly.kind];
-        if (!spec) continue;
-        check(spec, ctx);
-        seen.add(spec.kind);
-      }
+  const SAMPLES = ['data-hall-2n', 'commercial-service', 'industrial-mv', 'server-room'];
+  const lineups = (name: string) =>
+    listUnits(buildModel(parsed(name))).flatMap(({ ctx }) => {
+      const spec = ctx.assembly && SPECS[ctx.assembly.kind];
+      return spec ? [{ spec, ctx }] : [];
     });
+  it.each(SAMPLES)('%s: every lineup resolves', (name) => {
+    for (const { spec, ctx } of lineups(name)) check(spec, ctx);
+  });
   it('show each lineup kind that has devices', () => {
-    expect([...seen].sort()).toEqual(['bypass-cabinet', 'lv-switchgear', 'mcc', 'mv-switchgear', 'panelboard', 'switchboard']);
+    const kinds = new Set(SAMPLES.flatMap((name) => lineups(name).map((l) => l.spec.kind)));
+    expect([...kinds].sort()).toEqual(['bypass-cabinet', 'lv-switchgear', 'mcc', 'mv-switchgear', 'panelboard', 'switchboard']);
   });
 });
 
@@ -511,8 +504,7 @@ describe('what instruments and lamps show', () => {
     ]);
   });
   it('relays, lamps and meters of medium-voltage gear outlast the line, and the meters read zero', () => {
-    const parsed = parseOneLine(JSON.parse(readFileSync(new URL('../../../samples/industrial-mv.json', import.meta.url), 'utf8')));
-    const store = createSession((parsed as { ok: true; doc: OneLine }).doc);
+    const store = createSession(parsed('industrial-mv'));
     const s = store.getState();
     const asm = [...s.model.assemblies.values()].find((a) => a.kind === 'mv-switchgear')!;
     for (const n of s.model.nodes.values()) if (n.node.type === 'utility') s.apply({ cmd: 'utility.set', id: n.node.id, on: false });
@@ -548,17 +540,19 @@ describe('what instruments and lamps show', () => {
 
 describe('panelboard', () => {
   const alone = (rating: object | undefined, circuits: number) =>
-    parse({
-      schema: 'open-line-3d/1',
-      id: 't',
-      name: 'T',
-      nodes: [
-        { id: 'U', type: 'utility' },
-        { id: 'P', type: 'panel', ...(rating ? { rating } : {}) },
-        ...Array.from({ length: circuits }, (_, i) => ({ id: `L${i}`, type: 'load', load: 'generic' })),
-      ],
-      edges: [{ id: 'e', from: 'U', to: 'P' }, ...Array.from({ length: circuits }, (_, i) => ({ id: `e${i}`, from: 'P', to: `L${i}` }))],
-    });
+    buildModel(
+      checked('t', {
+        schema: 'open-line-3d/1',
+        id: 't',
+        name: 'T',
+        nodes: [
+          { id: 'U', type: 'utility' },
+          { id: 'P', type: 'panel', ...(rating ? { rating } : {}) },
+          ...Array.from({ length: circuits }, (_, i) => ({ id: `L${i}`, type: 'load', load: 'generic' })),
+        ],
+        edges: [{ id: 'e', from: 'U', to: 'P' }, ...Array.from({ length: circuits }, (_, i) => ({ id: `e${i}`, from: 'P', to: `L${i}` }))],
+      }),
+    );
   it('is a closed door when the document has no breakers in it', () => {
     for (const [a, circuits] of [
       [undefined, 0],

@@ -21,11 +21,13 @@ export interface RackLayout {
   feeds: readonly Feed[];
 }
 export type Feed = 'A' | 'B';
-/** One supply without a named port is the A side. */
+/** The terminal of each cord, in the order of the drawing: `feedA`, `feedB`. The model gives a cord without a port the first one that is free. */
+export const cordsOf = (model: Model, id: string): string[] => (model.incoming.get(id) ?? []).map((e) => model.links.find((l) => l.edge.id === e.id)!.b.slice(id.length + 1));
+/** The sides that have a cord. A row without any is drawn with an A side. */
 function feedsOf(model: Model, id: string): Feed[] {
-  const ins = model.incoming.get(id) ?? [];
-  if (ins.length > 1) return ['A', 'B'];
-  return [ins[0]?.port === 'feedB' ? 'B' : 'A'];
+  const cords = cordsOf(model, id);
+  const feeds = (['A', 'B'] as const).filter((f) => cords.includes(`feed${f}`));
+  return feeds.length ? feeds : ['A'];
 }
 export function rackLayout(model: Model, id: string): RackLayout {
   const node = model.nodes.get(id)?.node;
@@ -46,6 +48,9 @@ export const pduY = (h: number) => 0.1 + (h - 0.2) / 2;
 /** Cable entries in the roof of one cabinet and the perforated field between them. Read off a photograph. */
 export const ROOF = { x: 0.2, w: 0.11, d: 0.15, z: [-0.43, 0, 0.43], field: [0.25, 0.96] } as const;
 
+/** The sign at each end of the row, metres. */
+export const SIGN = { y: 1.6, w: 0.4, h: 0.2 };
+
 export const rackRowSpec: UnitSpec = {
   kind: 'rack-row',
   title: 'Server rack row',
@@ -58,7 +63,7 @@ export const rackRowSpec: UnitSpec = {
     const [w, h] = size;
     const parts: PartBox[] = [
       { id, part: 'body', center: [0, h / 2, 0], size },
-      { id, part: 'nameplate', center: [-w / 2 + 0.002, 1.5, 0], size: [0.004, 0.2, 0.4], normal: [-1, 0, 0] },
+      ...[-1, 1].map((s): PartBox => ({ id, part: 'nameplate', center: [s * (w / 2 - 0.002), SIGN.y, 0], size: [0.004, SIGN.h, SIGN.w], normal: [s, 0, 0] })),
     ];
     // facing the rear, the left hand is +x
     const x0 = cabinetX(racks, 0);

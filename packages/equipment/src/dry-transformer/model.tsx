@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { volts as voltText, voltsPair } from '@openline3d/core';
+import { volts as voltText } from '@openline3d/core';
 import {
   ansi61,
   ansi61Dark,
@@ -27,42 +27,27 @@ import {
 import { useNode } from '@openline3d/session';
 import { NOT_KNOWN, UNKNOWN_FLAG, unknownLens } from '../shared/known';
 import { LabelSheet } from '../shared/labelSheet';
+import { slots } from '../shared/slots';
 import { cavity, conduit, groundPad, hexBolts } from '../shared/steelwork';
-import { readMonitor } from './monitor';
-import { BASE, COIL, coilHeight, conduitR, drySizeFor, frontOf, MONITOR, monitorX, monitorY, panelsOf, type DrySize } from './sizes';
+import { nameplate, type TransformerText } from '../transformer';
+import { currentName, readMonitor } from './monitor';
+import { BASE, COIL, coilHeight, conduitR, drySizeFor, frontOf, hoodOf, MONITOR, monitorX, monitorY, panelsOf, panelX, plateAt, type DrySize } from './sizes';
 import type { DryProps } from './spec';
 
-interface Text extends DryProps {
-  tag: string;
-}
-const kvaLine = (t: Text) => [t.kva && `${Number(t.kva.toFixed(1))} kVA`, voltsPair(t.vHigh, t.vLow)].filter(Boolean).join('   ');
 /** The warning names the voltage only where the document has one. */
-const inside = (t: Text) => (t.vHigh || t.vLow ? `${voltText(Math.max(t.vHigh, t.vLow))} inside` : 'Hazardous voltage inside');
-const nameplate = (t: Text) => [t.tag, kvaLine(t), [t.zPct && `${t.zPct}% Z`, t.from && `FED FROM ${t.from}`].filter(Boolean).join('   ')].filter(Boolean);
+const inside = (t: TransformerText) => (t.vHigh || t.vLow ? `${voltText(Math.max(t.vHigh, t.vLow))} inside` : 'Hazardous voltage inside');
 /** A plate of its own in the colour of a caution: the case on the picture is not the size of the real unit. */
 const notePlate = (note: string, w: number) => ({ material: plateMaterial([note], w, w * 0.12, '#e8c33a', '#17191b', 0.7), h: w * 0.12 });
 
 // ---------------------------------------------------------------- small ventilated type
 
-/** Rows of pressed louver slots, in a frame facing +z. */
-function slots(b: Batch, w: number, y0: number, rows: number) {
-  for (let i = 0; i < rows; i++) {
-    const y = y0 + i * 0.028;
-    b.box(cavity(), w, 0.008, 0.002, [0, y, 0.0012]);
-    b.box(ansi61(), w, 0.013, 0.005, [0, y + 0.008, 0.004], [0.5, 0, 0]);
-  }
-}
-
-function hoodUnit(key: string, s: DrySize, t: Text) {
+function hoodUnit(key: string, s: DrySize, t: TransformerText) {
   return built(key, (b) => {
     const ls = new LabelSheet(1024, 512);
     const { W, D, H } = s;
     const big = s.kva > 300;
     const foot = big ? 0.1 : 0.062;
-    const over = Math.min(0.085, D * 0.13); // how far each hood stands out
-    const bd = D - 2 * over;
-    const top = H - 0.004;
-    const drop = Math.min(0.17, H * 0.17);
+    const { over, bodyD: bd, top, drop } = hoodOf(s);
     const bodyTop = top - drop * 0.42;
 
     // channel feet run front to rear, with a bolt hole at each end
@@ -111,19 +96,17 @@ function hoodUnit(key: string, s: DrySize, t: Text) {
       hexBolts(b, brushedSteel(), screws, 0.0055);
       if (big) {
         b.push([0, 0, 0.003]);
-        slots(b, W * 0.72, py0 + 0.07, 8);
+        slots(b, ansi61(), W * 0.72, py0 + 0.07, 8);
         b.pop();
       }
       b.pop();
     }
 
     // labels, in the middle of the front as shipped
-    b.push([0, 0, bd / 2 + 0.003]);
-    const lw = Math.min(0.36, W * 0.56);
-    const lh = lw * 0.42;
-    const y1 = top - drop - 0.05;
-    ls.add(b, plateMaterial(nameplate(t), lw, lh, '#17191b', '#f1f1ec', 0.46), lw, lh, [0, y1 - lh / 2, 0], { d: 0.003, back: '#17191b' });
-    let y2 = y1 - lh;
+    const { y: ly, z: lz, w: lw, h: lh } = plateAt(s);
+    b.push([0, 0, lz]);
+    ls.add(b, plateMaterial(nameplate(t), lw, lh, '#17191b', '#f1f1ec', 0.46), lw, lh, [0, ly, 0], { d: 0.003, back: '#17191b' });
+    let y2 = ly - lh / 2;
     if (t.note) {
       const n = notePlate(t.note, lw);
       ls.add(b, n.material, lw, n.h, [0, y2 - 0.008 - n.h / 2, 0], { d: 0.003, back: '#e8c33a' });
@@ -182,7 +165,7 @@ function panelFace(b: Batch, s: DrySize, front: boolean) {
   // lap strips close the joints between panels
   for (let i = 1; i < n; i++) b.box(ansi61Dark(), 0.05, y1 - y0, 0.003, [-s.W / 2 + 0.015 + pw * i, (y0 + y1) / 2, -0.003]);
   for (let i = 0; i < n; i++) {
-    const x = -s.W / 2 + 0.015 + pw * (i + 0.5);
+    const x = panelX(s, i);
     const w = pw - 0.006;
     // a lift-off panel is a frame round two mesh openings
     b.bevel(ansi61(), w, y1 - y0 - low - high - 2 * m, 0.02, 0.003, [x, (y0 + m + low + y1 - m - high) / 2, 0.01], undefined, true);
@@ -213,7 +196,7 @@ function panelFace(b: Batch, s: DrySize, front: boolean) {
   b.pop();
 }
 
-function panelUnit(key: string, s: DrySize, t: Text) {
+function panelUnit(key: string, s: DrySize, t: TransformerText) {
   return built(key, (b) => {
     const ls = new LabelSheet(2048, 512);
     const { W, D, H } = s;
@@ -285,25 +268,23 @@ function panelUnit(key: string, s: DrySize, t: Text) {
     b.pop();
 
     // labels
-    const at = (i: number) => -W / 2 + 0.015 + l.pw * (i + 0.5);
-    const lw = Math.min(0.44, l.pw * 0.76);
-    const lh = lw * 0.42;
-    const ly = Math.min(l.y1 - l.high - 0.16, 1.72);
-    const li = Math.floor((l.n - 1) / 2);
-    ls.add(b, plateMaterial(nameplate(t), lw, lh, '#17191b', '#f1f1ec', 0.46), lw, lh, [at(li), ly, zf], { d: 0.003, back: '#17191b' });
+    const { x: lx, y: ly, w: lw, h: lh } = plateAt(s);
+    ls.add(b, plateMaterial(nameplate(t), lw, lh, '#17191b', '#f1f1ec', 0.46), lw, lh, [lx, ly, zf], { d: 0.003, back: '#17191b' });
     if (t.note) {
       const n = notePlate(t.note, lw);
-      ls.add(b, n.material, lw, n.h, [at(li), ly - lh / 2 - 0.01 - n.h / 2, zf], { d: 0.003, back: '#e8c33a' });
+      ls.add(b, n.material, lw, n.h, [lx, ly - lh / 2 - 0.01 - n.h / 2, zf], { d: 0.003, back: '#e8c33a' });
     }
-    ls.add(b, signMaterial('DANGER', [inside(t), 'Keep out'], 0.28, 0.16), 0.28, 0.16, [at(li), ly - 0.32, zf]);
-    if (l.n > 2)
+    ls.add(b, signMaterial('DANGER', [inside(t), 'Keep out'], 0.28, 0.16), 0.28, 0.16, [lx, ly - 0.32, zf]);
+    if (l.n > 2) {
+      const next = Math.floor((l.n - 1) / 2) + 1;
       ls.add(b, signMaterial('WARNING', ['Panels are not interlocked', 'Turn off all power before removing'], 0.28, 0.16), 0.28, 0.16, [
-        at(li + 1 === l.n - 1 ? 0 : li + 1),
+        panelX(s, next === l.n - 1 ? 0 : next),
         ly - 0.32,
         zf,
       ]);
+    }
     b.push([0, 0, -zf], [0, Math.PI, 0]);
-    ls.add(b, signMaterial('DANGER', [inside(t), 'Keep out'], 0.28, 0.16), 0.28, 0.16, [at(li), ly - 0.2, 0]);
+    ls.add(b, signMaterial('DANGER', [inside(t), 'Keep out'], 0.28, 0.16), 0.28, 0.16, [lx, ly - 0.2, 0]);
     b.pop();
     b.push([-W / 2, 0, D / 2 - 0.2], [0, -Math.PI / 2, 0]);
     groundPad(b, [0, BASE + 0.1, 0], 0);
@@ -311,7 +292,7 @@ function panelUnit(key: string, s: DrySize, t: Text) {
   });
 }
 
-function Monitor({ id, s }: { id: string; s: DrySize }) {
+function Monitor({ id, s, p }: { id: string; s: DrySize; p: DryProps }) {
   const n = useNode(id);
   // control power comes from the secondary side, and the current is the one that leaves there
   const side = n?.loadState ?? 'dead';
@@ -319,6 +300,7 @@ function Monitor({ id, s }: { id: string; s: DrySize }) {
   const r = readMonitor(n);
   const pct = r.pct === null ? '--' : String(r.pct);
   const amps = r.amps === null ? '--' : r.amps.toLocaleString('en-US');
+  const name = currentName(p);
   const says = r.fans === null ? '--' : r.fans ? 'ON' : 'OFF';
   const fans = on && r.fans === true;
   const at: V3 = [monitorX(s), monitorY(s) + 0.03, s.D / 2 - 0.002 + 0.0215];
@@ -328,7 +310,7 @@ function Monitor({ id, s }: { id: string; s: DrySize }) {
         w={0.18}
         h={0.115}
         position={[at[0], at[1] + 0.012, at[2]]}
-        k={`${side}|${pct}|${amps}|${says}`}
+        k={`${side}|${pct}|${name}|${amps}|${says}`}
         pxPerM={2600}
         draw={(g, W, H) => {
           g.fillStyle = on ? '#10202a' : '#050607';
@@ -342,7 +324,7 @@ function Monitor({ id, s }: { id: string; s: DrySize }) {
           if (!on) return;
           const rows = [
             ['LOAD', pct, '% of self-cooled'],
-            ['LV CURRENT', amps, 'A'],
+            [name, amps, 'A'],
             ['FANS', says, 'AUTO'],
           ] as const;
           rows.forEach(([a, v, u], i) => {
@@ -405,7 +387,7 @@ export function DryTransformer({ unit }: UnitModelProps) {
   return (
     <Pick id={id}>
       <Parts parts={dryParts(p, unit.tag)} />
-      {s.form === 'panel' && <Monitor id={id} s={s} />}
+      {s.form === 'panel' && <Monitor id={id} s={s} p={p} />}
     </Pick>
   );
 }
