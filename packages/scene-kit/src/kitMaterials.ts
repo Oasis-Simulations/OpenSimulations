@@ -7,13 +7,11 @@ import {
   perforatedMetalTexture,
   hazardStripeTexture,
   blockWallMaterial,
-  powderCoatNormalTexture,
-  wearRoughnessTexture,
   brushedMetalTextures,
   moldedGrainNormalTexture,
   tiled,
 } from './materials';
-import { applyWorldUv } from './shading';
+import { powderCoat } from './paint';
 import * as P from './palette';
 
 /**
@@ -39,47 +37,30 @@ export function useKitMaterials() {
   const detail = useMetalDetailTextures(1.4, 2.6); // sheet-metal panel seams + satin wear
   const perf = useMemo(() => perforatedMetalTexture(3), []);
   const hazard = useMemo(() => hazardStripeTexture(8), []);
-  const peel = useMemo(() => powderCoatNormalTexture(), []);
-  const wear = useMemo(() => wearRoughnessTexture(), []);
   const brushed = useMemo(() => brushedMetalTextures(), []);
   const grain = useMemo(() => tiled(moldedGrainNormalTexture(), 4, 4), []);
 
   return useMemo(() => {
-    // The scale stays small: the relief is there to break up a reflection, not to be seen.
-    const gearDetail = {
-      normalMap: peel,
-      normalScale: new THREE.Vector2(0.014, 0.014),
-    };
-    // Orange peel repeats every 0.14 m and handled wear every 1.1 m. The wear map averages about
-    // 0.87, so the base roughness is raised to keep the sheen that the caller asked for.
-    const coated = (o: THREE.MeshStandardMaterialParameters) =>
-      applyWorldUv(std({ ...o, roughnessMap: wear, roughness: Math.min(1, (o.roughness ?? 0.5) / 0.87) }), 0.14, 'peel', 1.1);
     const metalDetail = {
       normalMap: detail.normalMap,
       roughnessMap: detail.roughnessMap,
       normalScale: new THREE.Vector2(0.4, 0.4),
     };
+    // Sealed slab. A low roughness lets the light fittings streak faintly across the floor, which
+    // gives the eye its depth.
+    const slab = (color: string) =>
+      std({
+        normalMap: sealedTex.normalMap,
+        normalScale: new THREE.Vector2(0.1, 0.1),
+        roughnessMap: sealedTex.roughnessMap,
+        color,
+        roughness: 0.4,
+        metalness: 0.06,
+        envMapIntensity: 0.62,
+      });
     return {
-      // Sealed slab. A low roughness lets the light fittings streak faintly across the floor, which
-      // gives the eye its depth.
-      floorStaging: std({
-        normalMap: sealedTex.normalMap,
-        normalScale: new THREE.Vector2(0.1, 0.1),
-        roughnessMap: sealedTex.roughnessMap,
-        color: '#879092',
-        roughness: 0.4,
-        metalness: 0.06,
-        envMapIntensity: 0.62,
-      }),
-      floorElectrical: std({
-        normalMap: sealedTex.normalMap,
-        normalScale: new THREE.Vector2(0.1, 0.1),
-        roughnessMap: sealedTex.roughnessMap,
-        color: '#7a8488',
-        roughness: 0.4,
-        metalness: 0.06,
-        envMapIntensity: 0.62,
-      }),
+      floorStaging: slab('#879092'),
+      floorElectrical: slab('#7a8488'),
       housekeepingPad: std({ ...floorTex, color: P.HOUSEKEEPING_PAD, roughness: 0.95 }),
       // Painted concrete block at true size on any wall box (world UV).
       wall: blockWallMaterial(P.WALL_GRAY),
@@ -97,10 +78,10 @@ export function useKitMaterials() {
       conduit: std({ color: P.GALV_SILVER, roughness: 0.4, metalness: 0.9, ...metalDetail, envMapIntensity: 1.0 }),
 
       // Painted equipment bodies
-      gearGray: coated({ color: P.EQUIPMENT_GRAY, roughness: 0.5, metalness: 0.28, ...gearDetail, envMapIntensity: 0.6 }),
-      gearGrayDark: coated({ color: P.EQUIPMENT_GRAY_DARK, roughness: 0.54, metalness: 0.28, ...gearDetail, envMapIntensity: 0.55 }),
-      gearGrayLight: coated({ color: P.EQUIPMENT_GRAY_LIGHT, roughness: 0.48, metalness: 0.28, ...gearDetail, envMapIntensity: 0.65 }),
-      gearCream: coated({ color: P.GEAR_CREAM, roughness: 0.55, metalness: 0.12, ...gearDetail, envMapIntensity: 0.5 }),
+      gearGray: powderCoat(P.EQUIPMENT_GRAY, 0.5, 0.28, 0.6),
+      gearGrayDark: powderCoat(P.EQUIPMENT_GRAY_DARK, 0.54, 0.28, 0.55),
+      gearGrayLight: powderCoat(P.EQUIPMENT_GRAY_LIGHT, 0.48, 0.28, 0.65),
+      gearCream: powderCoat(P.GEAR_CREAM, 0.55, 0.12, 0.5),
       gearFascia: std({ color: P.GEAR_FASCIA, roughness: 0.42, metalness: 0.38, envMapIntensity: 0.5 }),
       perforated: std({ color: P.EQUIPMENT_GRAY_DARK, roughness: 0.6, metalness: 0.5, roughnessMap: perf }),
 
@@ -123,7 +104,7 @@ export function useKitMaterials() {
       // Print / paper
       paper: std({ color: P.PAPER, roughness: 0.8, metalness: 0.0 }),
       // White powder coat: a little metalness gives it a satin sheen.
-      labelWhite: coated({ color: P.LABEL_WHITE, roughness: 0.58, metalness: 0.14, ...gearDetail, envMapIntensity: 0.5 }),
+      labelWhite: powderCoat(P.LABEL_WHITE, 0.58, 0.14, 0.5),
       // Label stock seen from above, under a ceiling light. `labelWhite` glares there.
       labelStock: std({ color: '#8a8d8a', roughness: 0.9, metalness: 0.0, envMapIntensity: 0.2 }),
       nameplate: std({ color: P.NAMEPLATE_BLACK, roughness: 0.4, metalness: 0.1 }),
@@ -166,5 +147,5 @@ export function useKitMaterials() {
       cableBlack: std({ color: P.CABLE_BLACK, roughness: 0.65 }),
       velcro: std({ color: P.VELCRO_BAND, roughness: 0.8 }),
     };
-  }, [floorTex, sealedTex, detail, perf, hazard, peel, wear, brushed, grain]);
+  }, [floorTex, sealedTex, detail, perf, hazard, brushed, grain]);
 }

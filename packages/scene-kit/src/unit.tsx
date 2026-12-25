@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { catalogOf, type Catalog, type PlacedUnit, type UnitSpec } from '@openline3d/core';
 import { useSessionStore, type Session } from '@openline3d/session';
-import type { Part, V3 } from './batch';
+import { hold, type Part, type V3 } from './batch';
 import { hitMaterial } from './materials';
 
 export interface UnitModelProps {
@@ -97,6 +97,7 @@ export function HitBox({ id, size, position }: { id: string; size: V3; position:
 
 /** Merged static parts: one mesh per material. */
 export function Parts({ parts, shadows = true }: { parts: readonly Part[]; shadows?: boolean }) {
+  useEffect(() => hold(parts), [parts]);
   return (
     <>
       {parts.map((p, i) => (

@@ -1,5 +1,6 @@
 /** Printed and engraved faces, drawn at print resolution. They are lit, so a label never glows. */
 import * as T from 'three';
+import { Shelf } from './shelf';
 
 /**
  * A printed or engraved face: about 4000 px per metre, capped at 2048 px,
@@ -50,7 +51,26 @@ export function roundRect(g: CanvasRenderingContext2D, x: number, y: number, w: 
   g.closePath();
 }
 
-const printCache = new Map<string, T.MeshStandardMaterial>();
+/** A lit material for a printed face. It lies a little in front of what it is printed on. */
+export function faceMaterial(map: T.Texture, opts: { roughness?: number; metalness?: number } = {}): T.MeshStandardMaterial {
+  return new T.MeshStandardMaterial({
+    map,
+    roughness: opts.roughness ?? 0.55,
+    metalness: opts.metalness ?? 0,
+    envMapIntensity: 0.55,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  });
+}
+
+export const prints = new Shelf<T.MeshStandardMaterial>(
+  64,
+  (m) => [m],
+  (m) => {
+    m.map?.dispose();
+    m.dispose();
+  },
+);
 /**
  * A shared lit material for a printed face that never changes (labels,
  * button legends, nameplates). Cached by `key`: identical labels in a
@@ -63,29 +83,22 @@ export function printMaterial(
   draw: (g: CanvasRenderingContext2D, W: number, H: number) => void,
   opts: { roughness?: number; metalness?: number } = {},
 ): T.MeshStandardMaterial {
-  const k = `${key}|${wM}|${hM}`;
-  const hit = printCache.get(k);
-  if (hit) return hit;
-  const m = new T.MeshStandardMaterial({
-    map: printTexture(wM, hM, draw),
-    roughness: opts.roughness ?? 0.55,
-    metalness: opts.metalness ?? 0,
-    envMapIntensity: 0.55,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-  });
-  printCache.set(k, m);
-  return m;
+  return prints.get(`${key}|${wM}|${hM}`, () => faceMaterial(printTexture(wM, hM, draw), opts));
+}
+
+/** One line of text on a flat ground. */
+export function drawText(text: string, bg: string, fg: string, weight: number, align: 'center' | 'left' = 'center') {
+  return (g: CanvasRenderingContext2D, W: number, H: number) => {
+    g.fillStyle = bg;
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = fg;
+    g.textAlign = align;
+    g.textBaseline = 'middle';
+    fitText(g, text, align === 'center' ? W / 2 : W * 0.04, H / 2, W * 0.92, H * 0.72, weight);
+  };
 }
 
 /** A one-line legend (white or dark text on a flat ground), cached. */
 export function legendMaterial(text: string, wM: number, hM: number, bg = '#16181a', fg = '#e9e5d8', weight = 800): T.MeshStandardMaterial {
-  return printMaterial(`legend|${text}|${bg}|${fg}|${weight}`, wM, hM, (g, W, H) => {
-    g.fillStyle = bg;
-    g.fillRect(0, 0, W, H);
-    g.fillStyle = fg;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    fitText(g, text, W / 2, H / 2, W * 0.92, H * 0.72, weight);
-  });
+  return printMaterial(`legend|${text}|${bg}|${fg}|${weight}`, wM, hM, drawText(text, bg, fg, weight));
 }

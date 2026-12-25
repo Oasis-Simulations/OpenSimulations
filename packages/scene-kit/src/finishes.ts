@@ -103,7 +103,7 @@ export function cableBundleTextures(): { map: THREE.Texture; normalMap: THREE.Te
  * slightly tinted plastic. Cached per colour and state.
  */
 export function lampMaterial(color: string, lit: boolean, intensity = 2.6): THREE.MeshStandardMaterial {
-  return once(`lamp-${color}-${lit ? intensity : 0}`, () => {
+  return once(`lamp-${color}-${lit ? intensity : 'off'}`, () => {
     const off = new THREE.Color(color).multiplyScalar(0.16);
     return new THREE.MeshStandardMaterial({
       color: lit ? new THREE.Color(color).multiplyScalar(0.4) : off,

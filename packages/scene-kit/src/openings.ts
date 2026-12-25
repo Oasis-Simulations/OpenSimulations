@@ -92,27 +92,24 @@ export function perforatedSteel(w: number, h: number, color = '#2e3235'): THREE.
   );
 }
 
-let filterTex: THREE.Texture | null = null;
 /** Pleated air filter media behind a door mesh: dark charcoal with vertical pleats. */
 export function filterMedia(): THREE.MeshStandardMaterial {
   return once('filter', () => {
-    if (!filterTex) {
-      const c = document.createElement('canvas');
-      c.width = 64;
-      c.height = 8;
-      const g = c.getContext('2d')!;
-      for (let x = 0; x < 64; x++) {
-        const k = 0.5 + 0.5 * Math.cos((x / 64) * Math.PI * 2);
-        const v = Math.round(18 + k * 22);
-        g.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
-        g.fillRect(x, 0, 1, 8);
-      }
-      filterTex = new THREE.CanvasTexture(c);
-      filterTex.colorSpace = THREE.SRGBColorSpace;
-      filterTex.wrapS = filterTex.wrapT = THREE.RepeatWrapping;
-      filterTex.repeat.set(40, 1);
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 8;
+    const g = c.getContext('2d')!;
+    for (let x = 0; x < 64; x++) {
+      const k = 0.5 + 0.5 * Math.cos((x / 64) * Math.PI * 2);
+      const v = Math.round(18 + k * 22);
+      g.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
+      g.fillRect(x, 0, 1, 8);
     }
-    return new THREE.MeshStandardMaterial({ map: filterTex, roughness: 0.95, metalness: 0 });
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(40, 1);
+    return new THREE.MeshStandardMaterial({ map, roughness: 0.95, metalness: 0 });
   });
 }
 

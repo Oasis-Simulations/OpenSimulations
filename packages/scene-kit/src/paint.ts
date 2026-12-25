@@ -32,29 +32,35 @@ export function wearRoughnessTexture(): THREE.Texture {
 }
 
 /**
- * Powder-coated steel, the finish of most cabinets: orange-peel relief at true scale (0.14 m) and
- * handled-wear roughness variation (1.1 m), both on world-space UVs so any
- * panel size tiles correctly. Cached per colour/finish, so every panel of one
+ * Powder-coated steel, a new material on each call: orange-peel relief at true scale (0.14 m) and
+ * handled-wear roughness variation (1.1 m), both on world-space UVs so any panel size tiles
+ * correctly. The wear map averages about 0.87, so the base roughness is raised to keep the sheen
+ * that the caller asked for. The scale of the relief stays small: it is there to break up a
+ * reflection, not to be seen.
+ */
+export function powderCoat(color: string, roughness: number, metalness: number, envMapIntensity: number): THREE.MeshStandardMaterial {
+  return applyWorldUv(
+    new THREE.MeshStandardMaterial({
+      color,
+      roughness: Math.min(1, roughness / 0.87),
+      metalness,
+      envMapIntensity,
+      normalMap: powderCoatNormalTexture(),
+      normalScale: new THREE.Vector2(0.014, 0.014),
+      roughnessMap: wearRoughnessTexture(),
+    }),
+    0.14,
+    'peel',
+    1.1,
+  );
+}
+
+/**
+ * Powder-coated steel, the finish of most cabinets. Cached per colour/finish, so every panel of one
  * colour shares one material (and static batching can merge them).
  */
 export function coatedMaterial(color: string, roughness = 0.5, metalness = 0.25, envMapIntensity = 0.6): THREE.MeshStandardMaterial {
-  return once(`coat-${color}|${roughness}|${metalness}|${envMapIntensity}`, () =>
-    applyWorldUv(
-      new THREE.MeshStandardMaterial({
-        color,
-        // the wear map averages 0.87
-        roughness: Math.min(1, roughness / 0.87),
-        metalness,
-        envMapIntensity,
-        normalMap: powderCoatNormalTexture(),
-        normalScale: new THREE.Vector2(0.014, 0.014),
-        roughnessMap: wearRoughnessTexture(),
-      }),
-      0.14,
-      'peel',
-      1.1,
-    ),
-  );
+  return once(`coat-${color}|${roughness}|${metalness}|${envMapIntensity}`, () => powderCoat(color, roughness, metalness, envMapIntensity));
 }
 
 /** ANSI 61 light grey, the usual indoor switchgear and panelboard paint in North America. */

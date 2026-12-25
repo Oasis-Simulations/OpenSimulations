@@ -21,6 +21,11 @@ export const cached = (key: string, build: () => THREE.Texture): THREE.Texture =
 const materials = new Map<string, THREE.Material>();
 /** One shared material per key, so that panels of one finish merge into one mesh. */
 export const once = <M extends THREE.Material>(key: string, make: () => M): M => kept(materials, key, make) as M;
+/** Does `once` hand out this material? */
+export function isShared(material: THREE.Material): boolean {
+  for (const m of materials.values()) if (m === material) return true;
+  return false;
+}
 
 /** A clone of a cached texture with its own repeat (world-scale tiling). The
  * clone shares the uploaded image, so it costs no extra texture memory. */

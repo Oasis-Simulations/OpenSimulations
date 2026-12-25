@@ -1,11 +1,15 @@
 // Static batching for equipment shells. A model adds its fixed parts (boxes, bevelled panels,
 // cylinders, label planes) to a Batch; build() merges them into one geometry per material.
 // One cabinet then costs a handful of draw calls instead of dozens. Batches are built once per
-// model variant and shared by every placed copy (never dispose the result).
+// model variant and shared by every placed copy (never dispose the result). A batch that nothing
+// shows any more goes away by itself after a while, see `shelf.ts`.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bevel } from './bevel';
+import { isShared } from './cache';
+import { prints } from './print';
+import { Shelf } from './shelf';
 
 export type V3 = [number, number, number];
 
@@ -34,6 +38,15 @@ export function matrixOf(pos: V3 = [0, 0, 0], rot?: V3, scale?: V3): THREE.Matri
   m.compose(new THREE.Vector3(...pos), q, scale ? new THREE.Vector3(...scale) : new THREE.Vector3(1, 1, 1));
   return m;
 }
+
+/** Three merges only what is stored in the same way. */
+const storage = (g: THREE.BufferGeometry) =>
+  ['position', 'normal', 'uv']
+    .map((name) => {
+      const a = g.getAttribute(name) as THREE.BufferAttribute;
+      return `${a.array.constructor.name} ${a.itemSize} ${a.normalized} ${a.gpuType}`;
+    })
+    .join();
 
 export class Batch {
   private lists = new Map<THREE.Material, { geos: THREE.BufferGeometry[]; shadow: boolean }>();
@@ -110,26 +123,48 @@ export class Batch {
   build(): Part[] {
     const out: Part[] = [];
     for (const [material, l] of this.lists) {
-      const geometry = l.geos.length === 1 ? l.geos[0] : mergeGeometries(l.geos, false);
-      if (!geometry) continue;
-      geometry.computeBoundingSphere();
-      geometry.computeBoundingBox();
-      out.push({ geometry, material, shadow: l.shadow });
-      if (l.geos.length > 1) l.geos.forEach((g) => g.dispose());
+      const alike = new Map<string, THREE.BufferGeometry[]>();
+      for (const g of l.geos) {
+        const k = storage(g);
+        const set = alike.get(k);
+        if (set) set.push(g);
+        else alike.set(k, [g]);
+      }
+      for (const geos of alike.values()) {
+        const geometry = geos.length === 1 ? geos[0]! : mergeGeometries(geos, false);
+        geometry.computeBoundingSphere();
+        geometry.computeBoundingBox();
+        out.push({ geometry, material, shadow: l.shadow });
+        if (geos.length > 1) geos.forEach((g) => g.dispose());
+      }
     }
     return out;
   }
 }
 
-const builtCache = new Map<string, Part[]>();
+const batches = new Shelf<Part[]>(
+  48,
+  (parts) => parts.map((p) => p.geometry),
+  (parts) => {
+    for (const { geometry, material } of parts) {
+      geometry.dispose();
+      // a sheet with the labels of this batch goes too; a finish that others may draw with stays
+      if (isShared(material) || prints.made(material) || batches.some((other) => other.some((p) => p.material === material))) continue;
+      (material as THREE.MeshStandardMaterial).map?.dispose();
+      material.dispose();
+    }
+  },
+);
 /** Build a batch once per key and share it. */
 export function built(key: string, make: (b: Batch) => void): Part[] {
-  let p = builtCache.get(key);
-  if (!p) {
+  return batches.get(key, () => {
     const b = new Batch();
     make(b);
-    p = b.build();
-    builtCache.set(key, p);
-  }
-  return p;
+    return b.build();
+  });
+}
+/** These parts are on show until the returned function is called. */
+export function hold(parts: readonly Part[]): () => void {
+  const ends = parts.flatMap((p) => [batches.hold(p.geometry), prints.hold(p.material)]);
+  return () => ends.forEach((end) => end());
 }

@@ -8,6 +8,6 @@ export { onMissingFile, useConcreteFloorTextures, useMetalDetailTextures, useSea
 export * from './finishes';
 export * from './floors';
 export * from './openings';
-export * from './paint';
+export { ansi61, ansi61Dark, coatedMaterial, powderCoatNormalTexture, wearRoughnessTexture } from './paint';
 export { applyPerforationLod, applyWorldUv } from './shading';
 export * from './walls';

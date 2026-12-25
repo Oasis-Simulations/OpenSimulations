@@ -93,39 +93,41 @@ export class Spring {
   }
 }
 
+/** One channel for the life of a component: the pose is set at mount and then in every frame in which `step` moves it. */
+function useChannel<C extends { value: number; target: number }>(target: number, create: (at: number) => C, step: (c: C, dt: number) => boolean, apply: (v: number) => void): C {
+  const channel = useRef<C | null>(null);
+  const c = (channel.current ??= create(target));
+  c.target = target;
+  const fn = useRef(apply);
+  fn.current = apply;
+  useLayoutEffect(() => {
+    fn.current(c.value);
+  }, []);
+  useFrame((_, dt) => {
+    if (step(c, dt)) fn.current(c.value);
+  });
+  return c;
+}
+
 /**
  * Eases one value toward `target` over about `settleSeconds`. `apply(value)` runs once at mount
  * (no animation of history) and then every frame while the value moves.
  */
 export function useDamped(target: number, settleSeconds: number, apply: (v: number) => void): Damped {
-  const d = useRef<Damped | null>(null);
-  if (!d.current) d.current = new Damped(target);
-  d.current.target = target;
-  const fn = useRef(apply);
-  fn.current = apply;
-  useLayoutEffect(() => {
-    fn.current(d.current!.value);
-  }, []);
-  useFrame((_, dt) => {
-    const c = d.current!;
-    if (c.step(dt, settleOmega(settleSeconds))) fn.current(c.value);
-  });
-  return d.current;
+  return useChannel(
+    target,
+    (at) => new Damped(at),
+    (c, dt) => c.step(dt, settleOmega(settleSeconds)),
+    apply,
+  );
 }
 
 /** As useDamped, for an underdamped spring (`hz`, `zeta`). */
 export function useSpring(target: number, hz: number, zeta: number, apply: (v: number) => void): Spring {
-  const s = useRef<Spring | null>(null);
-  if (!s.current) s.current = new Spring(target);
-  s.current.target = target;
-  const fn = useRef(apply);
-  fn.current = apply;
-  useLayoutEffect(() => {
-    fn.current(s.current!.value);
-  }, []);
-  useFrame((_, dt) => {
-    const c = s.current!;
-    if (c.step(dt, hz, zeta)) fn.current(c.value);
-  });
-  return s.current;
+  return useChannel(
+    target,
+    (at) => new Spring(at),
+    (c, dt) => c.step(dt, hz, zeta),
+    apply,
+  );
 }

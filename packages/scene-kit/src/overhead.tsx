@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { Instances, Instance } from './instances';
 import type { KitMaterials } from './kitMaterials';
@@ -55,10 +55,10 @@ export function LinearLight({
   return (
     <group position={position} rotation={rotation}>
       {/* hangers */}
-      <mesh position={[-length / 2 + 0.15, drop / 2, 0]} material={mats.steelDark}>
+      <mesh position={[-length / 2 + 0.15, -drop / 2, 0]} material={mats.steelDark}>
         <cylinderGeometry args={[0.008, 0.008, drop, 6]} />
       </mesh>
-      <mesh position={[length / 2 - 0.15, drop / 2, 0]} material={mats.steelDark}>
+      <mesh position={[length / 2 - 0.15, -drop / 2, 0]} material={mats.steelDark}>
         <cylinderGeometry args={[0.008, 0.008, drop, 6]} />
       </mesh>
       {/* housing */}
@@ -373,6 +373,7 @@ export function CableDrop({ from, to, sag = 0.4, radius = 0.02, color = P.CABLE_
     const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
     return new THREE.TubeGeometry(curve, 16, radius, 8, false);
   }, [from, to, sag, radius]);
+  useEffect(() => () => geo.dispose(), [geo]);
   return (
     <mesh geometry={geo}>
       <meshStandardMaterial color={color} roughness={0.6} />
