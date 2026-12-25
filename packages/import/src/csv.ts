@@ -337,6 +337,8 @@ const PORT_WORD: Readonly<Record<string, PortName>> = {
   a: 'feedA',
   b: 'feedB',
 };
+/** What feeds a board and is no board itself. */
+const SOURCES: ReadonlySet<NodeType> = new Set(['utility', 'generator', 'transformer', 'ats', 'sts']);
 const portOf = (s: string): PortName | undefined => {
   const x = s.trim().toLowerCase();
   return PORTS.find((p) => p.toLowerCase() === x) ?? PORT_WORD[x];
@@ -532,6 +534,9 @@ export function readCsv(text: string, file: string, budget: Budget): Draft {
       if (!port && names.length && (list.length > 1 || node.type !== 'load'))
         port = from.type === 'battery' && node.type === 'ups' ? 'dc' : names.find((p) => !list.some((q) => q.port === p));
       if (port) x.port = port;
+      // "BAT-1, fed from UPS-1" is how schedules put it, but the battery is what feeds the UPS
+      const store = node.type === 'battery' && from.type === 'ups' ? from : null;
+      if (store) port = undefined;
       const { breaker, size } = x;
       const beside = !breaker && !size && list.slice(0, i).some((q) => key(q.tag) === key(x.tag) && q.port === port && !q.breaker && !q.size);
       if (breaker || size) {
@@ -543,13 +548,16 @@ export function readCsv(text: string, file: string, budget: Budget): Draft {
         else {
           const cb = add(isTag ? breaker : `CB-${node.tag ?? node.id}`, 'breaker', isTag ? 1 : 0.7, {
             ...(Object.keys(r.rating).length ? { rating: pick(r.rating, ['a', 'frameA', 'poles', 'ka']) } : {}),
-            ...(from.in ? { in: from.in } : {}),
+            // a breaker stands in the board that it leaves. Behind a source without a board it is the main of the board it feeds
+            ...(from.in ? { in: from.in } : node.in && SOURCES.has(from.type) ? { in: node.in, role: 'main' as const } : {}),
           });
-          connect(from, cb);
+          if (store) connect(cb, store, 'dc');
+          else connect(from, cb);
           from = cb;
         }
       }
-      connect(from, node, port, x.text, beside);
+      if (store) connect(node, from, from === store ? 'dc' : undefined, x.text, beside);
+      else connect(from, node, port, x.text, beside);
     });
   }
   // the second table can name a connection again that the first one has
@@ -561,7 +569,9 @@ export function readCsv(text: string, file: string, budget: Budget): Draft {
         say('warning', 'half-connection', [], `Row ${at} of the connections has only one end and was left out.`);
         continue;
       }
-      const [from, to, port, text] = [find(a, `Row ${at}`), find(b, `Row ${at}`), portOf(v.get('port') ?? ''), v.get('cable')];
+      let [from, to, port] = [find(a, `Row ${at}`), find(b, `Row ${at}`), portOf(v.get('port') ?? '')];
+      const text = v.get('cable');
+      if (from.type === 'ups' && to.type === 'battery') [from, to, port] = [to, from, 'dc'];
       const same = [...first].find((e) => e.from === from.id && e.to === to.id && e.port === port);
       if (same) {
         first.delete(same);

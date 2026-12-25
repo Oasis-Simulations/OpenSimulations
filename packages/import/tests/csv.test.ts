@@ -19,6 +19,22 @@ describe('schedules', () => {
     expect(doc.nodes.find((n) => n.id === 'CB-1')?.in).toBe(doc.nodes.find((n) => n.id === 'MSB')?.in);
   });
 
+  it('takes a battery that is fed from a UPS as the battery of that UPS', () => {
+    const row = (cells: string) => link(load(`Tag,Type,Fed from,Breaker size\nU1,utility,,\nUPS-1,UPS,U1,\n${cells}`).doc);
+    expect(row('BAT-1,battery,UPS-1,')).toEqual(['U1>UPS-1:input', 'BAT-1>UPS-1:dc']);
+    expect(row('BAT-1,battery,UPS-1,400 A')).toEqual(['U1>UPS-1:input', 'CB-BAT-1>UPS-1:dc', 'BAT-1>CB-BAT-1']);
+    expect(row('BAT-1,battery,,\n\nFrom,To,Port,Conductors\nUPS-1,BAT-1,,')).toEqual(['U1>UPS-1:input', 'BAT-1>UPS-1:dc']);
+  });
+
+  it('puts the breaker between a transformer and a board into that board, as its main', () => {
+    const { doc } = load('Tag,Type,Fed from,Breaker size\nT1,transformer,,\nMSB,switchboard,T1,2500 A\nMCC-1,MCC,MSB,800 A\nP-1,pump,T1,80 A');
+    const cb = (id: string) => doc.nodes.find((n) => n.id === `CB-${id}`)!;
+    const board = (id: string) => doc.nodes.find((n) => n.id === id)!.in;
+    expect([cb('MSB').in, cb('MSB').role]).toEqual([board('MSB'), 'main']);
+    expect([cb('MCC-1').in, cb('MCC-1').role]).toEqual([board('MSB'), undefined]);
+    expect(cb('P-1').in).toBeUndefined();
+  });
+
   it('takes the headings of a real schedule: a title, odd names, units in the heading, semicolons', () => {
     const { doc } = load(
       [
