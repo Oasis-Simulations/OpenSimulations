@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
 import { catalogOf, type Catalog, type PlacedUnit, type UnitSpec } from '@openline3d/core';
 import { useSessionStore, type Session } from '@openline3d/session';
-import type { V3 } from "@openline3d/core";
+import type { V3 } from '@openline3d/core';
 import { hitMaterial } from './materials';
 
 export interface UnitModelProps {
@@ -89,4 +89,3 @@ const unitBox = new THREE.BoxGeometry(1, 1, 1);
 export function HitBox({ id, size, position }: { id: string; size: V3; position: V3 }) {
   return <mesh geometry={unitBox} material={hitMaterial()} scale={size} position={position} {...usePick(id)} />;
 }
-
