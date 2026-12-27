@@ -1,12 +1,18 @@
+# OpenSimulations
+
+Our goal is to simulate every kind of real-world equipment, both on its own and as part of a larger system.
+
+## Our first project is OpenLine3D
+
+Electrical one-line diagrams are a staple of construction and infrastructure projects. They show how power gets from the source to each piece of equipment. What's harder to see on paper is what happens when a breaker opens or a utility feed fails.
+
+**OpenLine3D brings your one-line diagram to life.** Walk through the electrical room in 3D and open a breaker. The drawing and the room update together so you can see what loses power and what stays on.
+
+Start with one of [four ready-to-run simulations](#four-ready-to-run-simulations) or [bring your own drawing](#bring-your-own-drawing).
+
 <div align="center">
 
-# open-line-3d
-
-**Open an electrical one-line diagram and walk through the electrical room that it describes.**
-
-The drawing and the room show the same live plant. Open a breaker in one, and both show what loses power.
-
-[**Try it in your browser**](https://opensource.oasissimulations.com/open-line-3d/) · [More open source from Oasis](https://opensource.oasissimulations.com)
+[**Try OpenLine3D in your browser**](https://opensource.oasissimulations.com/open-line-3d/) · [More open source from Oasis](https://opensource.oasissimulations.com)
 
 [Quick start](#quick-start) · [What you can do](#what-you-can-do) · [Your own drawing](#bring-your-own-drawing) · [Equipment](#the-equipment) · [In your app](#put-it-in-your-own-app) · [Docs](#docs)
 
@@ -14,15 +20,13 @@ The drawing and the room show the same live plant. Open a breaker in one, and bo
 
 </div>
 
-A one-line is the simplified map of an electrical system: which sources, switches and loads there are, and how they connect. This project gives each symbol on it a place in a 3D room, and runs the plant behind both.
-
 ## Quick start
 
 You need Node 22.13 or newer, pnpm 12 and a browser with WebGL 2.
 
 ```sh
-git clone https://github.com/Oasis-Simulations/open-line-3d.git
-cd open-line-3d
+git clone https://github.com/Oasis-Simulations/OpenSimulations.git
+cd OpenSimulations
 corepack enable
 pnpm install
 pnpm dev        # http://localhost:5173
@@ -54,13 +58,16 @@ Then try this:
 
 It is a good base for tools of your own, such as an interface for power studies or for planning an isolation: the equipment ids in the document tie your results to the drawing, the room and the simulated power path.
 
-### Four plants to start with
+### Four ready-to-run simulations
 
-All four are invented. Each one is a single JSON file in [`samples/`](samples).
+Each example comes with a one-line diagram, a 3D room and scenarios you can run in your browser. The systems are fictional, and each fits in a single JSON file in [`samples/`](samples).
 
 ![Four rooms from above: a data hall with two power paths, an office building, an industrial plant with medium voltage, and a server room.](docs/images/samples.webp)
 
-<div align="center"><sub>Data hall with two power paths · Office building · Industrial plant at 13.8 kV · Server room with two UPS and a static switch</sub></div>
+- [Data hall](https://opensource.oasissimulations.com/open-line-3d/?sample=data-hall-2n) — Cut power to one utility feed and watch the UPS keep the racks running while the generator starts.
+- [Office building](https://opensource.oasissimulations.com/open-line-3d/?sample=commercial-service) — Simulate an outage and see which circuits come back on generator power.
+- [Industrial plant](https://opensource.oasissimulations.com/open-line-3d/?sample=industrial-mv) — Take one 13.8 kV feed offline and watch the tie breaker close to restore power.
+- [Server room](https://opensource.oasissimulations.com/open-line-3d/?sample=server-room) — Turn off one UPS and watch the static switch transfer the servers to the other.
 
 ### What the colours mean
 
